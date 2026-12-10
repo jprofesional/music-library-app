@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { api, displayTitle, type Track } from './api';
+import { useApp } from './app-context';
 
 export interface QueueItem {
   uid: number;
@@ -13,7 +14,8 @@ interface PlayerState {
   time: number;
   duration: number;
   volume: number;
-  error: string | null;
+  /** Title of the song that could not be played (the UI shows a translated message). */
+  errorTitle: string | null;
 }
 
 interface PlayerApi extends PlayerState {
@@ -37,10 +39,11 @@ let uidCounter = 0;
 const toItems = (tracks: Track[]) => tracks.map((track) => ({ uid: ++uidCounter, track }));
 
 export function PlayerProvider({ children }: { children: ReactNode }) {
+  const { initialVolume, saveVolume } = useApp();
   const audio = useRef<HTMLAudioElement>(null as unknown as HTMLAudioElement);
   if (!audio.current) audio.current = new Audio();
   const [state, setState] = useState<PlayerState>({
-    queue: [], index: -1, playing: false, time: 0, duration: 0, volume: Number(localStorage.getItem('mla-volume') ?? 1), error: null,
+    queue: [], index: -1, playing: false, time: 0, duration: 0, volume: initialVolume, errorTitle: null,
   });
   const stateRef = useRef(state);
   stateRef.current = state;
@@ -48,7 +51,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const load = useCallback((queue: QueueItem[], index: number, autoplay = true) => {
     const a = audio.current;
     const item = queue[index];
-    setState((s) => ({ ...s, queue, index, time: 0, duration: item?.track.duration ?? 0, error: null }));
+    setState((s) => ({ ...s, queue, index, time: 0, duration: item?.track.duration ?? 0, errorTitle: null }));
     if (!item) {
       a.pause();
       a.removeAttribute('src');
@@ -56,7 +59,12 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       return;
     }
     a.src = api.streamUrl(item.track.id);
-    if (autoplay) a.play().catch((e: Error) => setState((s) => ({ ...s, error: e.message })));
+    if (autoplay) {
+      a.play().catch((e: Error) => {
+        // AbortError just means another song was loaded before this one started.
+        if (e.name !== 'AbortError') setState((s) => ({ ...s, errorTitle: displayTitle(item.track) }));
+      });
+    }
   }, []);
 
   useEffect(() => {
@@ -73,7 +81,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     };
     const onError = () => {
       const cur = stateRef.current.queue[stateRef.current.index];
-      if (cur) setState((s) => ({ ...s, error: `Cannot play "${displayTitle(cur.track)}" (file missing or unsupported format)` }));
+      if (cur) setState((s) => ({ ...s, errorTitle: displayTitle(cur.track) }));
     };
     a.addEventListener('timeupdate', onTime);
     a.addEventListener('loadedmetadata', onMeta);
@@ -134,7 +142,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       },
       setVolume: (v) => {
         a.volume = v;
-        localStorage.setItem('mla-volume', String(v));
+        saveVolume(v);
         setState((s) => ({ ...s, volume: v }));
       },
       remove: (i) => {
@@ -154,7 +162,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       },
       clear: () => load([], -1, false),
     };
-  }, [state, load]);
+  }, [state, load, saveVolume]);
 
   return <PlayerContext.Provider value={value}>{children}</PlayerContext.Provider>;
 }

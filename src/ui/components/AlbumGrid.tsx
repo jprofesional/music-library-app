@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { api, type Album } from '../api';
 import { useApp } from '../app-context';
 import { usePlayer } from '../player';
@@ -6,6 +7,7 @@ import { AddQueueIcon, PlayIcon } from './icons';
 
 export function AlbumGrid({ albums }: { albums: Album[] }) {
   const { go } = useApp();
+  const { t } = useTranslation();
   const player = usePlayer();
   const tracksOf = async (id: number) => (await api.album(id)).tracks;
 
@@ -18,7 +20,7 @@ export function AlbumGrid({ albums }: { albums: Album[] }) {
             <div className="album-hover">
               <button
                 className="round-btn"
-                aria-label={`Play ${a.name}`}
+                aria-label={t('album.play', { name: a.name })}
                 onClick={async (e) => {
                   e.stopPropagation();
                   player.playNow(await tracksOf(a.id));
@@ -33,17 +35,22 @@ export function AlbumGrid({ albums }: { albums: Album[] }) {
               {a.name}
             </a>
             <div className="muted small ellipsis" title={a.artist ?? ''}>
-              {a.artist ?? 'Unknown artist'}
+              {a.artist ?? t('common.unknownArtist')}
               {a.year ? ` · ${a.year}` : ''}
             </div>
             <div className="muted small album-foot">
               <span>
                 {a.matched_tracks != null && a.matched_tracks !== a.track_count
-                  ? `${a.matched_tracks} of ${a.track_count} songs match`
-                  : `${a.track_count} song${a.track_count === 1 ? '' : 's'}`}
+                  ? t('album.matchCount', { count: a.matched_tracks, total: a.track_count })
+                  : t('common.songCount', { count: a.track_count })}
               </span>
               <span className="album-actions">
-                <button className="icon-btn" title="Add to queue" aria-label="Add album to queue" onClick={async () => player.enqueue(await tracksOf(a.id))}>
+                <button
+                  className="icon-btn"
+                  title={t('common.addToQueue')}
+                  aria-label={t('album.addToQueue')}
+                  onClick={async () => player.enqueue(await tracksOf(a.id))}
+                >
                   <AddQueueIcon />
                 </button>
                 <AddToPlaylist tracks={() => tracksOf(a.id)} />

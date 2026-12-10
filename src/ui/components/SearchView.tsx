@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { api, type ResultType, type SearchResponse, type SortKey, type TagFilter, type TagKey } from '../api';
 import { useApp } from '../app-context';
+import { errorMessage } from '../i18n/errors';
+import { useNumberFormat } from '../i18n/format';
 import { usePlayer } from '../player';
 import { AlbumGrid } from './AlbumGrid';
 import { Empty } from './common';
@@ -9,9 +12,12 @@ import { AddQueueIcon, PlayIcon, SearchIcon } from './icons';
 import { SongTable } from './SongTable';
 
 const PAGE = 60;
+const SORT_KEYS: SortKey[] = ['artist', 'album', 'title', 'year', 'recent'];
 
 export function SearchView() {
   const { libraryVersion, go } = useApp();
+  const { t } = useTranslation();
+  const nf = useNumberFormat();
   const player = usePlayer();
   const [q, setQ] = useState('');
   const [filters, setFilters] = useState<TagFilter[]>([]);
@@ -19,22 +25,22 @@ export function SearchView() {
   const [sort, setSort] = useState<SortKey>('artist');
   const [res, setRes] = useState<SearchResponse | null>(null);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
   const [tagKeys, setTagKeys] = useState<TagKey[]>([]);
   const [filterKeys, setFilterKeys] = useState<string[]>([]);
   const reqId = useRef(0);
 
   useEffect(() => {
-    void api.tags().then((t) => {
-      setTagKeys(t.keys);
-      setFilterKeys(t.filterKeys);
+    void api.tags().then((tags) => {
+      setTagKeys(tags.keys);
+      setFilterKeys(tags.filterKeys);
     });
   }, [libraryVersion]);
 
   useEffect(() => {
     const id = ++reqId.current;
     setLoading(true);
-    const t = setTimeout(async () => {
+    const timer = setTimeout(async () => {
       try {
         const r = await api.search({ q, filters, types, sort, limit: PAGE });
         if (id === reqId.current) {
@@ -42,12 +48,12 @@ export function SearchView() {
           setError(null);
         }
       } catch (e) {
-        if (id === reqId.current) setError((e as Error).message);
+        if (id === reqId.current) setError(e);
       } finally {
         if (id === reqId.current) setLoading(false);
       }
     }, 200);
-    return () => clearTimeout(t);
+    return () => clearTimeout(timer);
   }, [q, filters, types, sort, libraryVersion]);
 
   const loadMore = async (type: ResultType) => {
@@ -70,35 +76,35 @@ export function SearchView() {
           <SearchIcon />
           <input
             type="search"
-            placeholder="Search by title, artist, album, file name, comments, lyrics, any tag…"
+            placeholder={t('search.placeholder')}
             value={q}
             onChange={(e) => setQ(e.target.value)}
             autoFocus
-            aria-label="Search"
+            aria-label={t('search.label')}
           />
-          {loading && <span className="spinner" aria-label="Searching" />}
+          {loading && <span className="spinner" aria-label={t('search.searching')} />}
         </div>
         <label className="sort">
-          Sort by
+          {t('search.sortBy')}
           <select value={sort} onChange={(e) => setSort(e.target.value as SortKey)}>
-            <option value="artist">Artist</option>
-            <option value="album">Album</option>
-            <option value="title">Title</option>
-            <option value="year">Year</option>
-            <option value="recent">Recently added</option>
+            {SORT_KEYS.map((key) => (
+              <option key={key} value={key}>
+                {t(`search.sort.${key}`)}
+              </option>
+            ))}
           </select>
         </label>
       </div>
       <FilterBar tagKeys={tagKeys} filterKeys={filterKeys} filters={filters} onFilters={setFilters} types={types} onTypes={setTypes} />
 
-      {error && <div className="error-box">{error}</div>}
+      {error != null && <div className="error-box">{errorMessage(error)}</div>}
 
       {libraryEmpty ? (
         <Empty>
-          <h2>Your library is empty</h2>
-          <p>Add one or more music folders, then scan the library.</p>
+          <h2>{t('search.emptyTitle')}</h2>
+          <p>{t('search.emptyText')}</p>
           <button className="btn primary" onClick={() => go({ name: 'settings' })}>
-            Add music folders
+            {t('search.addFolders')}
           </button>
         </Empty>
       ) : (
@@ -107,13 +113,13 @@ export function SearchView() {
             <section>
               <div className="section-head">
                 <h2>
-                  Albums <span className="count">{res.albums.total.toLocaleString()}</span>
+                  {t('search.albums')} <span className="count">{nf(res.albums.total)}</span>
                 </h2>
               </div>
-              {res.albums.items.length ? <AlbumGrid albums={res.albums.items} /> : <div className="muted pad">No matching albums</div>}
+              {res.albums.items.length ? <AlbumGrid albums={res.albums.items} /> : <div className="muted pad">{t('search.noAlbums')}</div>}
               {res.albums.items.length < res.albums.total && (
                 <button className="btn more" onClick={() => loadMore('album')}>
-                  Show more albums
+                  {t('search.moreAlbums')}
                 </button>
               )}
             </section>
@@ -122,23 +128,23 @@ export function SearchView() {
             <section>
               <div className="section-head">
                 <h2>
-                  Songs <span className="count">{res.songs.total.toLocaleString()}</span>
+                  {t('search.songs')} <span className="count">{nf(res.songs.total)}</span>
                 </h2>
                 {res.songs.total > 0 && (
                   <div className="section-actions">
                     <button className="btn" onClick={async () => player.playNow(await allMatchingSongs())}>
-                      <PlayIcon /> Play all
+                      <PlayIcon /> {t('search.playAll')}
                     </button>
                     <button className="btn" onClick={async () => player.enqueue(await allMatchingSongs())}>
-                      <AddQueueIcon /> Add all to queue
+                      <AddQueueIcon /> {t('search.addAllToQueue')}
                     </button>
                   </div>
                 )}
               </div>
-              {res.songs.items.length ? <SongTable tracks={res.songs.items} /> : <div className="muted pad">No matching songs</div>}
+              {res.songs.items.length ? <SongTable tracks={res.songs.items} /> : <div className="muted pad">{t('search.noSongs')}</div>}
               {res.songs.items.length < res.songs.total && (
                 <button className="btn more" onClick={() => loadMore('song')}>
-                  Show more songs
+                  {t('search.moreSongs')}
                 </button>
               )}
             </section>

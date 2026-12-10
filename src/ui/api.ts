@@ -67,17 +67,21 @@ export interface Folder {
   track_count: number;
 }
 
+export type ScanPhase = '' | 'scanning' | 'cleaning' | 'aggregating' | 'done' | 'failed';
+export type ScanErrorCode = 'FOLDER_MISSING' | 'FOLDER_UNREADABLE' | 'READ_FAILED' | 'SCAN_FAILED';
+
 export interface ScanStatus {
   state: 'idle' | 'running';
   full: boolean;
-  phase: string;
+  phase: ScanPhase;
+  folder: string | null;
   filesFound: number;
   processed: number;
   added: number;
   updated: number;
   unchanged: number;
   removed: number;
-  errors: { path: string; message: string }[];
+  errors: { path: string; code: ScanErrorCode; message: string }[];
   startedAt: string | null;
   finishedAt: string | null;
 }
@@ -91,6 +95,23 @@ export interface Playlist {
 }
 
 export type PlaylistItem = Track & { item_id: number };
+
+export interface UiSettings {
+  /** Language code ("en", "es", …) or "system". */
+  language: string;
+  volume: number;
+}
+
+/** Error from the API. `code` (e.g. FOLDER_NOT_FOUND) is translated by the UI; `message` is the server's English text. */
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly code: string | undefined,
+    readonly status: number,
+  ) {
+    super(message);
+  }
+}
 
 // The desktop app opens the UI with ?token=...; keep it for the session and hide it from the URL.
 const TOKEN_KEY = 'mla-token';
@@ -109,7 +130,7 @@ async function request<T>(method: string, url: string, body?: unknown): Promise<
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({ error: res.statusText }));
-    throw new Error(err.error ?? err.message ?? res.statusText);
+    throw new ApiError(err.error ?? err.message ?? res.statusText, err.code, res.status);
   }
   return res.json() as Promise<T>;
 }
@@ -130,6 +151,8 @@ export const api = {
   folders: () => request<Folder[]>('GET', '/api/folders'),
   addFolder: (path: string) => request<Folder>('POST', '/api/folders', { path }),
   removeFolder: (id: number) => request<{ ok: true }>('DELETE', `/api/folders/${id}`),
+  uiSettings: () => request<UiSettings>('GET', '/api/settings/ui'),
+  saveUiSettings: (settings: Partial<UiSettings>) => request<UiSettings>('PUT', '/api/settings/ui', settings),
   scan: (full = false) => request<ScanStatus>('POST', '/api/scan', { full }),
   scanStatus: () => request<ScanStatus>('GET', '/api/scan/status'),
   playlists: () => request<Playlist[]>('GET', '/api/playlists'),
@@ -145,10 +168,15 @@ export const api = {
 };
 
 /** Bridge exposed by the Electron preload script (absent when running in a normal browser). */
-export const desktop = (window as unknown as { mla?: { pickFolder(): Promise<string | null>; platform: string } }).mla;
+export const desktop = (
+  window as unknown as {
+    mla?: { pickFolder(title: string): Promise<string | null>; setLanguage(language: string): void; platform: string };
+  }
+).mla;
 
 export const displayTitle = (t: Track) => t.title ?? t.filename;
 
+/** Duration as m:ss or h:mm:ss (language-neutral). */
 export function formatDuration(sec: number | null | undefined): string {
   if (sec == null || !Number.isFinite(sec)) return '';
   const s = Math.round(sec);

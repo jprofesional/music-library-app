@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { displayTitle, formatDuration, type Track } from '../api';
 import { useApp } from '../app-context';
 import { usePlayer } from '../player';
@@ -17,6 +18,7 @@ interface Props {
 export function SongTable({ tracks, showAlbum = true, showTrackNo = false, onPlay, onRemove, onMove }: Props) {
   const player = usePlayer();
   const { go, showInfo } = useApp();
+  const { t } = useTranslation();
   const play = onPlay ?? ((i: number) => player.playNow(tracks, i));
 
   return (
@@ -24,67 +26,67 @@ export function SongTable({ tracks, showAlbum = true, showTrackNo = false, onPla
     <table className="songs">
       <thead>
         <tr>
-          <th className="col-num">{showTrackNo ? '#' : ''}</th>
-          <th>Title</th>
-          <th>Artist</th>
-          {showAlbum && <th>Album</th>}
-          <th className="col-year">Year</th>
-          <th className="col-time">Time</th>
+          <th className="col-num">{showTrackNo ? t('table.number') : ''}</th>
+          <th>{t('table.title')}</th>
+          <th>{t('table.artist')}</th>
+          {showAlbum && <th>{t('table.album')}</th>}
+          <th className="col-year">{t('table.year')}</th>
+          <th className="col-time">{t('table.time')}</th>
           <th className="col-actions" style={{ width: onMove || onRemove ? 190 : 110 }} />
         </tr>
       </thead>
       <tbody>
-        {tracks.map((t, i) => {
-          const isCurrent = player.current?.id === t.id;
+        {tracks.map((track, i) => {
+          const isCurrent = player.current?.id === track.id;
           return (
-            <tr key={`${t.id}-${i}`} className={isCurrent ? 'current' : ''} onDoubleClick={() => play(i)}>
+            <tr key={`${track.id}-${i}`} className={isCurrent ? 'current' : ''} onDoubleClick={() => play(i)}>
               <td className="col-num">
-                <button className="icon-btn row-play" onClick={() => play(i)} aria-label={`Play ${displayTitle(t)}`}>
+                <button className="icon-btn row-play" onClick={() => play(i)} aria-label={t('table.play', { title: displayTitle(track) })}>
                   <PlayIcon />
                 </button>
-                <span className="row-num">{showTrackNo ? (t.track_no ?? '') : i + 1}</span>
+                <span className="row-num">{showTrackNo ? (track.track_no ?? '') : i + 1}</span>
               </td>
               <td className="title-cell">
-                <div className="ellipsis" title={t.rel_path}>
-                  {displayTitle(t)}
+                <div className="ellipsis" title={track.rel_path}>
+                  {displayTitle(track)}
                 </div>
-                {!t.title && <div className="muted small ellipsis">{t.rel_path}</div>}
+                {!track.title && <div className="muted small ellipsis">{track.rel_path}</div>}
               </td>
-              <td className="ellipsis">{t.artist}</td>
+              <td className="ellipsis">{track.artist}</td>
               {showAlbum && (
                 <td className="ellipsis">
-                  {t.album_id ? (
-                    <a href="#" onClick={(e) => (e.preventDefault(), go({ name: 'album', id: t.album_id! }))}>
-                      {t.album}
+                  {track.album_id ? (
+                    <a href="#" onClick={(e) => (e.preventDefault(), go({ name: 'album', id: track.album_id! }))}>
+                      {track.album}
                     </a>
                   ) : (
-                    t.album
+                    track.album
                   )}
                 </td>
               )}
-              <td className="col-year">{t.year ?? ''}</td>
-              <td className="col-time">{formatDuration(t.duration)}</td>
+              <td className="col-year">{track.year ?? ''}</td>
+              <td className="col-time">{formatDuration(track.duration)}</td>
               <td className="col-actions">
                 <div className="row-actions">
-                  <button className="icon-btn" title="Add to queue" aria-label="Add to queue" onClick={() => player.enqueue([t])}>
+                  <button className="icon-btn" title={t('common.addToQueue')} aria-label={t('common.addToQueue')} onClick={() => player.enqueue([track])}>
                     <AddQueueIcon />
                   </button>
-                  <AddToPlaylist tracks={() => [t]} />
-                  <button className="icon-btn" title="All tags" aria-label="Show all tags" onClick={() => showInfo(t.id)}>
+                  <AddToPlaylist tracks={() => [track]} />
+                  <button className="icon-btn" title={t('common.allTags')} aria-label={t('common.showAllTags')} onClick={() => showInfo(track.id)}>
                     <InfoIcon />
                   </button>
                   {onMove && (
                     <>
-                      <button className="icon-btn" title="Move up" aria-label="Move up" onClick={() => onMove(i, -1)} disabled={i === 0}>
+                      <button className="icon-btn" title={t('common.moveUp')} aria-label={t('common.moveUp')} onClick={() => onMove(i, -1)} disabled={i === 0}>
                         <UpIcon />
                       </button>
-                      <button className="icon-btn" title="Move down" aria-label="Move down" onClick={() => onMove(i, 1)} disabled={i === tracks.length - 1}>
+                      <button className="icon-btn" title={t('common.moveDown')} aria-label={t('common.moveDown')} onClick={() => onMove(i, 1)} disabled={i === tracks.length - 1}>
                         <DownIcon />
                       </button>
                     </>
                   )}
                   {onRemove && (
-                    <button className="icon-btn" title="Remove" aria-label="Remove" onClick={() => onRemove(i)}>
+                    <button className="icon-btn" title={t('common.remove')} aria-label={t('common.remove')} onClick={() => onRemove(i)}>
                       <TrashIcon />
                     </button>
                   )}

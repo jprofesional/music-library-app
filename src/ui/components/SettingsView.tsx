@@ -1,24 +1,32 @@
 import { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { api, desktop, type Folder, type TagKey } from '../api';
 import { useApp } from '../app-context';
+import { systemLanguage } from '../i18n';
+import { errorMessage } from '../i18n/errors';
+import { useNumberFormat } from '../i18n/format';
+import { LANGUAGES, type LanguagePreference } from '../i18n/languages';
+import { tagLabel } from '../i18n/tagLabel';
 import { FolderIcon, PlusIcon, TrashIcon } from './icons';
 import { useScan } from './ScanButton';
 
 export function SettingsView() {
-  const { libraryVersion, bumpLibrary, notify } = useApp();
+  const { libraryVersion, bumpLibrary, notify, languagePreference, setLanguagePreference } = useApp();
+  const { t, i18n } = useTranslation();
+  const nf = useNumberFormat();
   const scan = useScan();
   const [folders, setFolders] = useState<Folder[]>([]);
   const [path, setPath] = useState('');
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
   const [tagKeys, setTagKeys] = useState<TagKey[]>([]);
   const [filterKeys, setFilterKeys] = useState<string[]>([]);
   const [tagQuery, setTagQuery] = useState('');
 
   const load = async () => {
     setFolders(await api.folders());
-    const t = await api.tags();
-    setTagKeys(t.keys);
-    setFilterKeys(t.filterKeys);
+    const tags = await api.tags();
+    setTagKeys(tags.keys);
+    setFilterKeys(tags.filterKeys);
   };
   useEffect(() => {
     void load();
@@ -30,10 +38,10 @@ export function SettingsView() {
       await api.addFolder(p);
       setPath('');
       await load();
-      notify('Folder added. Scanning…');
+      notify(t('scan.folderAdded'));
       await scan.start(false);
     } catch (e) {
-      setError((e as Error).message);
+      setError(e);
     }
   };
 
@@ -43,21 +51,41 @@ export function SettingsView() {
     bumpLibrary();
   };
 
+  // Tag names are translated, so the list is filtered and sorted by the translated label.
+  const labelled = tagKeys.map((k) => ({ ...k, label: tagLabel(k.key, k.label) }));
   const known = new Set(tagKeys.map((k) => k.key));
-  const visibleKeys = tagKeys.filter(
-    (k) => !tagQuery || k.label.toLowerCase().includes(tagQuery.toLowerCase()) || k.key.toLowerCase().includes(tagQuery.toLowerCase()),
+  const query = tagQuery.toLocaleLowerCase(i18n.language);
+  const visibleKeys = labelled.filter(
+    (k) => !query || k.label.toLocaleLowerCase(i18n.language).includes(query) || k.key.toLowerCase().includes(query),
   );
+  const systemName = LANGUAGES.find((l) => l.code === systemLanguage())?.nativeName ?? '';
+  const running = scan.status?.state === 'running';
 
   return (
     <div className="view settings">
-      <h1>Settings</h1>
+      <h1>{t('settings.title')}</h1>
 
       <section className="card">
-        <h2>Library folders</h2>
-        <p className="muted">
-          Folders are scanned recursively. To include Google Drive or OneDrive, add the folder their desktop app syncs to your
-          computer (keep it available offline for best results).
-        </p>
+        <h2>{t('settings.language.title')}</h2>
+        <p className="muted">{t('settings.language.description')}</p>
+        <select
+          aria-label={t('settings.language.title')}
+          value={languagePreference}
+          onChange={(e) => void setLanguagePreference(e.target.value as LanguagePreference)}
+        >
+          <option value="system">{t('settings.language.system', { language: systemName })}</option>
+          {LANGUAGES.map((l) => (
+            // Each language is shown in its own name, so users can find theirs whatever the current language.
+            <option key={l.code} value={l.code} lang={l.code}>
+              {l.nativeName}
+            </option>
+          ))}
+        </select>
+      </section>
+
+      <section className="card">
+        <h2>{t('settings.folders.title')}</h2>
+        <p className="muted">{t('settings.folders.description')}</p>
         <ul className="folder-list">
           {folders.map((f) => (
             <li key={f.id}>
@@ -65,14 +93,14 @@ export function SettingsView() {
               <span className="ellipsis" title={f.path}>
                 {f.path}
               </span>
-              <span className="muted small">{f.track_count.toLocaleString()} songs</span>
+              <span className="muted small">{t('settings.folders.songs', { count: f.track_count })}</span>
               <button
                 className="icon-btn"
-                aria-label={`Remove ${f.path}`}
-                title="Remove from library (files are not deleted)"
-                disabled={scan.status?.state === 'running'}
+                aria-label={t('settings.folders.remove', { path: f.path })}
+                title={t('settings.folders.removeHint')}
+                disabled={running}
                 onClick={async () => {
-                  if (!confirm(`Remove "${f.path}" from the library?\nYour files are not deleted, but its songs leave playlists.`)) return;
+                  if (!confirm(t('settings.folders.removeConfirm', { path: f.path }))) return;
                   await api.removeFolder(f.id);
                   await load();
                   bumpLibrary();
@@ -82,17 +110,17 @@ export function SettingsView() {
               </button>
             </li>
           ))}
-          {!folders.length && <li className="muted">No folders yet.</li>}
+          {!folders.length && <li className="muted">{t('settings.folders.none')}</li>}
         </ul>
         {desktop ? (
           <button
             className="btn primary"
             onClick={async () => {
-              const picked = await desktop!.pickFolder();
+              const picked = await desktop!.pickFolder(t('settings.folders.pickTitle'));
               if (picked) await addFolder(picked);
             }}
           >
-            <PlusIcon /> Add folder…
+            <PlusIcon /> {t('settings.folders.add')}
           </button>
         ) : (
           <form
@@ -102,42 +130,45 @@ export function SettingsView() {
               if (path.trim()) void addFolder(path.trim());
             }}
           >
-            <input placeholder="Folder path on the server, e.g. /music" value={path} onChange={(e) => setPath(e.target.value)} />
+            <input placeholder={t('settings.folders.pathPlaceholder')} value={path} onChange={(e) => setPath(e.target.value)} />
             <button className="btn primary" type="submit" disabled={!path.trim()}>
-              <PlusIcon /> Add folder
+              <PlusIcon /> {t('settings.folders.addButton')}
             </button>
           </form>
         )}
-        {error && <div className="error-box">{error}</div>}
+        {error != null && <div className="error-box">{errorMessage(error)}</div>}
       </section>
 
       <section className="card">
-        <h2>Scanning</h2>
-        <p className="muted">
-          “Scan library” only reads new and changed files. A full rescan re-reads every file (slower); use it if tags were
-          changed by a tool that keeps file dates.
-        </p>
+        <h2>{t('settings.scanning.title')}</h2>
+        <p className="muted">{t('settings.scanning.description')}</p>
         <div className="row">
-          <button className="btn" disabled={scan.status?.state === 'running'} onClick={() => scan.start(false)}>
-            Scan library
+          <button className="btn" disabled={running} onClick={() => scan.start(false)}>
+            {t('settings.scanning.scan')}
           </button>
-          <button className="btn" disabled={scan.status?.state === 'running'} onClick={() => scan.start(true)}>
-            Full rescan
+          <button className="btn" disabled={running} onClick={() => scan.start(true)}>
+            {t('settings.scanning.fullRescan')}
           </button>
         </div>
         {scan.status?.finishedAt && scan.status.state === 'idle' && (
           <div className="muted small scan-summary">
-            Last scan: {new Date(scan.status.finishedAt).toLocaleString()} — {scan.status.added} added, {scan.status.updated} updated,{' '}
-            {scan.status.removed} removed, {scan.status.unchanged} unchanged.
+            {t('settings.scanning.lastScan', {
+              date: new Date(scan.status.finishedAt),
+              added: scan.status.added,
+              updated: scan.status.updated,
+              removed: scan.status.removed,
+              unchanged: scan.status.unchanged,
+              formatParams: { date: { dateStyle: 'medium', timeStyle: 'short' } },
+            })}
           </div>
         )}
         {!!scan.status?.errors.length && (
           <details className="scan-errors">
-            <summary>{scan.status.errors.length} problem(s) during the last scan</summary>
+            <summary>{t('settings.scanning.problems', { count: scan.status.errors.length })}</summary>
             <ul>
               {scan.status.errors.map((e, i) => (
                 <li key={i}>
-                  <code>{e.path}</code>: {e.message}
+                  {e.path && <code>{e.path}</code>} {t(`scan.errors.${e.code}`, { message: e.message })}
                 </li>
               ))}
             </ul>
@@ -146,31 +177,34 @@ export function SettingsView() {
       </section>
 
       <section className="card">
-        <h2>Search filters</h2>
-        <p className="muted">
-          Choose which tags appear as filters on the search page. Every tag is always searchable with the search box.
-        </p>
-        <input className="filter-search" placeholder="Find a tag…" value={tagQuery} onChange={(e) => setTagQuery(e.target.value)} />
+        <h2>{t('settings.filters.title')}</h2>
+        <p className="muted">{t('settings.filters.description')}</p>
+        <input className="filter-search" placeholder={t('settings.filters.find')} value={tagQuery} onChange={(e) => setTagQuery(e.target.value)} />
         <div className="tag-grid">
           {visibleKeys.map((k) => (
             <label key={k.key} className="value-item">
               <input
                 type="checkbox"
                 checked={filterKeys.includes(k.key)}
-                onChange={(e) =>
-                  saveFilterKeys(e.target.checked ? [...filterKeys, k.key] : filterKeys.filter((x) => x !== k.key))
-                }
+                onChange={(e) => saveFilterKeys(e.target.checked ? [...filterKeys, k.key] : filterKeys.filter((x) => x !== k.key))}
               />
               <span className="ellipsis" title={k.key}>
                 {k.label}
               </span>
-              <span className="muted small">{k.trackCount.toLocaleString()}</span>
+              <span className="muted small">{nf(k.trackCount)}</span>
             </label>
           ))}
-          {!tagKeys.length && <div className="muted">Scan your library to see its tags.</div>}
+          {!tagKeys.length && <div className="muted">{t('settings.filters.empty')}</div>}
         </div>
         {filterKeys.some((k) => !known.has(k)) && (
-          <p className="muted small">Some selected filters ({filterKeys.filter((k) => !known.has(k)).join(', ')}) don’t appear in the library yet.</p>
+          <p className="muted small">
+            {t('settings.filters.missing', {
+              keys: filterKeys
+                .filter((k) => !known.has(k))
+                .map((k) => tagLabel(k))
+                .join(', '),
+            })}
+          </p>
         )}
       </section>
     </div>

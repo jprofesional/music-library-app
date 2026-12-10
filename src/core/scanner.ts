@@ -4,17 +4,31 @@ import { transaction, type DB } from './db.js';
 import { albumKey, listFolders, rebuildAggregates } from './library.js';
 import { isAudioFile, readMetadata, searchText, type ExtractedMetadata } from './metadata.js';
 
+/** Machine-readable scan phase; the UI translates it. */
+export type ScanPhase = '' | 'scanning' | 'cleaning' | 'aggregating' | 'done' | 'failed';
+
+/** Error codes the UI translates. READ_FAILED / SCAN_FAILED carry the original (technical) message as detail. */
+export type ScanErrorCode = 'FOLDER_MISSING' | 'FOLDER_UNREADABLE' | 'READ_FAILED' | 'SCAN_FAILED';
+
+export interface ScanError {
+  path: string;
+  code: ScanErrorCode;
+  message: string;
+}
+
 export interface ScanStatus {
   state: 'idle' | 'running';
   full: boolean;
-  phase: string;
+  phase: ScanPhase;
+  /** Library folder being processed (while running). */
+  folder: string | null;
   filesFound: number;
   processed: number;
   added: number;
   updated: number;
   unchanged: number;
   removed: number;
-  errors: { path: string; message: string }[];
+  errors: ScanError[];
   startedAt: string | null;
   finishedAt: string | null;
 }
@@ -36,7 +50,7 @@ interface Parsed {
 
 function idleStatus(): ScanStatus {
   return {
-    state: 'idle', full: false, phase: '', filesFound: 0, processed: 0, added: 0, updated: 0, unchanged: 0,
+    state: 'idle', full: false, phase: '', folder: null, filesFound: 0, processed: 0, added: 0, updated: 0, unchanged: 0,
     removed: 0, errors: [], startedAt: null, finishedAt: null,
   };
 }
@@ -148,10 +162,11 @@ export class Scanner {
 
     try {
       for (const folder of listFolders(db)) {
-        s.phase = `Scanning ${folder.path}`;
+        s.phase = 'scanning';
+        s.folder = folder.path;
         const rootOk = await stat(folder.path).then((st) => st.isDirectory()).catch(() => false);
         if (!rootOk) {
-          this.addError(folder.path, 'Folder not found or not readable; skipped (existing tracks kept)');
+          this.addError(folder.path, 'FOLDER_MISSING', 'Folder not found or not readable; skipped (existing tracks kept)');
           continue;
         }
 
@@ -170,7 +185,7 @@ export class Scanner {
               meta = await readMetadata(path);
             } catch (err) {
               error = err instanceof Error ? err.message : String(err);
-              this.addError(path, error);
+              this.addError(path, 'READ_FAILED', error);
             }
             pendingWrites.push({
               path, relPath: relative(folder.path, path), folderId: folder.id, size: st.size, mtime,
@@ -181,11 +196,11 @@ export class Scanner {
           if (pendingWrites.length >= BATCH_SIZE || pendingTouches.length >= BATCH_SIZE * 10) flush();
         };
 
-        for await (const file of walk(folder.path, (p, e) => this.addError(p, e))) {
+        for await (const file of walk(folder.path, (p, e) => this.addError(p, 'FOLDER_UNREADABLE', e))) {
           s.filesFound++;
           const p = handleFile(file).catch((err) => {
             s.processed++;
-            this.addError(file, err instanceof Error ? err.message : String(err));
+            this.addError(file, 'READ_FAILED', err instanceof Error ? err.message : String(err));
           });
           active.add(p);
           p.finally(() => active.delete(p));
@@ -195,19 +210,20 @@ export class Scanner {
         flush();
 
         // Remove tracks of this folder that were not seen in this scan.
-        s.phase = `Cleaning up ${folder.path}`;
+        s.phase = 'cleaning';
         transaction(db, () => {
           db.prepare('DELETE FROM track_fts WHERE rowid IN (SELECT id FROM tracks WHERE folder_id = ? AND scan_id <> ?)').run(folder.id, scanId);
           const res = db.prepare('DELETE FROM tracks WHERE folder_id = ? AND scan_id <> ?').run(folder.id, scanId);
           s.removed += Number(res.changes);
         });
       }
-      s.phase = 'Updating albums and filters';
+      s.phase = 'aggregating';
+      s.folder = null;
       rebuildAggregates(db);
-      s.phase = 'Done';
+      s.phase = 'done';
     } catch (err) {
-      s.phase = 'Failed';
-      this.addError('(scan)', err instanceof Error ? err.message : String(err));
+      s.phase = 'failed';
+      this.addError('', 'SCAN_FAILED', err instanceof Error ? err.message : String(err));
     } finally {
       s.state = 'idle';
       s.finishedAt = new Date().toISOString();
@@ -215,8 +231,8 @@ export class Scanner {
     return this.getStatus();
   }
 
-  private addError(path: string, message: string) {
-    if (this.status.errors.length < MAX_ERRORS_KEPT) this.status.errors.push({ path, message });
+  private addError(path: string, code: ScanErrorCode, message: string) {
+    if (this.status.errors.length < MAX_ERRORS_KEPT) this.status.errors.push({ path, code, message });
   }
 }
 

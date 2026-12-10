@@ -9,6 +9,8 @@ metadata tag the files contain, including custom ID3 `TXXX` frames, comments and
   wiped.
 - **Playback**: play, pause, stop, previous/next, seek, volume, play queue, playlists.
 - **Cloud folders**: add the local folder of Google Drive for desktop / OneDrive (Linux: rclone).
+- **Languages**: English and Spanish, switchable live in Settings (defaults to the system language). Adding a language
+  is one JSON file, see [docs/TRANSLATING.md](docs/TRANSLATING.md).
 
 See [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md) and [docs/DECISIONS.md](docs/DECISIONS.md).
 
@@ -17,6 +19,7 @@ See [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md) and [docs/DECISIONS.md](docs/DE
 ```
 src/core/      Node + TypeScript: scanner (music-metadata), SQLite (node:sqlite, FTS5), HTTP API (Fastify)
 src/ui/        React + Vite: search, filters, player, queue, playlists, settings
+src/ui/public/locales/  one translation file per language (en.json, es.json)
 src/electron/  Electron shell: runs the core in a utility process, opens the UI, auto-updates
 tests/         Vitest tests for scanner and API (generate tagged MP3 fixtures on the fly)
 ```

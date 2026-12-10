@@ -54,6 +54,12 @@ music library (mostly MP3).
   - **[proposed]** Playlists are stored in the app's database. Exporting to M3U can come
     later.
 
+### 2.4 Languages
+- **FR-30** The UI is available in several languages: English and Spanish at first, more later.
+- **FR-31** A setting chooses the UI language, or "System default", which follows the operating system and falls
+  back to English. Changing it applies immediately, without restarting the app.
+- **FR-32** Each language lives in its own file. Numbers, dates and plurals follow the selected language.
+
 ## 3. Non-functional requirements
 
 - **NFR-1** Free and open-source, both the app and all of its dependencies.

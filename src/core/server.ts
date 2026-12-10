@@ -4,7 +4,7 @@ import { createReadStream, existsSync } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { extname } from 'node:path';
 import { timingSafeEqual } from 'node:crypto';
-import { setSetting, type DB } from './db.js';
+import { getSetting, setSetting, type DB } from './db.js';
 import { addFolder, listFolders, removeFolder } from './library.js';
 import { readCover } from './metadata.js';
 import {
@@ -27,6 +27,18 @@ export interface AppOptions {
   logger?: boolean;
 }
 
+export interface UiSettings {
+  /** BCP 47 language code (e.g. "en", "es") or "system" to follow the operating system. */
+  language: string;
+  volume: number;
+}
+
+const DEFAULT_UI_SETTINGS: UiSettings = { language: 'system', volume: 1 };
+
+function getUiSettings(db: DB): UiSettings {
+  return { ...DEFAULT_UI_SETTINGS, ...getSetting<Partial<UiSettings>>(db, 'ui', {}) };
+}
+
 const MIME: Record<string, string> = {
   '.mp3': 'audio/mpeg', '.flac': 'audio/flac', '.m4a': 'audio/mp4', '.mp4': 'audio/mp4', '.aac': 'audio/aac',
   '.ogg': 'audio/ogg', '.oga': 'audio/ogg', '.opus': 'audio/ogg', '.wav': 'audio/wav', '.aiff': 'audio/aiff',
@@ -43,13 +55,13 @@ export function createApp(opts: AppOptions): { app: FastifyInstance; scanner: Sc
   // --- Security: local-only access for the desktop app -------------------------------------------
   app.addHook('onRequest', async (req, reply) => {
     if (opts.allowedHosts && !opts.allowedHosts.includes(req.headers.host ?? '')) {
-      return reply.code(403).send({ error: 'Forbidden host' });
+      return reply.code(403).send({ code: 'FORBIDDEN_HOST', error: 'Forbidden host' });
     }
     if (opts.token && req.url.startsWith('/api/')) {
       const given = (req.headers['x-mla-token'] as string | undefined) ?? (req.query as Record<string, string>)?.token ?? '';
       const a = Buffer.from(given);
       const b = Buffer.from(opts.token);
-      if (a.length !== b.length || !timingSafeEqual(a, b)) return reply.code(401).send({ error: 'Unauthorized' });
+      if (a.length !== b.length || !timingSafeEqual(a, b)) return reply.code(401).send({ code: 'UNAUTHORIZED', error: 'Unauthorized' });
     }
   });
 
@@ -72,13 +84,13 @@ export function createApp(opts: AppOptions): { app: FastifyInstance; scanner: Sc
     { schema: { body: { type: 'object', properties: { path: { type: 'string', minLength: 1 } }, required: ['path'] } } },
     async (req, reply) => {
       const ok = await stat(req.body.path).then((s) => s.isDirectory()).catch(() => false);
-      if (!ok) return reply.code(400).send({ error: 'Folder not found or not readable' });
+      if (!ok) return reply.code(400).send({ code: 'FOLDER_NOT_FOUND', error: 'Folder not found or not readable' });
       return addFolder(db, req.body.path);
     },
   );
 
   app.delete<{ Params: { id: number } }>('/api/folders/:id', { schema: { params: idParam } }, async (req, reply) => {
-    if (scanner.getStatus().state === 'running') return reply.code(409).send({ error: 'A scan is running' });
+    if (scanner.getStatus().state === 'running') return reply.code(409).send({ code: 'SCAN_RUNNING', error: 'A scan is running' });
     removeFolder(db, req.params.id);
     return { ok: true };
   });
@@ -151,13 +163,38 @@ export function createApp(opts: AppOptions): { app: FastifyInstance; scanner: Sc
     },
   );
 
+  // UI preferences (language, volume). Stored in the database because the desktop app's web origin
+  // (random port) changes on every launch, so browser storage would not persist.
+  app.get('/api/settings/ui', async () => getUiSettings(db));
+
+  app.put<{ Body: Partial<UiSettings> }>(
+    '/api/settings/ui',
+    {
+      schema: {
+        body: {
+          type: 'object',
+          additionalProperties: false,
+          properties: {
+            language: { type: 'string', pattern: '^(system|[a-z]{2,3}(-[A-Za-z0-9]{2,8})*)$' },
+            volume: { type: 'number', minimum: 0, maximum: 1 },
+          },
+        },
+      },
+    },
+    async (req) => {
+      const next = { ...getUiSettings(db), ...req.body };
+      setSetting(db, 'ui', next);
+      return next;
+    },
+  );
+
   // --- Tracks and albums ------------------------------------------------------------------------
   app.get<{ Params: { id: number } }>('/api/tracks/:id', { schema: { params: idParam } }, async (req, reply) => {
-    return getTrack(db, req.params.id) ?? reply.code(404).send({ error: 'Not found' });
+    return getTrack(db, req.params.id) ?? reply.code(404).send({ code: 'NOT_FOUND', error: 'Not found' });
   });
 
   app.get<{ Params: { id: number } }>('/api/albums/:id', { schema: { params: idParam } }, async (req, reply) => {
-    return getAlbum(db, req.params.id) ?? reply.code(404).send({ error: 'Not found' });
+    return getAlbum(db, req.params.id) ?? reply.code(404).send({ code: 'NOT_FOUND', error: 'Not found' });
   });
 
   const trackPath = (id: number) =>
@@ -165,9 +202,9 @@ export function createApp(opts: AppOptions): { app: FastifyInstance; scanner: Sc
 
   app.get<{ Params: { id: number } }>('/api/tracks/:id/stream', { schema: { params: idParam } }, async (req, reply) => {
     const path = trackPath(req.params.id);
-    if (!path) return reply.code(404).send({ error: 'Not found' });
+    if (!path) return reply.code(404).send({ code: 'NOT_FOUND', error: 'Not found' });
     const st = await stat(path).catch(() => null);
-    if (!st) return reply.code(404).send({ error: 'File is missing' });
+    if (!st) return reply.code(404).send({ code: 'FILE_MISSING', error: 'File is missing' });
     const type = MIME[extname(path).toLowerCase()] ?? 'application/octet-stream';
     reply.header('Accept-Ranges', 'bytes').header('Content-Type', type);
 
@@ -187,9 +224,9 @@ export function createApp(opts: AppOptions): { app: FastifyInstance; scanner: Sc
 
   app.get<{ Params: { id: number } }>('/api/tracks/:id/cover', { schema: { params: idParam } }, async (req, reply) => {
     const path = trackPath(req.params.id);
-    if (!path) return reply.code(404).send({ error: 'Not found' });
+    if (!path) return reply.code(404).send({ code: 'NOT_FOUND', error: 'Not found' });
     const cover = await readCover(path).catch(() => null);
-    if (!cover) return reply.code(404).send({ error: 'No cover' });
+    if (!cover) return reply.code(404).send({ code: 'NO_COVER', error: 'No cover' });
     return reply.header('Cache-Control', 'private, max-age=3600').type(cover.format).send(Buffer.from(cover.data));
   });
 
@@ -201,17 +238,17 @@ export function createApp(opts: AppOptions): { app: FastifyInstance; scanner: Sc
   app.post<{ Body: { name: string } }>('/api/playlists', { schema: { body: nameBody } }, async (req) => createPlaylist(db, req.body.name));
 
   app.get<{ Params: { id: number } }>('/api/playlists/:id', { schema: { params: idParam } }, async (req, reply) => {
-    return getPlaylist(db, req.params.id) ?? reply.code(404).send({ error: 'Not found' });
+    return getPlaylist(db, req.params.id) ?? reply.code(404).send({ code: 'NOT_FOUND', error: 'Not found' });
   });
 
   app.patch<{ Params: { id: number }; Body: { name: string } }>(
     '/api/playlists/:id',
     { schema: { params: idParam, body: nameBody } },
-    async (req, reply) => (renamePlaylist(db, req.params.id, req.body.name) ? { ok: true } : reply.code(404).send({ error: 'Not found' })),
+    async (req, reply) => (renamePlaylist(db, req.params.id, req.body.name) ? { ok: true } : reply.code(404).send({ code: 'NOT_FOUND', error: 'Not found' })),
   );
 
   app.delete<{ Params: { id: number } }>('/api/playlists/:id', { schema: { params: idParam } }, async (req, reply) =>
-    deletePlaylist(db, req.params.id) ? { ok: true } : reply.code(404).send({ error: 'Not found' }),
+    deletePlaylist(db, req.params.id) ? { ok: true } : reply.code(404).send({ code: 'NOT_FOUND', error: 'Not found' }),
   );
 
   app.post<{ Params: { id: number }; Body: { trackIds: number[] } }>(
@@ -227,7 +264,7 @@ export function createApp(opts: AppOptions): { app: FastifyInstance; scanner: Sc
       },
     },
     async (req, reply) => {
-      if (!getPlaylist(db, req.params.id)) return reply.code(404).send({ error: 'Not found' });
+      if (!getPlaylist(db, req.params.id)) return reply.code(404).send({ code: 'NOT_FOUND', error: 'Not found' });
       return { added: addToPlaylist(db, req.params.id, req.body.trackIds) };
     },
   );
@@ -254,7 +291,7 @@ export function createApp(opts: AppOptions): { app: FastifyInstance; scanner: Sc
       },
     },
     async (req, reply) =>
-      removeFromPlaylist(db, req.params.id, req.params.itemId) ? { ok: true } : reply.code(404).send({ error: 'Not found' }),
+      removeFromPlaylist(db, req.params.id, req.params.itemId) ? { ok: true } : reply.code(404).send({ code: 'NOT_FOUND', error: 'Not found' }),
   );
 
   // --- UI ----------------------------------------------------------------------------------------
@@ -262,7 +299,7 @@ export function createApp(opts: AppOptions): { app: FastifyInstance; scanner: Sc
     app.register(fastifyStatic, { root: opts.uiDir, prefix: '/' });
     app.setNotFoundHandler((req, reply) => {
       if (req.method === 'GET' && !req.url.startsWith('/api/')) return reply.sendFile('index.html');
-      return reply.code(404).send({ error: 'Not found' });
+      return reply.code(404).send({ code: 'NOT_FOUND', error: 'Not found' });
     });
   }
 

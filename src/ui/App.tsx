@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useApp } from './app-context';
 import { AlbumView } from './components/AlbumView';
 import { GClefIcon, ListIcon, PlusIcon, SearchIcon, SettingsIcon } from './components/icons';
@@ -10,9 +11,12 @@ import { SearchView } from './components/SearchView';
 import { SettingsView } from './components/SettingsView';
 import { TrackInfo } from './components/TrackInfo';
 import { api } from './api';
+import { useNumberFormat } from './i18n/format';
 
 export function App() {
   const { view, go, playlists, refreshPlaylists, toast } = useApp();
+  const { t } = useTranslation();
+  const nf = useNumberFormat();
   const [queueOpen, setQueueOpen] = useState(false);
   const [newName, setNewName] = useState<string | null>(null);
 
@@ -20,18 +24,18 @@ export function App() {
     <div className={`app ${queueOpen ? 'with-queue' : ''}`}>
       <nav className="sidebar">
         <div className="brand">
-          <GClefIcon /> Music Library
+          <GClefIcon /> {t('app.name')}
         </div>
         <button className={`nav-item ${view.name === 'search' || view.name === 'album' ? 'on' : ''}`} onClick={() => go({ name: 'search' })}>
-          <SearchIcon /> Search
+          <SearchIcon /> {t('nav.search')}
         </button>
         <button className={`nav-item ${view.name === 'settings' ? 'on' : ''}`} onClick={() => go({ name: 'settings' })}>
-          <SettingsIcon /> Settings
+          <SettingsIcon /> {t('nav.settings')}
         </button>
 
         <div className="nav-section">
-          <span>Playlists</span>
-          <button className="icon-btn" aria-label="New playlist" title="New playlist" onClick={() => setNewName('')}>
+          <span>{t('nav.playlists')}</span>
+          <button className="icon-btn" aria-label={t('nav.newPlaylist')} title={t('nav.newPlaylist')} onClick={() => setNewName('')}>
             <PlusIcon />
           </button>
         </div>
@@ -49,7 +53,7 @@ export function App() {
           >
             <input
               autoFocus
-              placeholder="Playlist name"
+              placeholder={t('nav.playlistName')}
               value={newName}
               onChange={(e) => setNewName(e.target.value)}
               onBlur={() => !newName.trim() && setNewName(null)}
@@ -66,10 +70,10 @@ export function App() {
               title={p.name}
             >
               <ListIcon /> <span className="ellipsis">{p.name}</span>
-              <span className="muted small">{p.track_count}</span>
+              <span className="muted small">{nf(p.track_count)}</span>
             </button>
           ))}
-          {!playlists.length && newName === null && <div className="muted small pad-x">No playlists yet</div>}
+          {!playlists.length && newName === null && <div className="muted small pad-x">{t('nav.noPlaylists')}</div>}
         </div>
         <ScanButton />
       </nav>

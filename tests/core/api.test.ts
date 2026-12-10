@@ -182,5 +182,23 @@ describe('security options', () => {
   it('rejects adding a folder that does not exist', async () => {
     const res = await app.inject({ method: 'POST', url: '/api/folders', payload: { path: join(dir, 'nope') } });
     expect(res.statusCode).toBe(400);
+    expect(res.json().code).toBe('FOLDER_NOT_FOUND');
+  });
+});
+
+describe('UI settings', () => {
+  it('defaults to the system language and stores changes', async () => {
+    expect((await app.inject({ url: '/api/settings/ui' })).json()).toEqual({ language: 'system', volume: 1 });
+    const res = await app.inject({ method: 'PUT', url: '/api/settings/ui', payload: { language: 'es' } });
+    expect(res.json()).toEqual({ language: 'es', volume: 1 });
+    await app.inject({ method: 'PUT', url: '/api/settings/ui', payload: { volume: 0.4 } });
+    expect((await app.inject({ url: '/api/settings/ui' })).json()).toEqual({ language: 'es', volume: 0.4 });
+  });
+
+  it('rejects invalid values', async () => {
+    expect((await app.inject({ method: 'PUT', url: '/api/settings/ui', payload: { language: '../etc' } })).statusCode).toBe(400);
+    expect((await app.inject({ method: 'PUT', url: '/api/settings/ui', payload: { volume: 3 } })).statusCode).toBe(400);
+    // Unknown properties are dropped (Fastify's default), never stored.
+    expect((await app.inject({ method: 'PUT', url: '/api/settings/ui', payload: { other: 1 } })).json()).not.toHaveProperty('other');
   });
 });

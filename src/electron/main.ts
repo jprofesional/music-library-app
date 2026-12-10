@@ -4,6 +4,7 @@ import { randomBytes } from 'node:crypto';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import updater from 'electron-updater';
+import { DesktopMessages } from './messages.js';
 
 const here = dirname(fileURLToPath(import.meta.url)); // .../dist/electron
 const serverScript = join(here, '../core/server.js');
@@ -11,6 +12,7 @@ const serverScript = join(here, '../core/server.js');
 const uiDir = join(here, '../ui').replace(`app.asar${'/'}`, 'app.asar.unpacked/').replace('app.asar\\', 'app.asar.unpacked\\');
 
 const token = randomBytes(24).toString('hex');
+const messages = new DesktopMessages(join(uiDir, 'locales'));
 let core: UtilityProcess | null = null;
 let corePort: number | null = null;
 let mainWindow: BrowserWindow | null = null;
@@ -31,7 +33,7 @@ function startCore(): Promise<number> {
         MLA_UI_DIR: uiDir,
       },
     });
-    const timeout = setTimeout(() => reject(new Error('The library service did not start in time')), 30000);
+    const timeout = setTimeout(() => reject(new Error(messages.t('coreTimeout'))), 30000);
     core.on('message', (msg: { type?: string; port?: number }) => {
       if (msg?.type === 'listening' && msg.port) {
         clearTimeout(timeout);
@@ -42,7 +44,7 @@ function startCore(): Promise<number> {
       clearTimeout(timeout);
       core = null;
       if (!quitting) {
-        dialog.showErrorBox('Music Library', `The library service stopped unexpectedly (code ${code}). The app will close.`);
+        dialog.showErrorBox('Music Library', messages.t('coreStopped', { code: String(code) }));
         app.quit();
       }
       reject(new Error(`core exited with code ${code}`));
@@ -90,16 +92,26 @@ if (!app.requestSingleInstanceLock()) {
     }
   });
 
-  ipcMain.handle('pick-folder', async () => {
-    const res = await dialog.showOpenDialog(mainWindow!, { title: 'Add music folder', properties: ['openDirectory'] });
+  ipcMain.handle('pick-folder', async (_event, title: unknown) => {
+    const res = await dialog.showOpenDialog(mainWindow!, {
+      title: typeof title === 'string' ? title.slice(0, 200) : undefined,
+      properties: ['openDirectory'],
+    });
     return res.canceled ? null : (res.filePaths[0] ?? null);
   });
 
+  // The UI reports its active language so native dialogs match it.
+  ipcMain.on('ui-language', (_event, language: unknown) => {
+    if (typeof language === 'string') messages.setLanguage(language);
+  });
+
   app.whenReady().then(async () => {
+    // Until the UI reports its language, follow the operating system.
+    messages.setLanguage(...app.getPreferredSystemLanguages(), app.getLocale());
     try {
       corePort = await startCore();
     } catch (err) {
-      dialog.showErrorBox('Music Library', `Could not start the library service.\n\n${(err as Error).message}`);
+      dialog.showErrorBox('Music Library', messages.t('coreFailed', { message: (err as Error).message }));
       app.quit();
       return;
     }

@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import { api, type Track } from '../api';
 import { useApp } from '../app-context';
+import { useNumberFormat } from '../i18n/format';
 import { AlbumIcon, PlaylistAddIcon, PlusIcon } from './icons';
 
 /** Album cover from the embedded picture of a track, with a placeholder when there is none. */
@@ -56,22 +58,24 @@ export function Popover({
 /** "Add to playlist" menu: existing playlists plus creating a new one inline. */
 export function AddToPlaylist({ tracks, label }: { tracks: () => Promise<Track[]> | Track[]; label?: string }) {
   const { playlists, refreshPlaylists, notify } = useApp();
+  const { t } = useTranslation();
+  const nf = useNumberFormat();
   const [name, setName] = useState('');
 
   const add = async (playlistId: number, playlistName: string, close: () => void) => {
     const list = await tracks();
-    const { added } = await api.addToPlaylist(playlistId, list.map((t) => t.id));
+    const { added } = await api.addToPlaylist(playlistId, list.map((track) => track.id));
     await refreshPlaylists();
-    notify(`Added ${added} song${added === 1 ? '' : 's'} to "${playlistName}"`);
+    notify(t('playlist.added', { count: added, name: playlistName }));
     close();
   };
 
   return (
     <Popover
       align="right"
-      title="Add to playlist"
+      title={t('common.addToPlaylist')}
       button={
-        <button className={label ? 'btn' : 'icon-btn'} aria-label="Add to playlist">
+        <button className={label ? 'btn' : 'icon-btn'} aria-label={t('common.addToPlaylist')}>
           <PlaylistAddIcon />
           {label && <span>{label}</span>}
         </button>
@@ -79,10 +83,10 @@ export function AddToPlaylist({ tracks, label }: { tracks: () => Promise<Track[]
     >
       {(close) => (
         <div className="menu">
-          <div className="menu-title">Add to playlist</div>
+          <div className="menu-title">{t('common.addToPlaylist')}</div>
           {playlists.map((p) => (
             <button key={p.id} className="menu-item" onClick={() => add(p.id, p.name, close)}>
-              {p.name} <span className="muted">({p.track_count})</span>
+              {p.name} <span className="muted">({nf(p.track_count)})</span>
             </button>
           ))}
           <form
@@ -95,8 +99,8 @@ export function AddToPlaylist({ tracks, label }: { tracks: () => Promise<Track[]
               await add(pl.id, pl.name, close);
             }}
           >
-            <input placeholder="New playlist…" value={name} onChange={(e) => setName(e.target.value)} autoFocus={!playlists.length} />
-            <button className="icon-btn" type="submit" aria-label="Create playlist" disabled={!name.trim()}>
+            <input placeholder={t('common.newPlaylistPlaceholder')} value={name} onChange={(e) => setName(e.target.value)} autoFocus={!playlists.length} />
+            <button className="icon-btn" type="submit" aria-label={t('common.createPlaylist')} disabled={!name.trim()}>
               <PlusIcon />
             </button>
           </form>

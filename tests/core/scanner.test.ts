@@ -100,7 +100,7 @@ describe('Scanner', () => {
     renameSync(join(dir, 'music'), join(dir, 'music-away'));
     const status = await scanner.start();
     expect(status.removed).toBe(0);
-    expect(status.errors[0].message).toMatch(/not found/);
+    expect(status.errors[0].code).toBe('FOLDER_MISSING');
     expect(db.prepare('SELECT count(*) AS n FROM tracks').get()).toEqual({ n: 6 });
   });
 

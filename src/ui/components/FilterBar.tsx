@@ -1,5 +1,8 @@
 import { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { api, type ResultType, type TagFilter, type TagKey } from '../api';
+import { useNumberFormat } from '../i18n/format';
+import { tagLabel } from '../i18n/tagLabel';
 import { Popover } from './common';
 import { CloseIcon, DownIcon } from './icons';
 
@@ -12,36 +15,43 @@ interface Props {
   onTypes(types: ResultType[]): void;
 }
 
-function summary(f: TagFilter | undefined): string | null {
-  if (!f) return null;
-  if (f.values?.length) return f.values.length > 2 ? `${f.values.slice(0, 2).join(', ')} +${f.values.length - 2}` : f.values.join(', ');
-  if (f.min != null || f.max != null) {
-    if (f.min != null && f.max != null) return f.min === f.max ? `${f.min}` : `${f.min}–${f.max}`;
-    return f.min != null ? `≥ ${f.min}` : `≤ ${f.max}`;
-  }
-  return null;
-}
-
 export function FilterBar({ tagKeys, filterKeys, filters, onFilters, types, onTypes }: Props) {
+  const { t } = useTranslation();
+  const nf = useNumberFormat();
   const byKey = new Map(tagKeys.map((k) => [k.key, k]));
   const shown = filterKeys.map((k) => byKey.get(k)).filter((k): k is TagKey => !!k);
   const setFilter = (key: string, f: TagFilter | null) => onFilters([...filters.filter((x) => x.key !== key), ...(f ? [f] : [])]);
-  const toggleType = (t: ResultType) => {
-    const next = types.includes(t) ? types.filter((x) => x !== t) : [...types, t];
+  const toggleType = (type: ResultType) => {
+    const next = types.includes(type) ? types.filter((x) => x !== type) : [...types, type];
     if (next.length) onTypes(next);
+  };
+
+  /** Short text for an active filter: "Rock, Pop +2", "1990–1999", "≥ 120". */
+  const summary = (f: TagFilter | undefined): string | null => {
+    if (!f) return null;
+    if (f.values?.length) {
+      const first = f.values.slice(0, 2).join(', ');
+      return f.values.length > 2 ? `${first} ${t('filters.moreCount', { count: f.values.length - 2 })}` : first;
+    }
+    if (f.min != null || f.max != null) {
+      if (f.min != null && f.max != null) return f.min === f.max ? nf(f.min) : `${nf(f.min)}–${nf(f.max)}`;
+      return f.min != null ? `≥ ${nf(f.min)}` : `≤ ${nf(f.max!)}`;
+    }
+    return null;
   };
 
   return (
     <div className="filter-bar">
-      <div className="segmented" role="group" aria-label="Show results">
-        {(['album', 'song'] as ResultType[]).map((t) => (
-          <button key={t} className={types.includes(t) ? 'on' : ''} aria-pressed={types.includes(t)} onClick={() => toggleType(t)}>
-            {t === 'album' ? 'Albums' : 'Songs'}
+      <div className="segmented" role="group" aria-label={t('filters.showResults')}>
+        {(['album', 'song'] as ResultType[]).map((type) => (
+          <button key={type} className={types.includes(type) ? 'on' : ''} aria-pressed={types.includes(type)} onClick={() => toggleType(type)}>
+            {t(`filters.types.${type}`)}
           </button>
         ))}
       </div>
       <div className="filter-chips">
         {shown.map((k) => {
+          const label = tagLabel(k.key, k.label);
           const active = filters.find((f) => f.key === k.key);
           const text = summary(active);
           return (
@@ -49,13 +59,13 @@ export function FilterBar({ tagKeys, filterKeys, filters, onFilters, types, onTy
               key={k.key}
               button={
                 <button className={`chip ${text ? 'active' : ''}`}>
-                  {text ? `${k.label}:` : k.label}
+                  {text ? `${label}:` : label}
                   {text ? <b>{text}</b> : null}
                   {text ? (
                     <span
                       className="chip-x"
                       role="button"
-                      aria-label={`Clear ${k.label}`}
+                      aria-label={t('filters.clearOne', { label })}
                       onClick={(e) => {
                         e.stopPropagation();
                         setFilter(k.key, null);
@@ -69,13 +79,13 @@ export function FilterBar({ tagKeys, filterKeys, filters, onFilters, types, onTy
                 </button>
               }
             >
-              {(close) => <FilterEditor tag={k} value={active} onChange={(f) => setFilter(k.key, f)} close={close} />}
+              {(close) => <FilterEditor tag={k} label={label} value={active} onChange={(f) => setFilter(k.key, f)} close={close} />}
             </Popover>
           );
         })}
         {filters.length > 0 && (
           <button className="link-btn" onClick={() => onFilters([])}>
-            Clear filters
+            {t('filters.clearAll')}
           </button>
         )}
       </div>
@@ -83,7 +93,21 @@ export function FilterBar({ tagKeys, filterKeys, filters, onFilters, types, onTy
   );
 }
 
-function FilterEditor({ tag, value, onChange, close }: { tag: TagKey; value?: TagFilter; onChange(f: TagFilter | null): void; close(): void }) {
+function FilterEditor({
+  tag,
+  label,
+  value,
+  onChange,
+  close,
+}: {
+  tag: TagKey;
+  label: string;
+  value?: TagFilter;
+  onChange(f: TagFilter | null): void;
+  close(): void;
+}) {
+  const { t, i18n } = useTranslation();
+  const nf = useNumberFormat();
   const [prefix, setPrefix] = useState('');
   const [values, setValues] = useState<{ value: string; count: number }[]>([]);
   const [range, setRange] = useState<{ min: number | null; max: number | null }>({ min: null, max: null });
@@ -92,13 +116,13 @@ function FilterEditor({ tag, value, onChange, close }: { tag: TagKey; value?: Ta
   const selected = new Set(value?.values ?? []);
 
   useEffect(() => {
-    const t = setTimeout(() => {
+    const timer = setTimeout(() => {
       void api.tagValues(tag.key, prefix).then((r) => {
         setValues(r.values);
         setRange(r.range);
       });
     }, 150);
-    return () => clearTimeout(t);
+    return () => clearTimeout(timer);
   }, [tag.key, prefix]);
 
   const toggle = (v: string) => {
@@ -110,7 +134,7 @@ function FilterEditor({ tag, value, onChange, close }: { tag: TagKey; value?: Ta
 
   return (
     <div className="filter-editor">
-      <div className="menu-title">{tag.label}</div>
+      <div className="menu-title">{label}</div>
       {tag.numeric && (
         <form
           className="range-row"
@@ -122,15 +146,33 @@ function FilterEditor({ tag, value, onChange, close }: { tag: TagKey; value?: Ta
             close();
           }}
         >
-          <input type="number" placeholder={range.min != null ? `From (${range.min})` : 'From'} value={min} onChange={(e) => setMin(e.target.value)} />
+          <input
+            type="number"
+            lang={i18n.language}
+            placeholder={range.min != null ? t('filters.fromMin', { value: range.min }) : t('filters.from')}
+            value={min}
+            onChange={(e) => setMin(e.target.value)}
+          />
           <span>–</span>
-          <input type="number" placeholder={range.max != null ? `To (${range.max})` : 'To'} value={max} onChange={(e) => setMax(e.target.value)} />
+          <input
+            type="number"
+            lang={i18n.language}
+            placeholder={range.max != null ? t('filters.toMax', { value: range.max }) : t('filters.to')}
+            value={max}
+            onChange={(e) => setMax(e.target.value)}
+          />
           <button className="btn small" type="submit">
-            Apply range
+            {t('filters.applyRange')}
           </button>
         </form>
       )}
-      <input className="filter-search" placeholder={`Find ${tag.label.toLowerCase()}…`} value={prefix} onChange={(e) => setPrefix(e.target.value)} autoFocus />
+      <input
+        className="filter-search"
+        placeholder={t('filters.find', { label: label.toLocaleLowerCase(i18n.language) })}
+        value={prefix}
+        onChange={(e) => setPrefix(e.target.value)}
+        autoFocus
+      />
       <div className="value-list">
         {values.map((v) => (
           <label key={v.value} className="value-item">
@@ -138,17 +180,17 @@ function FilterEditor({ tag, value, onChange, close }: { tag: TagKey; value?: Ta
             <span className="ellipsis" title={v.value}>
               {v.value}
             </span>
-            <span className="muted small">{v.count}</span>
+            <span className="muted small">{nf(v.count)}</span>
           </label>
         ))}
-        {!values.length && <div className="muted small pad">No values</div>}
+        {!values.length && <div className="muted small pad">{t('filters.noValues')}</div>}
       </div>
       <div className="editor-foot">
         <button className="link-btn" onClick={() => (onChange(null), setMin(''), setMax(''))}>
-          Clear
+          {t('common.clear')}
         </button>
         <button className="btn small" onClick={close}>
-          Done
+          {t('common.done')}
         </button>
       </div>
     </div>
