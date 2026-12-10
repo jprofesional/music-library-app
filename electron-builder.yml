@@ -1,0 +1,39 @@
+# Installers for macOS, Windows and Linux. Build locally with `npm run dist`;
+# CI builds and publishes them to GitHub Releases on version tags (see .github/workflows/release.yml).
+appId: io.github.musiclibraryapp.desktop
+productName: Music Library
+copyright: Copyright © 2026 Music Library contributors
+directories:
+  output: release
+  buildResources: build
+files:
+  - dist/**/*
+  - '!dist/**/*.map'
+  - package.json
+# The core server serves the UI as plain files, so keep it outside the asar archive.
+asarUnpack:
+  - dist/ui/**
+mac:
+  category: public.app-category.music
+  target:
+    - target: dmg
+      arch: [arm64, x64]
+    - target: zip # required by the macOS auto-updater
+      arch: [arm64, x64]
+win:
+  target:
+    - target: nsis
+      arch: [x64, arm64]
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+linux:
+  category: Audio
+  synopsis: Search and play large music libraries
+  target: [AppImage, deb]
+# Auto-update source. Replace "OWNER" with the GitHub user/organization once the repository exists.
+publish:
+  provider: github
+  owner: OWNER
+  repo: music-library-app

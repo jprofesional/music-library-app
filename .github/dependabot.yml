@@ -1,0 +1,17 @@
+# Weekly dependency update pull requests (Electron/Chromium included).
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      electron:
+        patterns: [electron, electron-builder, electron-updater]
+      dev-tools:
+        dependency-type: development
+        exclude-patterns: [electron, electron-builder]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly

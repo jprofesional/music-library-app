@@ -1,0 +1,16 @@
+# Test setup: http://localhost:4610
+#   MUSIC_DIR=/path/to/music docker compose up --build
+# Without MUSIC_DIR it uses ./sample-music (create it with `npm run fixtures`).
+# The database lives in a named volume: SQLite on macOS/Windows bind mounts can get corrupted.
+services:
+  app:
+    build: .
+    ports:
+      - "4610:4610"
+    volumes:
+      - ${MUSIC_DIR:-./sample-music}:/music:ro
+      - app-data:/data
+    restart: unless-stopped
+
+volumes:
+  app-data:
