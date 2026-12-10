@@ -68,7 +68,7 @@ export class Scanner {
   }
 
   private async run(full: boolean): Promise<ScanStatus> {
-    const s = (this.status = { ...idleStatus(), state: 'running', full, startedAt: new Date().toISOString() });
+    const s: ScanStatus = (this.status = { ...idleStatus(), state: 'running', full, startedAt: new Date().toISOString() });
     const scanId = Date.now();
     const db = this.db;
 

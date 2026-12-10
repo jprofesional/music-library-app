@@ -1,0 +1,186 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { FastifyInstance } from 'fastify';
+import { openDatabase, type DB } from '../../src/core/db.js';
+import { createApp } from '../../src/core/server.js';
+import { writeSampleLibrary } from '../helpers/fixtures.js';
+
+let dir: string;
+let db: DB;
+let app: FastifyInstance;
+
+beforeAll(async () => {
+  dir = mkdtempSync(join(tmpdir(), 'mla-api-'));
+  writeSampleLibrary(join(dir, 'music'));
+  db = openDatabase(':memory:');
+  ({ app } = createApp({ db }));
+  const add = await app.inject({ method: 'POST', url: '/api/folders', payload: { path: join(dir, 'music') } });
+  expect(add.statusCode).toBe(200);
+  await app.inject({ method: 'POST', url: '/api/scan' });
+  for (let i = 0; i < 50; i++) {
+    const s = (await app.inject({ url: '/api/scan/status' })).json();
+    if (s.state === 'idle' && s.finishedAt) break;
+    await new Promise((r) => setTimeout(r, 50));
+  }
+});
+
+afterAll(async () => {
+  await app.close();
+  db.close();
+  rmSync(dir, { recursive: true, force: true });
+});
+
+const find = async (body: object) => (await app.inject({ method: 'POST', url: '/api/search', payload: body })).json();
+const titles = (res: { songs?: { items: { title: string | null; filename: string }[] } }) =>
+  res.songs!.items.map((s) => s.title ?? s.filename).sort();
+
+describe('search', () => {
+  it('free text matches title, artist, comment, lyrics, custom tags and file names', async () => {
+    expect(titles(await find({ q: 'velvet', types: ['song'] }))).toEqual(['Velvet Circuit']);
+    expect(titles(await find({ q: 'driving', types: ['song'] }))).toEqual(['Velvet Circuit']); // COMM
+    expect(titles(await find({ q: 'luna', types: ['song'] }))).toEqual(['Canción del Río']); // USLT lyrics
+    expect(titles(await find({ q: 'vinyl', types: ['song'] }))).toEqual(['Velvet Circuit']); // TXXX:SOURCE
+    expect(titles(await find({ q: 'melancholic', types: ['song'] }))).toEqual(['Midnight Harbor']); // TXXX:MOOD
+    expect(titles(await find({ q: 'untagged', types: ['song'] }))).toEqual(['untagged_track_42.mp3']); // file name
+    expect(titles(await find({ q: 'Unsorted', types: ['song'] }))).toEqual(['untagged_track_42.mp3']); // folder
+  });
+
+  it('ignores accents and case, matches word prefixes, requires all words', async () => {
+    expect(titles(await find({ q: 'CANCION rio', types: ['song'] }))).toEqual(['Canción del Río']);
+    expect(titles(await find({ q: 'harb', types: ['song'] }))).toEqual(['Lantern Song', 'Midnight Harbor']); // label Harbor Records
+    expect(titles(await find({ q: 'harbor lantern', types: ['song'] }))).toEqual(['Lantern Song']);
+    expect((await find({ q: '"*()', types: ['song'] })).songs.total).toBe(6); // punctuation only = no text filter
+  });
+
+  it('filters by tag values (OR within a tag, AND across tags) and numeric ranges', async () => {
+    expect(titles(await find({ types: ['song'], filters: [{ key: 'mood', values: ['energetic', 'calm'] }] }))).toEqual([
+      'Chrome Sunset', 'Lantern Song', 'Velvet Circuit',
+    ]);
+    expect(
+      titles(await find({ types: ['song'], filters: [{ key: 'mood', values: ['energetic'] }, { key: 'artist', values: ['Neon Fields'] }] })),
+    ).toEqual(['Velvet Circuit']);
+    expect(titles(await find({ types: ['song'], filters: [{ key: 'bpm', min: 100, max: 115 }] }))).toEqual(['Chrome Sunset']);
+    expect(titles(await find({ types: ['song'], filters: [{ key: 'year', max: 2000 }] }))).toEqual(['Canción del Río']);
+    expect(titles(await find({ q: 'synthwave', types: ['song'], filters: [{ key: 'TXXX:SOURCE', values: ['vinyl rip'] }] }))).toEqual([
+      'Velvet Circuit',
+    ]);
+  });
+
+  it('returns albums, songs or both', async () => {
+    const both = await find({ q: 'synthwave' });
+    expect(both.songs.total).toBe(2);
+    expect(both.albums.items).toEqual([expect.objectContaining({ name: 'Synthwave Nights Vol. 2', matched_tracks: 2, track_count: 2 })]);
+
+    const albumsOnly = await find({ q: 'velvet', types: ['album'] });
+    expect(albumsOnly.songs).toBeUndefined();
+    expect(albumsOnly.albums.items.map((a: { name: string }) => a.name)).toEqual(['Synthwave Nights Vol. 2']);
+
+    const all = await find({ types: ['album'] });
+    expect(all.albums.total).toBe(3); // untagged file has no album
+  });
+
+  it('paginates', async () => {
+    const page1 = await find({ types: ['song'], limit: 4, offset: 0 });
+    const page2 = await find({ types: ['song'], limit: 4, offset: 4 });
+    expect(page1.songs.total).toBe(6);
+    expect(page1.songs.items).toHaveLength(4);
+    expect(page2.songs.items).toHaveLength(2);
+  });
+});
+
+describe('tags and settings', () => {
+  it('lists tag keys with labels and the configured filter keys', async () => {
+    const res = (await app.inject({ url: '/api/tags' })).json();
+    const keys = Object.fromEntries(res.keys.map((k: { key: string }) => [k.key, k]));
+    expect(keys.mood).toMatchObject({ label: 'Mood', trackCount: 5, numeric: false });
+    expect(keys.bpm).toMatchObject({ label: 'BPM', numeric: true });
+    expect(keys['TXXX:SOURCE']).toMatchObject({ label: 'SOURCE (custom)' });
+    expect(res.filterKeys).toContain('genre');
+  });
+
+  it('lists tag values with counts and numeric range', async () => {
+    const res = (await app.inject({ url: '/api/tags/genre/values' })).json();
+    expect(res.values).toEqual([
+      { value: 'Indie Folk', count: 2 },
+      { value: 'Synthwave', count: 2 },
+      { value: 'Flamenco', count: 1 },
+    ]);
+    const filtered = (await app.inject({ url: '/api/tags/genre/values?prefix=synth' })).json();
+    expect(filtered.values).toEqual([{ value: 'Synthwave', count: 2 }]);
+    const bpm = (await app.inject({ url: '/api/tags/bpm/values' })).json();
+    expect(bpm.range).toEqual({ min: 76, max: 118 });
+  });
+
+  it('saves the filter keys', async () => {
+    await app.inject({ method: 'PUT', url: '/api/settings/filters', payload: { filterKeys: ['mood', 'TXXX:SOURCE'] } });
+    expect((await app.inject({ url: '/api/tags' })).json().filterKeys).toEqual(['mood', 'TXXX:SOURCE']);
+  });
+});
+
+describe('tracks, albums and streaming', () => {
+  const firstSong = async (q: string) => (await find({ q, types: ['song'] })).songs.items[0];
+
+  it('returns a track with all its tags', async () => {
+    const song = await firstSong('velvet');
+    const track = (await app.inject({ url: `/api/tracks/${song.id}` })).json();
+    expect(track.tags).toEqual(expect.arrayContaining([{ key: 'TXXX:SOURCE', label: 'SOURCE (custom)', value: 'vinyl rip' }]));
+  });
+
+  it('returns an album with its tracks in order', async () => {
+    const album = (await find({ q: 'pier', types: ['album'] })).albums.items[0];
+    const res = (await app.inject({ url: `/api/albums/${album.id}` })).json();
+    expect(res.tracks.map((t: { title: string }) => t.title)).toEqual(['Midnight Harbor', 'Lantern Song']);
+  });
+
+  it('streams audio with range support', async () => {
+    const song = await firstSong('velvet');
+    const full = await app.inject({ url: `/api/tracks/${song.id}/stream` });
+    expect(full.statusCode).toBe(200);
+    expect(full.headers['content-type']).toBe('audio/mpeg');
+    const part = await app.inject({ url: `/api/tracks/${song.id}/stream`, headers: { range: 'bytes=0-99' } });
+    expect(part.statusCode).toBe(206);
+    expect(part.headers['content-range']).toMatch(/^bytes 0-99\/\d+$/);
+    expect(part.rawPayload.length).toBe(100);
+  });
+});
+
+describe('playlists', () => {
+  it('creates, fills, reorders and deletes a playlist', async () => {
+    const pl = (await app.inject({ method: 'POST', url: '/api/playlists', payload: { name: 'Road trip' } })).json();
+    const songs = (await find({ q: 'synthwave', types: ['song'], sort: 'title' })).songs.items;
+    const add = await app.inject({ method: 'POST', url: `/api/playlists/${pl.id}/items`, payload: { trackIds: songs.map((s: { id: number }) => s.id) } });
+    expect(add.json()).toEqual({ added: 2 });
+
+    let full = (await app.inject({ url: `/api/playlists/${pl.id}` })).json();
+    expect(full.items.map((i: { title: string }) => i.title)).toEqual(['Chrome Sunset', 'Velvet Circuit']);
+
+    await app.inject({ method: 'PUT', url: `/api/playlists/${pl.id}/items`, payload: { itemIds: full.items.map((i: { item_id: number }) => i.item_id).reverse() } });
+    full = (await app.inject({ url: `/api/playlists/${pl.id}` })).json();
+    expect(full.items.map((i: { title: string }) => i.title)).toEqual(['Velvet Circuit', 'Chrome Sunset']);
+
+    await app.inject({ method: 'DELETE', url: `/api/playlists/${pl.id}/items/${full.items[0].item_id}` });
+    expect((await app.inject({ url: `/api/playlists/${pl.id}` })).json().track_count).toBe(1);
+
+    expect((await app.inject({ method: 'DELETE', url: `/api/playlists/${pl.id}` })).statusCode).toBe(200);
+    expect((await app.inject({ url: `/api/playlists/${pl.id}` })).statusCode).toBe(404);
+  });
+});
+
+describe('security options', () => {
+  it('requires the token and an allowed Host when configured', async () => {
+    const secured = createApp({ db, token: 'secret-token', allowedHosts: ['127.0.0.1:1234'] }).app;
+    const ok = { host: '127.0.0.1:1234' };
+    expect((await secured.inject({ url: '/api/health', headers: ok })).statusCode).toBe(401);
+    expect((await secured.inject({ url: '/api/health', headers: { ...ok, 'x-mla-token': 'secret-token' } })).statusCode).toBe(200);
+    expect((await secured.inject({ url: '/api/health?token=secret-token', headers: ok })).statusCode).toBe(200);
+    expect((await secured.inject({ url: '/api/health?token=secret-token', headers: { host: 'evil.example:1234' } })).statusCode).toBe(403);
+    await secured.close();
+  });
+
+  it('rejects adding a folder that does not exist', async () => {
+    const res = await app.inject({ method: 'POST', url: '/api/folders', payload: { path: join(dir, 'nope') } });
+    expect(res.statusCode).toBe(400);
+  });
+});
