@@ -87,3 +87,7 @@ Code signing (optional, later): add the certificate secrets listed in
 | `MLA_LOCAL_ONLY` | – | `1` = only accept `127.0.0.1`/`localhost` Host headers |
 | `MLA_UI_DIR` | `dist/ui` | Built UI directory |
 | `MLA_LOG` | – | `1` = request logging |
+
+## License
+
+[MIT](LICENSE)
