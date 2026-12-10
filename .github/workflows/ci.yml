@@ -1,17 +1,43 @@
 name: CI
 
+# Runs on Linux and Windows for every push and pull request.
+# macOS runners are scarce, so macOS is covered by:
+#   - the Release workflow (tests + builds on macOS before publishing),
+#   - local builds on a Mac (npm test, npm run dist),
+#   - on demand: Actions > CI > "Run workflow" with "Also test on macOS" ticked.
+
 on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
+    inputs:
+      macos:
+        description: Also test on macOS
+        type: boolean
+        default: false
 
 jobs:
   test:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+
+  test-macos:
+    if: github.event_name == 'workflow_dispatch' && inputs.macos
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

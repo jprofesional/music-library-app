@@ -72,8 +72,11 @@ Releasing (after the repository is on GitHub):
 2. `npm version minor && git push --follow-tags` → the **Release** workflow builds all installers and publishes a GitHub
    Release; installed apps pick it up automatically.
 
-Keeping Electron/Chromium current: Dependabot opens weekly update PRs; CI tests them on all three OSes; patch/minor
+Keeping Electron/Chromium current: Dependabot opens weekly update PRs; CI tests them on Linux and Windows; patch/minor
 updates auto-merge (enable "Allow auto-merge" and require the CI checks on `main`). Major Electron updates wait for review.
+
+macOS runners are scarce, so CI skips macOS. macOS is tested and built by the Release workflow, locally on a Mac
+(`npm test`, `npm run dist`), or on demand: **Actions → CI → Run workflow** with "Also test on macOS" ticked.
 
 Code signing (optional, later): add the certificate secrets listed in
 [.github/workflows/release.yml](.github/workflows/release.yml).
