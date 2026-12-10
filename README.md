@@ -65,7 +65,7 @@ npm run dist            # installers for the current OS in ./release (unsigned)
 
 Releasing (after the repository is on GitHub):
 
-1. Set `publish.owner` in [electron-builder.yml](electron-builder.yml) to the GitHub user/organization.
+1. The repository is `github.com/jprofesional/music-library-app` (`publish` in [electron-builder.yml](electron-builder.yml)).
 2. `npm version minor && git push --follow-tags` → the **Release** workflow builds all installers and publishes a GitHub
    Release; installed apps pick it up automatically.
 

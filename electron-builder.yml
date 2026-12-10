@@ -32,8 +32,8 @@ linux:
   category: Audio
   synopsis: Search and play large music libraries
   target: [AppImage, deb]
-# Auto-update source. Replace "OWNER" with the GitHub user/organization once the repository exists.
+# Auto-update source: https://github.com/jprofesional/music-library-app/releases
 publish:
   provider: github
-  owner: OWNER
+  owner: jprofesional
   repo: music-library-app
