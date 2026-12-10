@@ -5,6 +5,12 @@
   "description": "Search and play large music libraries by file name and any metadata tag.",
   "license": "MIT",
   "author": "Music Library contributors",
+  "homepage": "https://github.com/jprofesional/music-library-app",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/jprofesional/music-library-app.git"
+  },
+  "bugs": "https://github.com/jprofesional/music-library-app/issues",
   "private": true,
   "type": "module",
   "main": "dist/electron/main.js",

@@ -30,10 +30,13 @@ nsis:
   allowToChangeInstallationDirectory: true
 linux:
   category: Audio
+  # Required for .deb packages. GitHub's no-reply address for the account, so no personal email is published.
+  maintainer: jprofesional <jprofesional@users.noreply.github.com>
   synopsis: Search and play large music libraries
   target: [AppImage, deb]
 # Auto-update source: https://github.com/jprofesional/music-library-app/releases
 publish:
   provider: github
+  releaseType: draft # CI uploads all installers to a draft; publish it by hand on GitHub when it looks right
   owner: jprofesional
   repo: music-library-app
