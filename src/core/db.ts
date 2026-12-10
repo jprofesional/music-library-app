@@ -1,0 +1,137 @@
+import { DatabaseSync } from 'node:sqlite';
+import { mkdirSync } from 'node:fs';
+import { dirname } from 'node:path';
+
+export type DB = DatabaseSync;
+
+const SCHEMA_VERSION = 1;
+
+const SCHEMA = `
+CREATE TABLE IF NOT EXISTS folders (
+  id INTEGER PRIMARY KEY,
+  path TEXT NOT NULL UNIQUE,
+  added_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS albums (
+  id INTEGER PRIMARY KEY,
+  album_key TEXT NOT NULL UNIQUE,
+  name TEXT NOT NULL,
+  artist TEXT,
+  year INTEGER,
+  track_count INTEGER NOT NULL DEFAULT 0,
+  cover_track_id INTEGER
+);
+
+CREATE TABLE IF NOT EXISTS tracks (
+  id INTEGER PRIMARY KEY,
+  folder_id INTEGER NOT NULL REFERENCES folders(id) ON DELETE CASCADE,
+  path TEXT NOT NULL UNIQUE,
+  rel_path TEXT NOT NULL,
+  filename TEXT NOT NULL,
+  size INTEGER NOT NULL,
+  mtime INTEGER NOT NULL,
+  format TEXT,
+  duration REAL,
+  bitrate INTEGER,
+  title TEXT,
+  artist TEXT,
+  album TEXT,
+  album_artist TEXT,
+  album_id INTEGER REFERENCES albums(id) ON DELETE SET NULL,
+  track_no INTEGER,
+  disc_no INTEGER,
+  year INTEGER,
+  genre TEXT,
+  scan_id INTEGER NOT NULL,
+  error TEXT
+);
+CREATE INDEX IF NOT EXISTS tracks_folder_scan ON tracks(folder_id, scan_id);
+CREATE INDEX IF NOT EXISTS tracks_album ON tracks(album_id, disc_no, track_no);
+CREATE INDEX IF NOT EXISTS tracks_sort ON tracks(artist, album, disc_no, track_no);
+
+-- Every metadata value of every track: common (cross-format) fields and native frames.
+CREATE TABLE IF NOT EXISTS tags (
+  track_id INTEGER NOT NULL REFERENCES tracks(id) ON DELETE CASCADE,
+  key TEXT NOT NULL,
+  value TEXT NOT NULL,
+  num REAL
+);
+CREATE INDEX IF NOT EXISTS tags_key_value ON tags(key, value, track_id);
+CREATE INDEX IF NOT EXISTS tags_key_num ON tags(key, num, track_id) WHERE num IS NOT NULL;
+CREATE INDEX IF NOT EXISTS tags_track ON tags(track_id);
+
+-- Full-text index: rowid = tracks.id. Text = file name, relative path and all tag values.
+CREATE VIRTUAL TABLE IF NOT EXISTS track_fts USING fts5(
+  text,
+  tokenize = 'unicode61 remove_diacritics 2',
+  prefix = '2 3'
+);
+
+-- Pre-computed list of known tag keys (rebuilt after each scan).
+CREATE TABLE IF NOT EXISTS tag_keys (
+  key TEXT PRIMARY KEY,
+  track_count INTEGER NOT NULL,
+  numeric INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS settings (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS playlists (
+  id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS playlist_items (
+  id INTEGER PRIMARY KEY,
+  playlist_id INTEGER NOT NULL REFERENCES playlists(id) ON DELETE CASCADE,
+  track_id INTEGER NOT NULL REFERENCES tracks(id) ON DELETE CASCADE,
+  position INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS playlist_items_order ON playlist_items(playlist_id, position);
+`;
+
+export function openDatabase(path: string): DB {
+  if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true });
+  const db = new DatabaseSync(path);
+  db.exec('PRAGMA journal_mode = WAL');
+  db.exec('PRAGMA synchronous = NORMAL');
+  db.exec('PRAGMA foreign_keys = ON');
+  db.exec('PRAGMA busy_timeout = 5000');
+  const { user_version } = db.prepare('PRAGMA user_version').get() as { user_version: number };
+  if (user_version < SCHEMA_VERSION) {
+    db.exec(SCHEMA);
+    db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
+  }
+  return db;
+}
+
+/** Runs fn inside a transaction (BEGIN/COMMIT, ROLLBACK on error). */
+export function transaction<T>(db: DB, fn: () => T): T {
+  db.exec('BEGIN');
+  try {
+    const result = fn();
+    db.exec('COMMIT');
+    return result;
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  }
+}
+
+export function getSetting<T>(db: DB, key: string, fallback: T): T {
+  const row = db.prepare('SELECT value FROM settings WHERE key = ?').get(key) as { value: string } | undefined;
+  return row ? (JSON.parse(row.value) as T) : fallback;
+}
+
+export function setSetting(db: DB, key: string, value: unknown): void {
+  db.prepare('INSERT INTO settings(key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(
+    key,
+    JSON.stringify(value),
+  );
+}

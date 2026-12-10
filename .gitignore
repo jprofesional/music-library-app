@@ -1,0 +1,14 @@
+node_modules/
+dist/
+release/
+data/
+sample-music/
+*.db
+*.db-wal
+*.db-shm
+.env
+.env.*
+!.env.example
+.DS_Store
+coverage/
+test-results/

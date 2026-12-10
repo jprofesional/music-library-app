@@ -1,0 +1,114 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { mkdtempSync, rmSync, unlinkSync, utimesSync, renameSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { openDatabase, type DB } from '../../src/core/db.js';
+import { addFolder } from '../../src/core/library.js';
+import { Scanner } from '../../src/core/scanner.js';
+import { writeSampleLibrary, writeSong } from '../helpers/fixtures.js';
+
+let dir: string;
+let db: DB;
+
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), 'mla-scan-'));
+  writeSampleLibrary(join(dir, 'music'));
+  db = openDatabase(':memory:');
+  addFolder(db, join(dir, 'music'));
+});
+
+afterEach(() => {
+  db.close();
+  rmSync(dir, { recursive: true, force: true });
+});
+
+const tagsOf = (title: string) =>
+  db.prepare('SELECT key, value FROM tags WHERE track_id = (SELECT id FROM tracks WHERE title = ?) ORDER BY key').all(title) as {
+    key: string;
+    value: string;
+  }[];
+
+describe('Scanner', () => {
+  it('indexes every file, including untagged ones', async () => {
+    const status = await new Scanner(db).start();
+    expect(status.errors).toEqual([]);
+    expect(status.added).toBe(6);
+    const untagged = db.prepare("SELECT title, filename FROM tracks WHERE filename LIKE 'untagged%'").get() as { title: string | null };
+    expect(untagged.title).toBeNull();
+  });
+
+  it('stores common and custom (TXXX) tags', async () => {
+    await new Scanner(db).start();
+    const tags = tagsOf('Velvet Circuit');
+    expect(tags).toEqual(
+      expect.arrayContaining([
+        { key: 'artist', value: 'Neon Fields' },
+        { key: 'albumartist', value: 'Various Artists' },
+        { key: 'genre', value: 'Synthwave' },
+        { key: 'bpm', value: '118' },
+        { key: 'comment', value: 'great for driving' },
+        { key: 'mood', value: 'energetic' },
+        { key: 'TXXX:SOURCE', value: 'vinyl rip' },
+      ]),
+    );
+    const harbor = tagsOf('Midnight Harbor');
+    expect(harbor).toEqual(
+      expect.arrayContaining([
+        { key: 'composer', value: 'J. Okafor' },
+        { key: 'key', value: 'Am' },
+        { key: 'label', value: 'Harbor Records' },
+      ]),
+    );
+    expect(tagsOf('Canción del Río')).toEqual(expect.arrayContaining([{ key: 'lyrics', value: 'El río canta bajo la luna' }]));
+  });
+
+  it('groups tracks into albums by album artist + album', async () => {
+    await new Scanner(db).start();
+    const albums = db.prepare('SELECT name, artist, track_count FROM albums ORDER BY name').all();
+    expect(albums).toEqual([
+      { name: 'Live at the Pier', artist: 'Aurora Lane', track_count: 2 },
+      { name: 'Raíces', artist: 'Marisol Vega', track_count: 1 },
+      { name: 'Synthwave Nights Vol. 2', artist: 'Various Artists', track_count: 2 },
+    ]);
+  });
+
+  it('is incremental: unchanged files are not re-read, changed/new/deleted files are handled', async () => {
+    const scanner = new Scanner(db);
+    await scanner.start();
+    const music = join(dir, 'music');
+
+    let status = await scanner.start();
+    expect(status).toMatchObject({ added: 0, updated: 0, unchanged: 6, removed: 0 });
+
+    writeSong(music, { file: 'New/new_song.mp3', tags: { title: 'Brand New', artist: 'Someone' } });
+    const changed = join(music, 'Unsorted/untagged_track_42.mp3');
+    writeSong(music, { file: 'Unsorted/untagged_track_42.mp3', tags: { title: 'Now Tagged' } });
+    utimesSync(changed, new Date(), new Date(Date.now() + 5000));
+    unlinkSync(join(music, 'Marisol Vega/Raíces/07 Canción del Río.mp3'));
+
+    status = await scanner.start();
+    expect(status).toMatchObject({ added: 1, updated: 1, unchanged: 4, removed: 1 });
+    expect(db.prepare("SELECT count(*) AS n FROM albums WHERE name = 'Raíces'").get()).toEqual({ n: 0 });
+
+    status = await scanner.start(true);
+    expect(status).toMatchObject({ added: 0, updated: 6, unchanged: 0, removed: 0 });
+  });
+
+  it('keeps tracks of a missing folder (e.g. unplugged drive) instead of deleting them', async () => {
+    const scanner = new Scanner(db);
+    await scanner.start();
+    renameSync(join(dir, 'music'), join(dir, 'music-away'));
+    const status = await scanner.start();
+    expect(status.removed).toBe(0);
+    expect(status.errors[0].message).toMatch(/not found/);
+    expect(db.prepare('SELECT count(*) AS n FROM tracks').get()).toEqual({ n: 6 });
+  });
+
+  it('records unreadable files as errors without aborting the scan', async () => {
+    const { writeFileSync } = await import('node:fs');
+    writeFileSync(join(dir, 'music', 'broken.mp3'), 'not really an mp3');
+    const status = await new Scanner(db).start();
+    expect(status.added).toBe(7); // the broken file is still listed (findable by name)
+    expect(status.state).toBe('idle');
+  });
+});
