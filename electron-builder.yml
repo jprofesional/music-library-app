@@ -5,7 +5,7 @@ productName: Music Library
 copyright: Copyright © 2026 Music Library contributors
 directories:
   output: release
-  buildResources: build
+  buildResources: build # icon.png here is used for all platforms (see build/ICON-SOURCE.md)
 files:
   - dist/**/*
   - '!dist/**/*.map'

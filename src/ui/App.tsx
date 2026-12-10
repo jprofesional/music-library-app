@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useApp } from './app-context';
 import { AlbumView } from './components/AlbumView';
-import { ListIcon, MusicIcon, PlusIcon, SearchIcon, SettingsIcon } from './components/icons';
+import { GClefIcon, ListIcon, PlusIcon, SearchIcon, SettingsIcon } from './components/icons';
 import { PlayerBar } from './components/PlayerBar';
 import { PlaylistView } from './components/PlaylistView';
 import { QueuePanel } from './components/QueuePanel';
@@ -20,7 +20,7 @@ export function App() {
     <div className={`app ${queueOpen ? 'with-queue' : ''}`}>
       <nav className="sidebar">
         <div className="brand">
-          <MusicIcon width={22} height={22} /> Music Library
+          <GClefIcon /> Music Library
         </div>
         <button className={`nav-item ${view.name === 'search' || view.name === 'album' ? 'on' : ''}`} onClick={() => go({ name: 'search' })}>
           <SearchIcon /> Search
