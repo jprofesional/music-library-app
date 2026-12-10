@@ -1,0 +1,126 @@
+// Electron main process: starts the core server in a utility process and shows the UI in a window.
+import { app, BrowserWindow, dialog, ipcMain, shell, utilityProcess, type UtilityProcess } from 'electron';
+import { randomBytes } from 'node:crypto';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import updater from 'electron-updater';
+
+const here = dirname(fileURLToPath(import.meta.url)); // .../dist/electron
+const serverScript = join(here, '../core/server.js');
+// The UI is unpacked from the asar archive (see electron-builder.yml) so the server can serve it as plain files.
+const uiDir = join(here, '../ui').replace(`app.asar${'/'}`, 'app.asar.unpacked/').replace('app.asar\\', 'app.asar.unpacked\\');
+
+const token = randomBytes(24).toString('hex');
+let core: UtilityProcess | null = null;
+let corePort: number | null = null;
+let mainWindow: BrowserWindow | null = null;
+let quitting = false;
+
+function startCore(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    core = utilityProcess.fork(serverScript, [], {
+      serviceName: 'Music Library core',
+      stdio: 'inherit',
+      env: {
+        ...process.env,
+        MLA_DB: join(app.getPath('userData'), 'library.db'),
+        MLA_HOST: '127.0.0.1',
+        MLA_PORT: '0',
+        MLA_TOKEN: token,
+        MLA_LOCAL_ONLY: '1',
+        MLA_UI_DIR: uiDir,
+      },
+    });
+    const timeout = setTimeout(() => reject(new Error('The library service did not start in time')), 30000);
+    core.on('message', (msg: { type?: string; port?: number }) => {
+      if (msg?.type === 'listening' && msg.port) {
+        clearTimeout(timeout);
+        resolve(msg.port);
+      }
+    });
+    core.on('exit', (code) => {
+      clearTimeout(timeout);
+      core = null;
+      if (!quitting) {
+        dialog.showErrorBox('Music Library', `The library service stopped unexpectedly (code ${code}). The app will close.`);
+        app.quit();
+      }
+      reject(new Error(`core exited with code ${code}`));
+    });
+  });
+}
+
+function createWindow() {
+  mainWindow = new BrowserWindow({
+    width: 1360,
+    height: 860,
+    minWidth: 900,
+    minHeight: 560,
+    title: 'Music Library',
+    backgroundColor: '#121417',
+    show: false,
+    webPreferences: {
+      preload: join(here, 'preload.cjs'),
+      contextIsolation: true,
+      sandbox: true,
+      nodeIntegration: false,
+    },
+  });
+  const origin = `http://127.0.0.1:${corePort}`;
+  mainWindow.once('ready-to-show', () => mainWindow?.show());
+  // Keep the window on the local app; open any external link in the system browser.
+  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:\/\//.test(url) && !url.startsWith(origin)) void shell.openExternal(url);
+    return { action: 'deny' };
+  });
+  mainWindow.webContents.on('will-navigate', (event, url) => {
+    if (!url.startsWith(origin)) event.preventDefault();
+  });
+  void mainWindow.loadURL(`${origin}/?token=${token}`);
+  mainWindow.on('closed', () => (mainWindow = null));
+}
+
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    if (mainWindow) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.focus();
+    }
+  });
+
+  ipcMain.handle('pick-folder', async () => {
+    const res = await dialog.showOpenDialog(mainWindow!, { title: 'Add music folder', properties: ['openDirectory'] });
+    return res.canceled ? null : (res.filePaths[0] ?? null);
+  });
+
+  app.whenReady().then(async () => {
+    try {
+      corePort = await startCore();
+    } catch (err) {
+      dialog.showErrorBox('Music Library', `Could not start the library service.\n\n${(err as Error).message}`);
+      app.quit();
+      return;
+    }
+    createWindow();
+    app.on('activate', () => {
+      if (!BrowserWindow.getAllWindows().length) createWindow();
+    });
+
+    // Auto-update from GitHub Releases (only for installed builds). On macOS this requires a signed app;
+    // failures are logged and never interrupt the user.
+    if (app.isPackaged && process.env.MLA_DISABLE_UPDATES !== '1') {
+      updater.autoUpdater.checkForUpdatesAndNotify().catch((err: Error) => console.warn('Update check failed:', err.message));
+    }
+  });
+
+  app.on('window-all-closed', () => {
+    if (process.platform !== 'darwin') app.quit();
+  });
+
+  app.on('before-quit', () => {
+    quitting = true;
+    core?.kill();
+  });
+}

@@ -1,0 +1,111 @@
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { api, type Track } from '../api';
+import { useApp } from '../app-context';
+import { AlbumIcon, PlaylistAddIcon, PlusIcon } from './icons';
+
+/** Album cover from the embedded picture of a track, with a placeholder when there is none. */
+export function Cover({ trackId, size = 48, className = '' }: { trackId: number | null; size?: number; className?: string }) {
+  const [failed, setFailed] = useState(false);
+  useEffect(() => setFailed(false), [trackId]);
+  const style = { width: size, height: size };
+  if (trackId == null || failed) {
+    return (
+      <div className={`cover placeholder ${className}`} style={style}>
+        <AlbumIcon width={size * 0.5} height={size * 0.5} />
+      </div>
+    );
+  }
+  return <img className={`cover ${className}`} style={style} src={api.coverUrl(trackId)} alt="" loading="lazy" onError={() => setFailed(true)} />;
+}
+
+/** A button that opens a small floating panel; closes on outside click or Escape. */
+export function Popover({
+  button,
+  children,
+  align = 'left',
+  title,
+}: {
+  button: ReactNode;
+  children: (close: () => void) => ReactNode;
+  align?: 'left' | 'right';
+  title?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+  return (
+    <div className="popover-anchor" ref={ref}>
+      <span onClick={() => setOpen((o) => !o)} title={title}>
+        {button}
+      </span>
+      {open && <div className={`popover ${align}`}>{children(() => setOpen(false))}</div>}
+    </div>
+  );
+}
+
+/** "Add to playlist" menu: existing playlists plus creating a new one inline. */
+export function AddToPlaylist({ tracks, label }: { tracks: () => Promise<Track[]> | Track[]; label?: string }) {
+  const { playlists, refreshPlaylists, notify } = useApp();
+  const [name, setName] = useState('');
+
+  const add = async (playlistId: number, playlistName: string, close: () => void) => {
+    const list = await tracks();
+    const { added } = await api.addToPlaylist(playlistId, list.map((t) => t.id));
+    await refreshPlaylists();
+    notify(`Added ${added} song${added === 1 ? '' : 's'} to "${playlistName}"`);
+    close();
+  };
+
+  return (
+    <Popover
+      align="right"
+      title="Add to playlist"
+      button={
+        <button className={label ? 'btn' : 'icon-btn'} aria-label="Add to playlist">
+          <PlaylistAddIcon />
+          {label && <span>{label}</span>}
+        </button>
+      }
+    >
+      {(close) => (
+        <div className="menu">
+          <div className="menu-title">Add to playlist</div>
+          {playlists.map((p) => (
+            <button key={p.id} className="menu-item" onClick={() => add(p.id, p.name, close)}>
+              {p.name} <span className="muted">({p.track_count})</span>
+            </button>
+          ))}
+          <form
+            className="menu-new"
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (!name.trim()) return;
+              const pl = await api.createPlaylist(name);
+              setName('');
+              await add(pl.id, pl.name, close);
+            }}
+          >
+            <input placeholder="New playlist…" value={name} onChange={(e) => setName(e.target.value)} autoFocus={!playlists.length} />
+            <button className="icon-btn" type="submit" aria-label="Create playlist" disabled={!name.trim()}>
+              <PlusIcon />
+            </button>
+          </form>
+        </div>
+      )}
+    </Popover>
+  );
+}
+
+export function Empty({ children }: { children: ReactNode }) {
+  return <div className="empty">{children}</div>;
+}

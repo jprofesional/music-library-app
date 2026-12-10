@@ -53,6 +53,15 @@ export function createApp(opts: AppOptions): { app: FastifyInstance; scanner: Sc
     }
   });
 
+  // Content Security Policy for the UI (set here rather than in index.html so the Vite dev server still works).
+  app.addHook('onSend', async (_req, reply) => {
+    reply.header(
+      'Content-Security-Policy',
+      "default-src 'self'; img-src 'self' data: blob:; media-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; object-src 'none'; frame-ancestors 'none'",
+    );
+    reply.header('X-Content-Type-Options', 'nosniff');
+  });
+
   // --- Library folders and scanning ------------------------------------------------------------
   app.get('/api/health', async () => ({ ok: true }));
 
