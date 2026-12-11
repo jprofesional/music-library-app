@@ -202,6 +202,9 @@ table.songs { width: 100%; min-width: 620px; border-collapse: collapse; table-la
 .settings { max-width: 880px; }
 .card { background: var(--bg-2); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px 20px; }
 .card p { margin: 6px 0 14px; }
+.check-row { display: inline-flex; gap: 8px; align-items: center; cursor: pointer; }
+.check-row:has(input:disabled) { cursor: default; opacity: .6; }
+.card .check-row + p { margin: 10px 0 0; }
 .folder-list { list-style: none; padding: 0; margin: 0 0 14px; }
 .folder-list li { display: grid; grid-template-columns: auto 1fr auto auto; gap: 10px; align-items: center; padding: 8px 4px; border-bottom: 1px solid var(--line); }
 .inline-form { display: flex; gap: 8px; }

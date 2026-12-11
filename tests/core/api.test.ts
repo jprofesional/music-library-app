@@ -188,16 +188,25 @@ describe('security options', () => {
 
 describe('UI settings', () => {
   it('defaults to the system language and stores changes', async () => {
-    expect((await app.inject({ url: '/api/settings/ui' })).json()).toEqual({ language: 'system', volume: 1 });
+    expect((await app.inject({ url: '/api/settings/ui' })).json()).toEqual({ language: 'system', volume: 1, autoUpdate: true });
     const res = await app.inject({ method: 'PUT', url: '/api/settings/ui', payload: { language: 'es' } });
-    expect(res.json()).toEqual({ language: 'es', volume: 1 });
+    expect(res.json()).toEqual({ language: 'es', volume: 1, autoUpdate: true });
     await app.inject({ method: 'PUT', url: '/api/settings/ui', payload: { volume: 0.4 } });
-    expect((await app.inject({ url: '/api/settings/ui' })).json()).toEqual({ language: 'es', volume: 0.4 });
+    expect((await app.inject({ url: '/api/settings/ui' })).json()).toEqual({ language: 'es', volume: 0.4, autoUpdate: true });
+  });
+
+  it('stores the automatic updates setting', async () => {
+    const res = await app.inject({ method: 'PUT', url: '/api/settings/ui', payload: { autoUpdate: false } });
+    expect(res.json()).toMatchObject({ autoUpdate: false });
+    expect((await app.inject({ url: '/api/settings/ui' })).json()).toMatchObject({ autoUpdate: false });
+    await app.inject({ method: 'PUT', url: '/api/settings/ui', payload: { autoUpdate: true } });
+    expect((await app.inject({ url: '/api/settings/ui' })).json()).toMatchObject({ autoUpdate: true });
   });
 
   it('rejects invalid values', async () => {
     expect((await app.inject({ method: 'PUT', url: '/api/settings/ui', payload: { language: '../etc' } })).statusCode).toBe(400);
     expect((await app.inject({ method: 'PUT', url: '/api/settings/ui', payload: { volume: 3 } })).statusCode).toBe(400);
+    expect((await app.inject({ method: 'PUT', url: '/api/settings/ui', payload: { autoUpdate: 'maybe' } })).statusCode).toBe(400);
     // Unknown properties are dropped (Fastify's default), never stored.
     expect((await app.inject({ method: 'PUT', url: '/api/settings/ui', payload: { other: 1 } })).json()).not.toHaveProperty('other');
   });

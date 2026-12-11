@@ -18,6 +18,32 @@ let corePort: number | null = null;
 let mainWindow: BrowserWindow | null = null;
 let quitting = false;
 
+// Auto-update from GitHub Releases, only in installed builds. Users turn it off in Settings → Updates
+// (stored with the other UI settings); MLA_DISABLE_UPDATES=1 turns it off for good.
+const updatesReason: 'dev' | 'env' | null = !app.isPackaged ? 'dev' : process.env.MLA_DISABLE_UPDATES === '1' ? 'env' : null;
+let updatesChecked = false;
+
+/** Reads the user's setting from the core. If it cannot be read, no check is made. */
+async function autoUpdateEnabled(): Promise<boolean> {
+  try {
+    const res = await fetch(`http://127.0.0.1:${corePort}/api/settings/ui`, { headers: { 'x-mla-token': token } });
+    if (!res.ok) return false;
+    return ((await res.json()) as { autoUpdate?: unknown }).autoUpdate !== false;
+  } catch {
+    return false;
+  }
+}
+
+function applyAutoUpdate(enabled: boolean) {
+  if (updatesReason) return;
+  // An update downloaded earlier in this session is not installed on quit once the user turned updates off.
+  updater.autoUpdater.autoInstallOnAppQuit = enabled;
+  if (!enabled || updatesChecked) return;
+  updatesChecked = true;
+  // On macOS this requires a signed app; failures are logged and never interrupt the user.
+  updater.autoUpdater.checkForUpdatesAndNotify().catch((err: Error) => console.warn('Update check failed:', err.message));
+}
+
 function startCore(): Promise<number> {
   return new Promise((resolve, reject) => {
     core = utilityProcess.fork(serverScript, [], {
@@ -66,6 +92,8 @@ function createWindow() {
       contextIsolation: true,
       sandbox: true,
       nodeIntegration: false,
+      // Off: on Linux Chromium would download spell-check dictionaries from Google (see PRIVACY.md).
+      spellcheck: false,
     },
   });
   const origin = `http://127.0.0.1:${corePort}`;
@@ -100,6 +128,11 @@ if (!app.requestSingleInstanceLock()) {
     return res.canceled ? null : (res.filePaths[0] ?? null);
   });
 
+  ipcMain.handle('updates-info', () => ({ version: app.getVersion(), supported: updatesReason === null, reason: updatesReason }));
+  ipcMain.on('auto-update', (_event, enabled: unknown) => {
+    if (typeof enabled === 'boolean') applyAutoUpdate(enabled);
+  });
+
   // The UI reports its active language so native dialogs match it.
   ipcMain.on('ui-language', (_event, language: unknown) => {
     if (typeof language === 'string') messages.setLanguage(language);
@@ -120,11 +153,7 @@ if (!app.requestSingleInstanceLock()) {
       if (!BrowserWindow.getAllWindows().length) createWindow();
     });
 
-    // Auto-update from GitHub Releases (only for installed builds). On macOS this requires a signed app;
-    // failures are logged and never interrupt the user.
-    if (app.isPackaged && process.env.MLA_DISABLE_UPDATES !== '1') {
-      updater.autoUpdater.checkForUpdatesAndNotify().catch((err: Error) => console.warn('Update check failed:', err.message));
-    }
+    if (!updatesReason) applyAutoUpdate(await autoUpdateEnabled());
   });
 
   app.on('window-all-closed', () => {

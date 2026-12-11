@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SignPath artifact configuration "app": the application executable for each architecture.
+     The release workflow uploads a folder with x64/ and arm64/ subfolders as a GitHub artifact (a zip). -->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <zip-file>
+    <directory path="x64">
+      <pe-file path="Music Library.exe">
+        <authenticode-sign/>
+      </pe-file>
+    </directory>
+    <directory path="arm64">
+      <pe-file path="Music Library.exe">
+        <authenticode-sign/>
+      </pe-file>
+    </directory>
+  </zip-file>
+</artifact-configuration>

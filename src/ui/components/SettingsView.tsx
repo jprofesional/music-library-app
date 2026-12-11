@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { api, desktop, type Folder, type TagKey } from '../api';
+import { api, desktop, type Folder, type TagKey, type UpdatesInfo } from '../api';
 import { useApp } from '../app-context';
 import { systemLanguage } from '../i18n';
 import { errorMessage } from '../i18n/errors';
@@ -21,6 +21,25 @@ export function SettingsView() {
   const [tagKeys, setTagKeys] = useState<TagKey[]>([]);
   const [filterKeys, setFilterKeys] = useState<string[]>([]);
   const [tagQuery, setTagQuery] = useState('');
+  const [updates, setUpdates] = useState<UpdatesInfo | null>(null);
+  const [autoUpdate, setAutoUpdate] = useState(true);
+
+  useEffect(() => {
+    if (!desktop) return;
+    void desktop.updatesInfo().then(setUpdates);
+    void api.uiSettings().then((s) => setAutoUpdate(s.autoUpdate));
+  }, []);
+
+  const saveAutoUpdate = async (enabled: boolean) => {
+    setAutoUpdate(enabled);
+    try {
+      await api.saveUiSettings({ autoUpdate: enabled });
+      desktop?.setAutoUpdate(enabled);
+    } catch (e) {
+      setAutoUpdate(!enabled);
+      notify(errorMessage(e));
+    }
+  };
 
   const load = async () => {
     setFolders(await api.folders());
@@ -175,6 +194,36 @@ export function SettingsView() {
           </details>
         )}
       </section>
+
+      {desktop && updates && (
+        <section className="card">
+          <h2>{t('settings.updates.title')}</h2>
+          <p className="muted">{t('settings.updates.description')}</p>
+          <label className="check-row">
+            <input
+              type="checkbox"
+              checked={updates.supported && autoUpdate}
+              disabled={!updates.supported}
+              onChange={(e) => void saveAutoUpdate(e.target.checked)}
+            />
+            {t('settings.updates.auto')}
+          </label>
+          <p className="muted small">
+            {t('settings.updates.version', { version: updates.version })}
+            {updates.reason === 'dev' && <> · {t('settings.updates.unavailableDev')}</>}
+            {updates.reason === 'env' && <> · {t('settings.updates.unavailableEnv')}</>}
+            {updates.supported && !autoUpdate && (
+              <>
+                {' · '}
+                {t('settings.updates.manual')}{' '}
+                <a href="https://github.com/jprofesional/music-library-app/releases" target="_blank" rel="noreferrer">
+                  {t('settings.updates.releases')}
+                </a>
+              </>
+            )}
+          </p>
+        </section>
+      )}
 
       <section className="card">
         <h2>{t('settings.filters.title')}</h2>

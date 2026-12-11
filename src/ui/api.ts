@@ -100,6 +100,16 @@ export interface UiSettings {
   /** Language code ("en", "es", …) or "system". */
   language: string;
   volume: number;
+  /** Desktop app: check for new versions at startup. */
+  autoUpdate: boolean;
+}
+
+/** What the desktop app can do about updates. */
+export interface UpdatesInfo {
+  version: string;
+  /** False in development builds or when MLA_DISABLE_UPDATES=1. */
+  supported: boolean;
+  reason: 'dev' | 'env' | null;
 }
 
 /** Error from the API. `code` (e.g. FOLDER_NOT_FOUND) is translated by the UI; `message` is the server's English text. */
@@ -170,7 +180,13 @@ export const api = {
 /** Bridge exposed by the Electron preload script (absent when running in a normal browser). */
 export const desktop = (
   window as unknown as {
-    mla?: { pickFolder(title: string): Promise<string | null>; setLanguage(language: string): void; platform: string };
+    mla?: {
+      pickFolder(title: string): Promise<string | null>;
+      setLanguage(language: string): void;
+      updatesInfo(): Promise<UpdatesInfo>;
+      setAutoUpdate(enabled: boolean): void;
+      platform: string;
+    };
   }
 ).mla;
 

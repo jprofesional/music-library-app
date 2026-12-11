@@ -59,6 +59,9 @@ music library (mostly MP3).
 - **FR-31** A setting chooses the UI language, or "System default", which follows the operating system and falls
   back to English. Changing it applies immediately, without restarting the app.
 - **FR-32** Each language lives in its own file. Numbers, dates and plurals follow the selected language.
+- **FR-33** Settings → Updates has a "Check for updates automatically" option (on by default). When off, the app
+  makes no update check and does not install an update it already downloaded. It applies immediately: turning it on
+  checks right away. The setting is shown only in the desktop app.
 
 ## 3. Non-functional requirements
 
@@ -72,9 +75,12 @@ music library (mostly MP3).
 - **NFR-10** Auto-update. The app checks for new versions and updates itself, so users
   don't have to reinstall by hand. Keeping Electron/Chromium current is automated on the
   developer side: dependency-update pull requests, then a CI build and release.
-- **[proposed] NFR-9** Unsigned installers are acceptable at first. Without code signing,
-  macOS Gatekeeper and Windows SmartScreen show warnings. Signing (Apple Developer
-  account, Windows certificate) can be added before public release.
+- **NFR-9** Code signing. Windows installers are signed through SignPath (see
+  [CODE_SIGNING.md](CODE_SIGNING.md)); until that is set up they are published unsigned.
+  macOS signing (Apple Developer account) can be added later.
+- **NFR-11** Privacy: no telemetry, analytics, crash reporting or data collection. All data
+  stays on the user's computer. The only automatic network request is the update check
+  (NFR-10), which can be turned off (FR-33). See [PRIVACY.md](../PRIVACY.md).
 - **NFR-4** Scale: designed to grow to several million tracks (long-term up to ~10M),
   with search responses under ~300 ms. Early versions are tuned for hundreds of thousands
   of tracks.

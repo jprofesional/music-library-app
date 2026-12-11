@@ -63,7 +63,7 @@ npm run dist            # installers for the current OS in ./release (unsigned)
 | Platform | Output | Auto-update |
 |---|---|---|
 | macOS | `.dmg` (+ `.zip` for updates), arm64 and x64 | Only when the app is signed and notarized |
-| Windows | NSIS `.exe` installer, x64 and arm64 | Yes (SmartScreen warns until signed) |
+| Windows | NSIS `.exe` installer (x64 and arm64 in one file) | Yes |
 | Linux | AppImage, `.deb` | AppImage yes; `.deb` by reinstalling |
 
 Releasing (after the repository is on GitHub):
@@ -78,21 +78,29 @@ updates auto-merge (enable "Allow auto-merge" and require the CI checks on `main
 macOS runners are scarce, so CI skips macOS. macOS is tested and built by the Release workflow, locally on a Mac
 (`npm test`, `npm run dist`), or on demand: **Actions → CI → Run workflow** with "Also test on macOS" ticked.
 
-Code signing (optional, later): add the certificate secrets listed in
-[.github/workflows/release.yml](.github/workflows/release.yml).
+Windows releases are signed through SignPath once it is set up, see [docs/CODE_SIGNING.md](docs/CODE_SIGNING.md).
+macOS signing (later): add the certificate secrets listed in [.github/workflows/release.yml](.github/workflows/release.yml).
 
-## Configuration (core server environment variables)
+## Code signing policy
 
-| Variable | Default | Purpose |
-|---|---|---|
-| `MLA_DB` | `data/library.db` | SQLite database file |
-| `MLA_HOST` / `MLA_PORT` | `127.0.0.1` / `4610` | Listen address (`0` = random port) |
-| `MLA_MUSIC_DIRS` | – | Comma-separated folders added at startup |
-| `MLA_SCAN_ON_START` | – | `1` = incremental scan at startup |
-| `MLA_TOKEN` | – | Require this token on `/api` requests |
-| `MLA_LOCAL_ONLY` | – | `1` = only accept `127.0.0.1`/`localhost` Host headers |
-| `MLA_UI_DIR` | `dist/ui` | Built UI directory |
-| `MLA_LOG` | – | `1` = request logging |
+Free code signing for Windows provided by [SignPath.io](https://about.signpath.io), certificate by
+[SignPath Foundation](https://signpath.org).
+
+Only the files built from this repository by its [Release workflow](.github/workflows/release.yml) on GitHub-hosted
+runners are signed: the application executable and the installer. Each signing request is approved by hand.
+
+Team roles:
+
+- Committers and reviewers: [jprofesional](https://github.com/jprofesional)
+- Approvers: [jprofesional](https://github.com/jprofesional)
+
+Changes from people outside the team are merged only through reviewed pull requests.
+
+### Privacy
+
+No telemetry, no analytics, no data collection. Your library stays on your computer. The only automatic network request
+is the update check with GitHub Releases, which you can turn off in Settings → Updates. See the
+[Privacy Policy](PRIVACY.md).
 
 ## License
 
