@@ -11,7 +11,7 @@ import './styles.css';
 
 async function start() {
   // Load the saved language first so the UI renders directly in the right language.
-  const ui: UiSettings = await api.uiSettings().catch(() => ({ language: 'system', volume: 1 }));
+  const ui: UiSettings = await api.uiSettings().catch(() => ({ language: 'system', volume: 1, autoUpdate: true }));
   await initI18n(ui.language as LanguagePreference);
 
   createRoot(document.getElementById('root')!).render(

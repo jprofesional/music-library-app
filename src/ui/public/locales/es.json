@@ -188,6 +188,16 @@
       "problems_many": "{{count, number}} problemas en el último análisis",
       "problems_other": "{{count, number}} problemas en el último análisis"
     },
+    "updates": {
+      "title": "Actualizaciones",
+      "description": "Si está activado, la app pregunta a GitHub al iniciarse si hay una versión nueva, la descarga y la instala al cerrarla. No se envía ningún otro dato.",
+      "auto": "Buscar actualizaciones automáticamente",
+      "version": "Versión {{version}}",
+      "unavailableDev": "Las actualizaciones no están disponibles en las versiones de desarrollo.",
+      "unavailableEnv": "Desactivadas por la variable de entorno MLA_DISABLE_UPDATES.",
+      "manual": "Descarga las versiones nuevas tú mismo desde la",
+      "releases": "página de versiones"
+    },
     "filters": {
       "title": "Filtros de búsqueda",
       "description": "Elige qué etiquetas aparecen como filtros en la página de búsqueda. Todas las etiquetas se pueden buscar siempre con el cuadro de búsqueda.",

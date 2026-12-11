@@ -31,9 +31,11 @@ export interface UiSettings {
   /** BCP 47 language code (e.g. "en", "es") or "system" to follow the operating system. */
   language: string;
   volume: number;
+  /** Desktop app: check GitHub Releases for new versions at startup. */
+  autoUpdate: boolean;
 }
 
-const DEFAULT_UI_SETTINGS: UiSettings = { language: 'system', volume: 1 };
+const DEFAULT_UI_SETTINGS: UiSettings = { language: 'system', volume: 1, autoUpdate: true };
 
 function getUiSettings(db: DB): UiSettings {
   return { ...DEFAULT_UI_SETTINGS, ...getSetting<Partial<UiSettings>>(db, 'ui', {}) };
@@ -163,7 +165,7 @@ export function createApp(opts: AppOptions): { app: FastifyInstance; scanner: Sc
     },
   );
 
-  // UI preferences (language, volume). Stored in the database because the desktop app's web origin
+  // UI preferences (language, volume, automatic updates). Stored in the database because the desktop app's web origin
   // (random port) changes on every launch, so browser storage would not persist.
   app.get('/api/settings/ui', async () => getUiSettings(db));
 
@@ -177,6 +179,7 @@ export function createApp(opts: AppOptions): { app: FastifyInstance; scanner: Sc
           properties: {
             language: { type: 'string', pattern: '^(system|[a-z]{2,3}(-[A-Za-z0-9]{2,8})*)$' },
             volume: { type: 'number', minimum: 0, maximum: 1 },
+            autoUpdate: { type: 'boolean' },
           },
         },
       },

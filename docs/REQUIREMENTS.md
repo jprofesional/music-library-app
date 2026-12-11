@@ -59,6 +59,9 @@ music library (mostly MP3).
 - **FR-31** A setting chooses the UI language, or "System default", which follows the operating system and falls
   back to English. Changing it applies immediately, without restarting the app.
 - **FR-32** Each language lives in its own file. Numbers, dates and plurals follow the selected language.
+- **FR-33** Settings → Updates has a "Check for updates automatically" option (on by default). When off, the app
+  makes no update check and does not install an update it already downloaded. It applies immediately: turning it on
+  checks right away. The setting is shown only in the desktop app.
 
 ## 3. Non-functional requirements
 
@@ -77,7 +80,7 @@ music library (mostly MP3).
   macOS signing (Apple Developer account) can be added later.
 - **NFR-11** Privacy: no telemetry, analytics, crash reporting or data collection. All data
   stays on the user's computer. The only automatic network request is the update check
-  (NFR-10), which can be turned off. See [PRIVACY.md](../PRIVACY.md).
+  (NFR-10), which can be turned off (FR-33). See [PRIVACY.md](../PRIVACY.md).
 - **NFR-4** Scale: designed to grow to several million tracks (long-term up to ~10M),
   with search responses under ~300 ms. Early versions are tuned for hundreds of thousands
   of tracks.

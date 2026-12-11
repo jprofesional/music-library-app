@@ -99,7 +99,8 @@ Changes from people outside the team are merged only through reviewed pull reque
 ### Privacy
 
 No telemetry, no analytics, no data collection. Your library stays on your computer. The only automatic network request
-is the update check with GitHub Releases. See the [Privacy Policy](PRIVACY.md).
+is the update check with GitHub Releases, which you can turn off in Settings → Updates. See the
+[Privacy Policy](PRIVACY.md).
 
 ## License
 

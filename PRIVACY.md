@@ -55,8 +55,10 @@ When the installed app starts, it asks GitHub whether a newer version has been p
   [GitHub Privacy Statement](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement).
   The Music Library project does not see or keep these requests. GitHub may show the project's maintainers download
   counts, which are totals only.
-- **How to turn it off:** start the app with the environment variable `MLA_DISABLE_UPDATES=1`. You will then need to
-  download new versions yourself.
+- **How to turn it off:** in **Settings → Updates**, untick "Check for updates automatically". The app then makes no
+  network connection at all, and an update it already downloaded is not installed. You can download new versions yourself
+  from the releases page. Administrators can also turn updates off for good by starting the app with the environment
+  variable `MLA_DISABLE_UPDATES=1`.
 
 ### Nothing else
 

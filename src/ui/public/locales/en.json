@@ -182,6 +182,16 @@
       "problems_one": "{{count, number}} problem during the last scan",
       "problems_other": "{{count, number}} problems during the last scan"
     },
+    "updates": {
+      "title": "Updates",
+      "description": "When on, the app asks GitHub at startup whether a new version exists, downloads it and installs it when you quit. No other information is sent.",
+      "auto": "Check for updates automatically",
+      "version": "Version {{version}}",
+      "unavailableDev": "Updates are not available in development builds.",
+      "unavailableEnv": "Turned off by the MLA_DISABLE_UPDATES environment variable.",
+      "manual": "Download new versions yourself from the",
+      "releases": "releases page"
+    },
     "filters": {
       "title": "Search filters",
       "description": "Choose which tags appear as filters on the search page. Every tag is always searchable with the search box.",
