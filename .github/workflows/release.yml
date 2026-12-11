@@ -1,6 +1,9 @@
 # Builds installers for all platforms and publishes them to a GitHub Release when a version tag is pushed:
 #   npm version patch && git push --follow-tags
 # The apps' auto-updater reads these releases.
+#
+# Windows code signing (SignPath, see docs/CODE_SIGNING.md) is switched on by setting the repository
+# variable SIGNPATH_ORGANIZATION_ID. Until then Windows builds are published unsigned, as before.
 name: Release
 
 on:
@@ -9,13 +12,14 @@ on:
 
 permissions:
   contents: write
+  actions: read # lets SignPath download the unsigned artifacts of this run
 
 jobs:
   build:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
@@ -28,7 +32,131 @@ jobs:
       - run: npm run release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          # Code signing (optional, add later as repository secrets):
-          # CSC_LINK / CSC_KEY_PASSWORD            -> macOS Developer ID certificate
-          # APPLE_ID / APPLE_APP_SPECIFIC_PASSWORD / APPLE_TEAM_ID -> macOS notarization
-          # WIN_CSC_LINK / WIN_CSC_KEY_PASSWORD    -> Windows certificate
+          # macOS signing (optional, add later as repository secrets):
+          # CSC_LINK / CSC_KEY_PASSWORD            -> Developer ID certificate
+          # APPLE_ID / APPLE_APP_SPECIFIC_PASSWORD / APPLE_TEAM_ID -> notarization
+
+  windows:
+    runs-on: windows-latest
+    env:
+      SIGN: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test
+
+      # --- Unsigned (until SignPath is configured) ---
+      - name: Build and publish (unsigned)
+        if: env.SIGN != 'true'
+        run: npm run release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # --- Signed with SignPath ---
+      # Round 1: build the unpacked app and sign its executable.
+      - name: Build app (unpacked)
+        if: env.SIGN == 'true'
+        run: |
+          npm run build
+          npx electron-builder --win --x64 --arm64 --dir --publish never
+          mkdir -p signing/app/x64 signing/app/arm64
+          cp "release/win-unpacked/Music Library.exe" signing/app/x64/
+          cp "release/win-arm64-unpacked/Music Library.exe" signing/app/arm64/
+
+      - name: Upload unsigned app
+        if: env.SIGN == 'true'
+        id: unsigned-app
+        uses: actions/upload-artifact@v7
+        with:
+          name: unsigned-app
+          path: signing/app
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Sign app with SignPath
+        if: env.SIGN == 'true'
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'music-library-app' }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG || 'release-signing' }}
+          artifact-configuration-slug: app
+          github-artifact-id: ${{ steps.unsigned-app.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 3600 # each request waits for manual approval in SignPath
+          output-artifact-directory: signing/signed-app
+
+      # Round 2: build the installer around the signed app, then sign the installer.
+      - name: Build installer
+        if: env.SIGN == 'true'
+        run: |
+          args=()
+          # Once set, installed apps only accept updates signed by this publisher (exact certificate name).
+          if [ -n "$PUBLISHER" ]; then args+=("-c.win.signtoolOptions.publisherName=$PUBLISHER"); fi
+          npx electron-builder --win --x64 --arm64 --publish never "${args[@]}"
+          mkdir -p signing/installer
+          cp release/Music-Library-Setup-*.exe signing/installer/
+        env:
+          MLA_PRESIGNED_DIR: ${{ github.workspace }}/signing/signed-app
+          PUBLISHER: ${{ vars.WIN_PUBLISHER_NAME }}
+
+      - name: Upload unsigned installer
+        if: env.SIGN == 'true'
+        id: unsigned-installer
+        uses: actions/upload-artifact@v7
+        with:
+          name: unsigned-installer
+          path: signing/installer
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Sign installer with SignPath
+        if: env.SIGN == 'true'
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'music-library-app' }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG || 'release-signing' }}
+          artifact-configuration-slug: installer
+          github-artifact-id: ${{ steps.unsigned-installer.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: signing/signed-installer
+
+      - name: Update auto-update metadata for the signed installer
+        if: env.SIGN == 'true'
+        run: |
+          cp signing/signed-installer/Music-Library-Setup-*.exe release/
+          node scripts/update-windows-metadata.mjs release
+
+      - name: Check signatures
+        if: env.SIGN == 'true'
+        shell: pwsh
+        run: |
+          $files = @(Get-ChildItem release/Music-Library-Setup-*.exe) +
+                   @(Get-Item "release/win-unpacked/Music Library.exe", "release/win-arm64-unpacked/Music Library.exe")
+          $bad = $false
+          foreach ($f in $files) {
+            $sig = Get-AuthenticodeSignature $f.FullName
+            Write-Host "$($f.Name): $($sig.Status) $($sig.SignerCertificate.Subject)"
+            if ($sig.Status -ne 'Valid') { $bad = $true }
+          }
+          if ($bad) { throw 'Some files are not validly signed' }
+
+      - name: Publish
+        if: env.SIGN == 'true'
+        run: |
+          installer=$(ls release/Music-Library-Setup-*.exe)
+          npx electron-builder publish --policy always \
+            -f "$installer" -f "$installer.blockmap" -f release/latest.yml
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

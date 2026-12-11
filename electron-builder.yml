@@ -24,7 +24,14 @@ win:
   target:
     - target: nsis
       arch: [x64, arm64]
+  # Release builds are signed by SignPath in CI (see docs/CODE_SIGNING.md). This hook only swaps in the
+  # already-signed app executable; it does nothing in local builds.
+  signtoolOptions:
+    sign: scripts/windows-presigned.cjs
+    signingHashAlgorithms: [sha256]
 nsis:
+  # No spaces in the file name, so it is the same locally, in SignPath and on GitHub Releases.
+  artifactName: Music-Library-Setup-${version}.${ext}
   oneClick: false
   perMachine: false
   allowToChangeInstallationDirectory: true

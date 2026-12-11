@@ -33,3 +33,11 @@
 - **The language preference is stored in the app database** (`/api/settings/ui`), not in browser storage. The
   desktop app's local web origin (random port) changes on every launch, so browser storage would be lost. The
   player volume is stored there for the same reason.
+
+## ADR-4 (2026-12-11): Windows installers stay NSIS and are signed through SignPath
+- **Not MSI:** the download and SmartScreen warnings come from the missing signature, not from the `.exe` format,
+  and electron-updater only auto-updates NSIS installers.
+- **SignPath Foundation:** free code signing for open-source projects, run from the GitHub release workflow with
+  manual approval of each release.
+- **Two signing rounds** (app executable, then installer), because SignPath cannot sign inside an NSIS installer.
+  The update metadata is recomputed after signing. Details in [CODE_SIGNING.md](CODE_SIGNING.md).

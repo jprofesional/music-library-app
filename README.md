@@ -63,7 +63,7 @@ npm run dist            # installers for the current OS in ./release (unsigned)
 | Platform | Output | Auto-update |
 |---|---|---|
 | macOS | `.dmg` (+ `.zip` for updates), arm64 and x64 | Only when the app is signed and notarized |
-| Windows | NSIS `.exe` installer, x64 and arm64 | Yes (SmartScreen warns until signed) |
+| Windows | NSIS `.exe` installer (x64 and arm64 in one file) | Yes |
 | Linux | AppImage, `.deb` | AppImage yes; `.deb` by reinstalling |
 
 Releasing (after the repository is on GitHub):
@@ -78,8 +78,31 @@ updates auto-merge (enable "Allow auto-merge" and require the CI checks on `main
 macOS runners are scarce, so CI skips macOS. macOS is tested and built by the Release workflow, locally on a Mac
 (`npm test`, `npm run dist`), or on demand: **Actions → CI → Run workflow** with "Also test on macOS" ticked.
 
-Code signing (optional, later): add the certificate secrets listed in
-[.github/workflows/release.yml](.github/workflows/release.yml).
+Windows releases are signed through SignPath once it is set up, see [docs/CODE_SIGNING.md](docs/CODE_SIGNING.md).
+macOS signing (later): add the certificate secrets listed in [.github/workflows/release.yml](.github/workflows/release.yml).
+
+## Code signing policy
+
+Free code signing for Windows provided by [SignPath.io](https://about.signpath.io), certificate by
+[SignPath Foundation](https://signpath.org).
+
+Only the files built from this repository by its [Release workflow](.github/workflows/release.yml) on GitHub-hosted
+runners are signed: the application executable and the installer. Each signing request is approved by hand.
+
+Team roles:
+
+- Committers and reviewers: [jprofesional](https://github.com/jprofesional)
+- Approvers: [jprofesional](https://github.com/jprofesional)
+
+Changes from people outside the team are merged only through reviewed pull requests.
+
+### Privacy
+
+The app reads your music files and stores its library database on your computer only. It sends no information to other
+networked systems, with one exception: on start it asks GitHub Releases
+(`github.com/jprofesional/music-library-app/releases`) whether a newer version exists and downloads it if so. That request
+carries the usual HTTP data (your IP address and the app version) and nothing about your music. Set the environment
+variable `MLA_DISABLE_UPDATES=1` to turn the update check off.
 
 ## Configuration (core server environment variables)
 
