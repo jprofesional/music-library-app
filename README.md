@@ -12,7 +12,8 @@ metadata tag the files contain, including custom ID3 `TXXX` frames, comments and
 - **Languages**: English and Spanish, switchable live in Settings (defaults to the system language). Adding a language
   is one JSON file, see [docs/TRANSLATING.md](docs/TRANSLATING.md).
 
-See [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md) and [docs/DECISIONS.md](docs/DECISIONS.md).
+See [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md) and [docs/DECISIONS.md](docs/DECISIONS.md). Ideas for new features are
+collected in [docs/BACKLOG.md](docs/BACKLOG.md).
 
 ## Architecture
 
