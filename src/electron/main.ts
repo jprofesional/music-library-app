@@ -66,6 +66,8 @@ function createWindow() {
       contextIsolation: true,
       sandbox: true,
       nodeIntegration: false,
+      // Off: on Linux Chromium would download spell-check dictionaries from Google (see PRIVACY.md).
+      spellcheck: false,
     },
   });
   const origin = `http://127.0.0.1:${corePort}`;

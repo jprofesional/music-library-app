@@ -98,24 +98,8 @@ Changes from people outside the team are merged only through reviewed pull reque
 
 ### Privacy
 
-The app reads your music files and stores its library database on your computer only. It sends no information to other
-networked systems, with one exception: on start it asks GitHub Releases
-(`github.com/jprofesional/music-library-app/releases`) whether a newer version exists and downloads it if so. That request
-carries the usual HTTP data (your IP address and the app version) and nothing about your music. Set the environment
-variable `MLA_DISABLE_UPDATES=1` to turn the update check off.
-
-## Configuration (core server environment variables)
-
-| Variable | Default | Purpose |
-|---|---|---|
-| `MLA_DB` | `data/library.db` | SQLite database file |
-| `MLA_HOST` / `MLA_PORT` | `127.0.0.1` / `4610` | Listen address (`0` = random port) |
-| `MLA_MUSIC_DIRS` | – | Comma-separated folders added at startup |
-| `MLA_SCAN_ON_START` | – | `1` = incremental scan at startup |
-| `MLA_TOKEN` | – | Require this token on `/api` requests |
-| `MLA_LOCAL_ONLY` | – | `1` = only accept `127.0.0.1`/`localhost` Host headers |
-| `MLA_UI_DIR` | `dist/ui` | Built UI directory |
-| `MLA_LOG` | – | `1` = request logging |
+No telemetry, no analytics, no data collection. Your library stays on your computer. The only automatic network request
+is the update check with GitHub Releases. See the [Privacy Policy](PRIVACY.md).
 
 ## License
 
