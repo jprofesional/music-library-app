@@ -4,7 +4,7 @@ import { dirname } from 'node:path';
 
 export type DB = DatabaseSync;
 
-const SCHEMA_VERSION = 1;
+const SCHEMA_VERSION = 2;
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS folders (
@@ -96,6 +96,29 @@ CREATE TABLE IF NOT EXISTS playlist_items (
 CREATE INDEX IF NOT EXISTS playlist_items_order ON playlist_items(playlist_id, position);
 `;
 
+// Version 2: edit history for undo (metadata editor, ADR-5).
+const SCHEMA_V2 = `
+CREATE TABLE IF NOT EXISTS edit_batches (
+  id INTEGER PRIMARY KEY,
+  kind TEXT NOT NULL,                -- 'tags' or 'rename'
+  summary TEXT NOT NULL,             -- JSON: what changed, for the history list
+  file_count INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  undone_at TEXT
+);
+
+CREATE TABLE IF NOT EXISTS edit_items (
+  id INTEGER PRIMARY KEY,
+  batch_id INTEGER NOT NULL REFERENCES edit_batches(id) ON DELETE CASCADE,
+  track_id INTEGER,                  -- not a foreign key: history outlives removed tracks
+  path_before TEXT NOT NULL,
+  path_after TEXT NOT NULL,
+  before TEXT,                       -- JSON TagSnapshot (tags edits)
+  after TEXT                         -- JSON TagSnapshot (tags edits)
+);
+CREATE INDEX IF NOT EXISTS edit_items_batch ON edit_items(batch_id);
+`;
+
 export function openDatabase(path: string): DB {
   if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true });
   const db = new DatabaseSync(path);
@@ -105,7 +128,8 @@ export function openDatabase(path: string): DB {
   db.exec('PRAGMA busy_timeout = 5000');
   const { user_version } = db.prepare('PRAGMA user_version').get() as { user_version: number };
   if (user_version < SCHEMA_VERSION) {
-    db.exec(SCHEMA);
+    if (user_version < 1) db.exec(SCHEMA);
+    if (user_version < 2) db.exec(SCHEMA_V2);
     db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
   }
   return db;

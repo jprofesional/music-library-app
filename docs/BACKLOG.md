@@ -10,7 +10,7 @@ Features to discuss and possibly add. An item here is an idea, not a commitment.
 | ID | Feature | Status | Depends on |
 |---|---|---|---|
 | [BL-1](#bl-1-user-management-login-and-logout) | User management (login / logout) | idea | – |
-| [BL-2](#bl-2-metadata-editor-for-mp3-and-other-music-files) | Metadata editor for MP3 and other music files | idea | – |
+| [BL-2](#bl-2-metadata-editor-for-mp3-and-other-music-files) | Metadata editor for MP3 and other music files | accepted (FR-40 to FR-49) | – |
 | [BL-3](#bl-3-playlist-sharing-with-other-users) | Playlist sharing with other users | idea | BL-1 |
 
 ---
@@ -44,7 +44,11 @@ designed so authentication can be added later) would be replaced.
 
 ## BL-2: Metadata editor for MP3 and other music files
 
-**Status:** idea · **Added:** 2026-12-11
+**Status:** accepted, see FR-40 to FR-49 in the requirements and ADR-5 · **Added:** 2026-12-11 · **Decided:** 2026-12-13
+
+Decisions: all formats (via taglib-wasm), single and batch editing, undo history instead of file backups, cover art,
+custom fields and renaming files from tags in the first version. Online lookup (e.g. MusicBrainz) comes later; the
+editor is prepared for it (FR-49).
 
 Edit the tags of one or many files from the app (artist, album, genre, year, cover art, custom fields), and write the
 changes into the files.

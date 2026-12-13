@@ -28,10 +28,13 @@ That folder holds:
 - **The library database** (`library.db`): the folders you added, the file names, paths, sizes and dates of your music
   files, the tags read from them (artist, album, genre, comments, lyrics and the like), your playlists and your
   settings (language, volume, filters).
+- **The edit history** (in the same database): for your last 100 tag edits and renames, the previous tag values, the
+  previous cover image when you changed it, and the old file names, so the edits can be undone.
 - **Working files of the app's browser engine** (cache, local storage). These contain only the app's own pages and
   your music's cover images.
 
-The app only reads your music files. It never changes, moves, uploads or deletes them.
+The app changes your music files only when you ask it to: when you save tag changes or rename files. Scanning and
+playback only read them. The app never uploads or deletes your music files.
 
 Uninstalling the app leaves this folder in place, so a reinstall keeps your library. To remove all data, delete the
 folder. See [Uninstalling](README.md#uninstalling) for the exact steps.

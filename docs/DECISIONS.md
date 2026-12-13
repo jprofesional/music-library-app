@@ -41,3 +41,24 @@
   manual approval of each release.
 - **Two signing rounds** (app executable, then installer), because SignPath cannot sign inside an NSIS installer.
   The update metadata is recomputed after signing. Details in [CODE_SIGNING.md](CODE_SIGNING.md).
+
+## ADR-5 (2026-12-13): Metadata editing with taglib-wasm
+- **Library:** [taglib-wasm](https://github.com/CharlesWiltgen/TagLib-Wasm), the TagLib C++ library compiled to
+  WebAssembly. It writes every format the app plays (MP3, FLAC, Ogg, M4A, WAV, AIFF, WMA), including cover art and
+  custom fields, with no native modules. Its JavaScript is MIT. The WebAssembly file is LGPL-2.1-or-later, which is
+  allowed by NFR-1: it ships unmodified as a separate, replaceable file with its license (see
+  [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)). It needs Node 24.23 or newer, which Electron 45 includes.
+  Reading during scans stays with music-metadata, which is fast and already tested.
+- **One field vocabulary for all formats:** TagLib's property names (`TITLE`, `ALBUMARTIST`, `TRACKNUMBER`, any custom
+  name). TagLib maps them to ID3 frames, Vorbis comments or MP4 atoms, so the editor does not need per-format code.
+- **Safe saves:** each file is copied to a hidden temporary file next to it, the copy is edited, then it replaces the
+  original in one step (rename). A crash mid-save leaves the original untouched.
+- **Undo instead of backups:** before a save the previous values (and the previous cover, when it changes) are stored
+  in the database. Undo writes them back, but skips files that changed again since. The last 100 edits are kept.
+- **Jobs:** saves, renames and undos run in the background with progress, like scans, and never at the same time as a
+  scan. The changed files are re-read right away so the library is up to date without a scan.
+- **Rename:** patterns are resolved from the library's tag values. Names are made safe on every system (no
+  `\ / : * ? " < > |`), stay inside the song's library folder, and conflicts block only the affected files. Tracks
+  keep their ID, so playlists are unaffected.
+- **Online lookup later:** a `TagSource` interface (search → suggested fields) is defined in the core but has no
+  implementations, so nothing connects to the internet until a source is added and documented in the privacy policy.

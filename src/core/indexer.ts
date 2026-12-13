@@ -1,0 +1,132 @@
+// Writes one file's metadata into the database (tracks, tags, full-text index, album link).
+// Used by the scanner, and by the editor to refresh files right after they were changed.
+import { stat } from 'node:fs/promises';
+import { basename, relative } from 'node:path';
+import type { StatementSync } from 'node:sqlite';
+import { transaction, type DB } from './db.js';
+import { albumKey, rebuildAggregates } from './library.js';
+import { readMetadata, searchText, type ExtractedMetadata } from './metadata.js';
+
+export interface ParsedFile {
+  path: string;
+  relPath: string;
+  folderId: number;
+  size: number;
+  mtime: number;
+  existingId: number | null;
+  meta: ExtractedMetadata | null;
+  error: string | null;
+}
+
+export class TrackIndexer {
+  private readonly insertTrack: StatementSync;
+  private readonly updateTrack: StatementSync;
+  private readonly deleteTags: StatementSync;
+  private readonly insertTag: StatementSync;
+  private readonly deleteFts: StatementSync;
+  private readonly insertFts: StatementSync;
+  private readonly findAlbum: StatementSync;
+  private readonly insertAlbum: StatementSync;
+  private readonly albumCache = new Map<string, number>();
+
+  constructor(db: DB) {
+    this.insertTrack = db.prepare(`
+      INSERT INTO tracks(folder_id, path, rel_path, filename, size, mtime, format, duration, bitrate, title, artist,
+        album, album_artist, album_id, track_no, disc_no, year, genre, scan_id, error)
+      VALUES ($folder_id, $path, $rel_path, $filename, $size, $mtime, $format, $duration, $bitrate, $title, $artist,
+        $album, $album_artist, $album_id, $track_no, $disc_no, $year, $genre, $scan_id, $error)
+      RETURNING id`);
+    this.updateTrack = db.prepare(`
+      UPDATE tracks SET folder_id=$folder_id, path=$path, rel_path=$rel_path, filename=$filename, size=$size,
+        mtime=$mtime, format=$format, duration=$duration, bitrate=$bitrate, title=$title, artist=$artist, album=$album,
+        album_artist=$album_artist, album_id=$album_id, track_no=$track_no, disc_no=$disc_no, year=$year,
+        genre=$genre, scan_id=$scan_id, error=$error
+      WHERE id = $id`);
+    this.deleteTags = db.prepare('DELETE FROM tags WHERE track_id = ?');
+    this.insertTag = db.prepare('INSERT INTO tags(track_id, key, value, num) VALUES (?, ?, ?, ?)');
+    this.deleteFts = db.prepare('DELETE FROM track_fts WHERE rowid = ?');
+    this.insertFts = db.prepare('INSERT INTO track_fts(rowid, text) VALUES (?, ?)');
+    this.findAlbum = db.prepare('SELECT id FROM albums WHERE album_key = ?');
+    this.insertAlbum = db.prepare('INSERT INTO albums(album_key, name, artist) VALUES (?, ?, ?) RETURNING id');
+  }
+
+  private albumIdFor(m: ExtractedMetadata): number | null {
+    const key = albumKey(m.albumArtist, m.artist, m.album);
+    if (!key) return null;
+    let id = this.albumCache.get(key);
+    if (id === undefined) {
+      const row = this.findAlbum.get(key) as { id: number } | undefined;
+      id = row ? row.id : (this.insertAlbum.get(key, m.album!.trim(), m.albumArtist ?? m.artist ?? null) as { id: number }).id;
+      this.albumCache.set(key, id);
+    }
+    return id;
+  }
+
+  /** Inserts or updates one track. Must run inside a transaction. Returns whether it was added or updated. */
+  write(p: ParsedFile, scanId: number): 'added' | 'updated' {
+    const m = p.meta;
+    const params = {
+      folder_id: p.folderId, path: p.path, rel_path: p.relPath, filename: basename(p.path), size: p.size,
+      mtime: p.mtime, format: m?.format ?? null, duration: m?.duration ?? null, bitrate: m?.bitrate ?? null,
+      title: m?.title ?? null, artist: m?.artist ?? null, album: m?.album ?? null,
+      album_artist: m?.albumArtist ?? null, album_id: m ? this.albumIdFor(m) : null, track_no: m?.trackNo ?? null,
+      disc_no: m?.discNo ?? null, year: m?.year ?? null, genre: m?.genre ?? null, scan_id: scanId,
+      error: p.error,
+    };
+    let id: number;
+    let result: 'added' | 'updated';
+    if (p.existingId !== null) {
+      id = p.existingId;
+      this.updateTrack.run({ ...params, id });
+      this.deleteTags.run(id);
+      this.deleteFts.run(id);
+      result = 'updated';
+    } else {
+      id = (this.insertTrack.get(params) as { id: number }).id;
+      result = 'added';
+    }
+    const tags = m?.tags ?? [];
+    for (const t of tags) this.insertTag.run(id, t.key, t.value, t.num);
+    this.insertFts.run(id, searchText(p.relPath, tags));
+    return result;
+  }
+}
+
+/**
+ * Re-reads tracks from disk and updates the database (e.g. after an edit or a rename), then refreshes albums and
+ * tag lists. The tracks keep their ID, so playlists are unaffected. Returns the IDs that could not be re-read.
+ */
+export async function reindexTracks(db: DB, trackIds: number[]): Promise<number[]> {
+  const rows = db
+    .prepare(
+      `SELECT t.id, t.path, t.folder_id, t.scan_id, f.path AS root FROM tracks t JOIN folders f ON f.id = t.folder_id
+       WHERE t.id IN (SELECT value FROM json_each(?))`,
+    )
+    .all(JSON.stringify(trackIds)) as { id: number; path: string; folder_id: number; scan_id: number; root: string }[];
+  const parsed: (ParsedFile & { scanId: number })[] = [];
+  const failed: number[] = [];
+  for (const row of rows) {
+    try {
+      const st = await stat(row.path);
+      let meta: ExtractedMetadata | null = null;
+      let error: string | null = null;
+      try {
+        meta = await readMetadata(row.path);
+      } catch (err) {
+        error = err instanceof Error ? err.message : String(err);
+      }
+      parsed.push({
+        path: row.path, relPath: relative(row.root, row.path), folderId: row.folder_id, size: st.size,
+        mtime: Math.floor(st.mtimeMs), existingId: row.id, meta, error, scanId: row.scan_id,
+      });
+    } catch {
+      failed.push(row.id);
+    }
+  }
+  const indexer = new TrackIndexer(db);
+  transaction(db, () => {
+    for (const p of parsed) indexer.write(p, p.scanId);
+  });
+  rebuildAggregates(db);
+  return failed;
+}

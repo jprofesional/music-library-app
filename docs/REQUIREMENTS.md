@@ -63,6 +63,28 @@ music library (mostly MP3).
   makes no update check and does not install an update it already downloaded. It applies immediately: turning it on
   checks right away. The setting is shown only in the desktop app.
 
+### 2.5 Metadata editing (from backlog BL-2)
+- **FR-40** Edit the tags of one song or of many songs at once (a selection, or a whole album). Fields that differ
+  between the selected songs show as "several values" and are left as they are unless the user changes them.
+- **FR-41** Formats: MP3 (ID3v2), FLAC, Ogg Vorbis/Opus, M4A/MP4, WAV, AIFF and WMA.
+- **FR-42** Every field can be edited, not only the common ones: custom fields (ID3 `TXXX`, any Vorbis comment, MP4
+  freeform items) can be changed, removed or added. Fields with several values (e.g. two artists) are supported.
+- **FR-43** Cover art: add, replace or remove the embedded front cover.
+- **FR-44** Rename and move files from their tags with a pattern such as
+  `{albumartist}/{album}/{track:2} - {title}`, inside the song's library folder. A preview shows every new name and
+  any problem (name already taken, missing tag) before anything is renamed. Songs keep their place in playlists.
+- **FR-45** Undo: every save or rename is recorded with the previous values, so it can be undone from the edit history
+  (Settings). A song changed again afterwards is not overwritten by an undo; it is reported instead. Saving changes to
+  several songs asks for confirmation first.
+- **FR-46** The library updates right after a save: search, filters and albums show the new values without a scan.
+- **FR-47** Edits never run at the same time as a scan. A file is saved through a temporary copy, so an interrupted
+  save never leaves a half-written file.
+- **FR-48** Editing can be turned off for a whole installation (`MLA_READ_ONLY=1`), e.g. for read-only shared
+  folders. The Docker test setup is read-only by default.
+- **FR-49** Prepared for later: suggestions from online databases (e.g. MusicBrainz) can be added as "tag sources"
+  that fill in the editor for the user to review. None is included yet, so the app still makes no network
+  connection for editing.
+
 ## 3. Non-functional requirements
 
 - **NFR-1** Free and open-source, both the app and all of its dependencies.
@@ -88,7 +110,8 @@ music library (mostly MP3).
     cloud-synced folders.
   - NAS or shared-server deployments are not the main target for now, but the design
     should not rule them out.
-- **NFR-5** Read-only towards music files. The app never modifies, moves or deletes them.
+- **NFR-5** Music files are changed only when the user saves an edit or renames files (FR-40 to FR-48). Scanning
+  and playback never modify them, and the app never deletes music files.
 - **NFR-6** Source code in git, ready to be pushed to GitHub or similar later.
 - **[proposed] NFR-7** Single user, no login required for now. Designed so that
   authentication can be added later.
@@ -100,7 +123,6 @@ music library (mostly MP3).
 
 Some of these are under discussion in [BACKLOG.md](BACKLOG.md).
 
-- Tag editing (confirmed: handled by other tools)
 - Transcoding
 - Multi-user / sharing
 - Mobile apps

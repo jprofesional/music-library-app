@@ -11,6 +11,8 @@ import {
   addToPlaylist, createPlaylist, deletePlaylist, getPlaylist, listPlaylists, removeFromPlaylist, renamePlaylist,
   reorderPlaylist,
 } from './playlists.js';
+import { EditRequestError, EditService, MAX_FILES_PER_EDIT } from './edits.js';
+import { listSources } from './lookup.js';
 import { Scanner } from './scanner.js';
 import {
   getAlbum, getFilterKeys, getTrack, listTagKeys, numericRange, search, tagValues, type SearchRequest,
@@ -25,6 +27,8 @@ export interface AppOptions {
   /** When set, requests with any other Host header are rejected (DNS-rebinding protection). */
   allowedHosts?: string[];
   logger?: boolean;
+  /** Turns metadata editing off (FR-48), e.g. for read-only shared folders. */
+  readOnly?: boolean;
 }
 
 export interface UiSettings {
@@ -33,9 +37,13 @@ export interface UiSettings {
   volume: number;
   /** Desktop app: check GitHub Releases for new versions at startup. */
   autoUpdate: boolean;
+  /** Last pattern used to rename files from tags. */
+  renamePattern: string;
 }
 
-const DEFAULT_UI_SETTINGS: UiSettings = { language: 'system', volume: 1, autoUpdate: true };
+const DEFAULT_UI_SETTINGS: UiSettings = {
+  language: 'system', volume: 1, autoUpdate: true, renamePattern: '{albumartist}/{album}/{track:2} - {title}',
+};
 
 function getUiSettings(db: DB): UiSettings {
   return { ...DEFAULT_UI_SETTINGS, ...getSetting<Partial<UiSettings>>(db, 'ui', {}) };
@@ -49,9 +57,10 @@ const MIME: Record<string, string> = {
 
 const idParam = { type: 'object', properties: { id: { type: 'integer' } }, required: ['id'] } as const;
 
-export function createApp(opts: AppOptions): { app: FastifyInstance; scanner: Scanner } {
+export function createApp(opts: AppOptions): { app: FastifyInstance; scanner: Scanner; edits: EditService } {
   const { db } = opts;
   const scanner = new Scanner(db);
+  const edits = new EditService(db, scanner, { readOnly: opts.readOnly });
   const app = Fastify({ logger: opts.logger ?? false });
 
   // --- Security: local-only access for the desktop app -------------------------------------------
@@ -93,11 +102,13 @@ export function createApp(opts: AppOptions): { app: FastifyInstance; scanner: Sc
 
   app.delete<{ Params: { id: number } }>('/api/folders/:id', { schema: { params: idParam } }, async (req, reply) => {
     if (scanner.getStatus().state === 'running') return reply.code(409).send({ code: 'SCAN_RUNNING', error: 'A scan is running' });
+    if (edits.isRunning()) return reply.code(409).send({ code: 'EDIT_RUNNING', error: 'An edit is running' });
     removeFolder(db, req.params.id);
     return { ok: true };
   });
 
-  app.post<{ Body: { full?: boolean } | undefined }>('/api/scan', async (req) => {
+  app.post<{ Body: { full?: boolean } | undefined }>('/api/scan', async (req, reply) => {
+    if (edits.isRunning()) return reply.code(409).send({ code: 'EDIT_RUNNING', error: 'An edit is running' });
     void scanner.start(!!req.body?.full);
     return scanner.getStatus();
   });
@@ -180,6 +191,7 @@ export function createApp(opts: AppOptions): { app: FastifyInstance; scanner: Sc
             language: { type: 'string', pattern: '^(system|[a-z]{2,3}(-[A-Za-z0-9]{2,8})*)$' },
             volume: { type: 'number', minimum: 0, maximum: 1 },
             autoUpdate: { type: 'boolean' },
+            renamePattern: { type: 'string', minLength: 1, maxLength: 300 },
           },
         },
       },
@@ -297,6 +309,94 @@ export function createApp(opts: AppOptions): { app: FastifyInstance; scanner: Sc
       removeFromPlaylist(db, req.params.id, req.params.itemId) ? { ok: true } : reply.code(404).send({ code: 'NOT_FOUND', error: 'Not found' }),
   );
 
+  // --- Metadata editing (FR-40 to FR-49) ---------------------------------------------------------
+  const EDIT_ERROR_STATUS: Record<EditRequestError['code'], number> = {
+    READ_ONLY: 403, SCAN_RUNNING: 409, EDIT_RUNNING: 409, TOO_MANY: 400, INVALID_PATTERN: 400, NOT_FOUND: 404,
+    ALREADY_UNDONE: 409,
+  };
+  app.setErrorHandler((err, _req, reply) => {
+    if (err instanceof EditRequestError) {
+      return reply.code(EDIT_ERROR_STATUS[err.code]).send({ code: err.code, error: err.message, reason: err.reason });
+    }
+    return reply.send(err);
+  });
+
+  const FIELD = '^[A-Z0-9_.:-](?:[A-Z0-9 _.:-]{0,62}[A-Z0-9_.:-])?$';
+  const trackIdsSchema = { type: 'array', items: { type: 'integer' }, minItems: 1, maxItems: MAX_FILES_PER_EDIT } as const;
+
+  app.get('/api/edit/capabilities', async () => ({ editing: !edits.readOnly, maxFiles: MAX_FILES_PER_EDIT, sources: listSources() }));
+
+  app.post<{ Body: { trackIds: number[] } }>(
+    '/api/edit/read',
+    { schema: { body: { type: 'object', properties: { trackIds: trackIdsSchema }, required: ['trackIds'] } } },
+    async (req) => ({ files: await edits.readForEditing(req.body.trackIds) }),
+  );
+
+  app.post<{
+    Body: { trackIds: number[]; set?: Record<string, string[]>; remove?: string[]; cover?: { action: 'replace' | 'remove'; mime?: string; data?: string } };
+  }>(
+    '/api/edit/tags',
+    {
+      bodyLimit: 20 * 1024 * 1024, // room for a cover image
+      schema: {
+        body: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['trackIds'],
+          properties: {
+            trackIds: trackIdsSchema,
+            set: {
+              type: 'object',
+              propertyNames: { pattern: FIELD },
+              additionalProperties: { type: 'array', maxItems: 100, items: { type: 'string', maxLength: 20000 } },
+            },
+            remove: { type: 'array', maxItems: 500, items: { type: 'string', pattern: FIELD } },
+            cover: {
+              type: 'object',
+              required: ['action'],
+              properties: {
+                action: { enum: ['replace', 'remove'] },
+                mime: { enum: ['image/jpeg', 'image/png'] },
+                data: { type: 'string', maxLength: 14 * 1024 * 1024 },
+              },
+            },
+          },
+        },
+      },
+    },
+    async (req, reply) => {
+      const { trackIds, set, remove, cover } = req.body;
+      if (cover?.action === 'replace' && (!cover.mime || !cover.data)) {
+        return reply.code(400).send({ code: 'INVALID_COVER', error: 'A new cover needs an image' });
+      }
+      return edits.startTagEdit(trackIds, {
+        set, remove,
+        cover: cover?.action === 'replace' ? { action: 'replace', mime: cover.mime!, data: new Uint8Array(Buffer.from(cover.data!, 'base64')) }
+          : cover?.action === 'remove' ? { action: 'remove' } : undefined,
+      });
+    },
+  );
+
+  const renameSchema = {
+    body: {
+      type: 'object',
+      properties: { trackIds: trackIdsSchema, pattern: { type: 'string', minLength: 1, maxLength: 300 } },
+      required: ['trackIds', 'pattern'],
+    },
+  } as const;
+  app.post<{ Body: { trackIds: number[]; pattern: string } }>('/api/edit/rename/preview', { schema: renameSchema }, async (req) => ({
+    items: await edits.previewRename(req.body.trackIds, req.body.pattern),
+  }));
+  app.post<{ Body: { trackIds: number[]; pattern: string } }>('/api/edit/rename', { schema: renameSchema }, async (req) =>
+    edits.startRename(req.body.trackIds, req.body.pattern),
+  );
+
+  app.get('/api/edit/status', async () => edits.getStatus());
+  app.get('/api/edit/history', async () => edits.history());
+  app.post<{ Params: { id: number } }>('/api/edit/history/:id/undo', { schema: { params: idParam } }, async (req) =>
+    edits.startUndo(req.params.id),
+  );
+
   // --- UI ----------------------------------------------------------------------------------------
   if (opts.uiDir && existsSync(opts.uiDir)) {
     app.register(fastifyStatic, { root: opts.uiDir, prefix: '/' });
@@ -306,5 +406,5 @@ export function createApp(opts: AppOptions): { app: FastifyInstance; scanner: Sc
     });
   }
 
-  return { app, scanner };
+  return { app, scanner, edits };
 }

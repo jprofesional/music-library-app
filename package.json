@@ -15,7 +15,7 @@
   "type": "module",
   "main": "dist/electron/main.js",
   "engines": {
-    "node": ">=22.13"
+    "node": ">=24.23"
   },
   "scripts": {
     "dev": "node scripts/dev.mjs",
@@ -34,7 +34,8 @@
     "@fastify/static": "^11.0.0",
     "electron-updater": "^6.8.11",
     "fastify": "^5.12.8",
-    "music-metadata": "^13.2.2"
+    "music-metadata": "^13.2.2",
+    "taglib-wasm": "^2.7.2"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",

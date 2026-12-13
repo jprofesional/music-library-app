@@ -8,10 +8,11 @@ import { useNumberFormat } from '../i18n/format';
 import { LANGUAGES, type LanguagePreference } from '../i18n/languages';
 import { tagLabel } from '../i18n/tagLabel';
 import { FolderIcon, PlusIcon, TrashIcon } from './icons';
+import { EditHistory } from './EditHistory';
 import { useScan } from './ScanButton';
 
 export function SettingsView() {
-  const { libraryVersion, bumpLibrary, notify, languagePreference, setLanguagePreference } = useApp();
+  const { libraryVersion, bumpLibrary, notify, languagePreference, setLanguagePreference, editing } = useApp();
   const { t, i18n } = useTranslation();
   const nf = useNumberFormat();
   const scan = useScan();
@@ -194,6 +195,8 @@ export function SettingsView() {
           </details>
         )}
       </section>
+
+      {editing?.editing && <EditHistory />}
 
       {desktop && updates && (
         <section className="card">

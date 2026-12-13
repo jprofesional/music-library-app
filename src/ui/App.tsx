@@ -9,12 +9,14 @@ import { QueuePanel } from './components/QueuePanel';
 import { ScanButton } from './components/ScanButton';
 import { SearchView } from './components/SearchView';
 import { SettingsView } from './components/SettingsView';
+import { RenameDialog } from './components/RenameDialog';
+import { TagEditor } from './components/TagEditor';
 import { TrackInfo } from './components/TrackInfo';
 import { api } from './api';
 import { useNumberFormat } from './i18n/format';
 
 export function App() {
-  const { view, go, playlists, refreshPlaylists, toast } = useApp();
+  const { view, go, playlists, refreshPlaylists, toast, notify, editTrackIds, renameTrackIds } = useApp();
   const { t } = useTranslation();
   const nf = useNumberFormat();
   const [queueOpen, setQueueOpen] = useState(false);
@@ -91,9 +93,22 @@ export function App() {
       {queueOpen && <QueuePanel onClose={() => setQueueOpen(false)} />}
       <PlayerBar queueOpen={queueOpen} onToggleQueue={() => setQueueOpen((o) => !o)} />
       <TrackInfo />
-      {toast && (
+      {editTrackIds && <TagEditor trackIds={editTrackIds} key={editTrackIds.join(',')} />}
+      {renameTrackIds && <RenameDialog trackIds={renameTrackIds} key={renameTrackIds.join(',')} />}
+      {toast?.message && (
         <div className="toast" role="status">
-          {toast}
+          {toast.message}
+          {toast.action && (
+            <button
+              className="toast-action"
+              onClick={() => {
+                toast.action!.run();
+                notify('');
+              }}
+            >
+              {toast.action.label}
+            </button>
+          )}
         </div>
       )}
     </div>

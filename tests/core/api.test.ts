@@ -188,11 +188,11 @@ describe('security options', () => {
 
 describe('UI settings', () => {
   it('defaults to the system language and stores changes', async () => {
-    expect((await app.inject({ url: '/api/settings/ui' })).json()).toEqual({ language: 'system', volume: 1, autoUpdate: true });
+    expect((await app.inject({ url: '/api/settings/ui' })).json()).toEqual({ language: 'system', volume: 1, autoUpdate: true, renamePattern: '{albumartist}/{album}/{track:2} - {title}' });
     const res = await app.inject({ method: 'PUT', url: '/api/settings/ui', payload: { language: 'es' } });
-    expect(res.json()).toEqual({ language: 'es', volume: 1, autoUpdate: true });
+    expect(res.json()).toEqual({ language: 'es', volume: 1, autoUpdate: true, renamePattern: '{albumartist}/{album}/{track:2} - {title}' });
     await app.inject({ method: 'PUT', url: '/api/settings/ui', payload: { volume: 0.4 } });
-    expect((await app.inject({ url: '/api/settings/ui' })).json()).toEqual({ language: 'es', volume: 0.4, autoUpdate: true });
+    expect((await app.inject({ url: '/api/settings/ui' })).json()).toEqual({ language: 'es', volume: 0.4, autoUpdate: true, renamePattern: '{albumartist}/{album}/{track:2} - {title}' });
   });
 
   it('stores the automatic updates setting', async () => {

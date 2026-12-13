@@ -1,8 +1,9 @@
 import { opendir, stat } from 'node:fs/promises';
-import { join, relative, basename } from 'node:path';
+import { join, relative } from 'node:path';
 import { transaction, type DB } from './db.js';
-import { albumKey, listFolders, rebuildAggregates } from './library.js';
-import { isAudioFile, readMetadata, searchText, type ExtractedMetadata } from './metadata.js';
+import { TrackIndexer, type ParsedFile } from './indexer.js';
+import { listFolders, rebuildAggregates } from './library.js';
+import { isAudioFile, readMetadata, type ExtractedMetadata } from './metadata.js';
 
 /** Machine-readable scan phase; the UI translates it. */
 export type ScanPhase = '' | 'scanning' | 'cleaning' | 'aggregating' | 'done' | 'failed';
@@ -37,17 +38,6 @@ const MAX_ERRORS_KEPT = 200;
 const CONCURRENCY = 8;
 const BATCH_SIZE = 200;
 
-interface Parsed {
-  path: string;
-  relPath: string;
-  folderId: number;
-  size: number;
-  mtime: number;
-  existingId: number | null;
-  meta: ExtractedMetadata | null;
-  error: string | null;
-}
-
 function idleStatus(): ScanStatus {
   return {
     state: 'idle', full: false, phase: '', folder: null, filesFound: 0, processed: 0, added: 0, updated: 0, unchanged: 0,
@@ -71,6 +61,10 @@ export class Scanner {
     return { ...this.status, errors: [...this.status.errors] };
   }
 
+  isRunning(): boolean {
+    return this.running !== null;
+  }
+
   /** Starts a scan in the background; returns the running scan if one is already in progress. */
   start(full = false): Promise<ScanStatus> {
     if (!this.running) {
@@ -88,39 +82,9 @@ export class Scanner {
 
     const findTrack = db.prepare('SELECT id, size, mtime FROM tracks WHERE path = ?');
     const touch = db.prepare('UPDATE tracks SET scan_id = ? WHERE id = ?');
-    const insertTrack = db.prepare(`
-      INSERT INTO tracks(folder_id, path, rel_path, filename, size, mtime, format, duration, bitrate, title, artist,
-        album, album_artist, album_id, track_no, disc_no, year, genre, scan_id, error)
-      VALUES ($folder_id, $path, $rel_path, $filename, $size, $mtime, $format, $duration, $bitrate, $title, $artist,
-        $album, $album_artist, $album_id, $track_no, $disc_no, $year, $genre, $scan_id, $error)
-      RETURNING id`);
-    const updateTrack = db.prepare(`
-      UPDATE tracks SET folder_id=$folder_id, rel_path=$rel_path, filename=$filename, size=$size, mtime=$mtime,
-        format=$format, duration=$duration, bitrate=$bitrate, title=$title, artist=$artist, album=$album,
-        album_artist=$album_artist, album_id=$album_id, track_no=$track_no, disc_no=$disc_no, year=$year,
-        genre=$genre, scan_id=$scan_id, error=$error
-      WHERE id = $id`);
-    const deleteTags = db.prepare('DELETE FROM tags WHERE track_id = ?');
-    const insertTag = db.prepare('INSERT INTO tags(track_id, key, value, num) VALUES (?, ?, ?, ?)');
-    const deleteFts = db.prepare('DELETE FROM track_fts WHERE rowid = ?');
-    const insertFts = db.prepare('INSERT INTO track_fts(rowid, text) VALUES (?, ?)');
-    const findAlbum = db.prepare('SELECT id FROM albums WHERE album_key = ?');
-    const insertAlbum = db.prepare('INSERT INTO albums(album_key, name, artist) VALUES (?, ?, ?) RETURNING id');
+    const indexer = new TrackIndexer(db);
 
-    const albumCache = new Map<string, number>();
-    const albumIdFor = (m: ExtractedMetadata): number | null => {
-      const key = albumKey(m.albumArtist, m.artist, m.album);
-      if (!key) return null;
-      let id = albumCache.get(key);
-      if (id === undefined) {
-        const row = findAlbum.get(key) as { id: number } | undefined;
-        id = row ? row.id : (insertAlbum.get(key, m.album!.trim(), m.albumArtist ?? m.artist ?? null) as { id: number }).id;
-        albumCache.set(key, id);
-      }
-      return id;
-    };
-
-    let pendingWrites: Parsed[] = [];
+    let pendingWrites: ParsedFile[] = [];
     let pendingTouches: number[] = [];
 
     const flush = () => {
@@ -131,32 +95,7 @@ export class Scanner {
       pendingTouches = [];
       transaction(db, () => {
         for (const id of touches) touch.run(scanId, id);
-        for (const p of writes) {
-          const m = p.meta;
-          const params = {
-            folder_id: p.folderId, path: p.path, rel_path: p.relPath, filename: basename(p.path), size: p.size,
-            mtime: p.mtime, format: m?.format ?? null, duration: m?.duration ?? null, bitrate: m?.bitrate ?? null,
-            title: m?.title ?? null, artist: m?.artist ?? null, album: m?.album ?? null,
-            album_artist: m?.albumArtist ?? null, album_id: m ? albumIdFor(m) : null, track_no: m?.trackNo ?? null,
-            disc_no: m?.discNo ?? null, year: m?.year ?? null, genre: m?.genre ?? null, scan_id: scanId,
-            error: p.error,
-          };
-          let id: number;
-          if (p.existingId !== null) {
-            id = p.existingId;
-            const { path: _unusedPath, ...updateParams } = params; // node:sqlite rejects unknown named params
-            updateTrack.run({ ...updateParams, id });
-            deleteTags.run(id);
-            deleteFts.run(id);
-            s.updated++;
-          } else {
-            id = (insertTrack.get(params) as { id: number }).id;
-            s.added++;
-          }
-          const tags = m?.tags ?? [];
-          for (const t of tags) insertTag.run(id, t.key, t.value, t.num);
-          insertFts.run(id, searchText(p.relPath, tags));
-        }
+        for (const p of writes) s[indexer.write(p, scanId)]++;
       });
     };
 

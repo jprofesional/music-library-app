@@ -1,23 +1,37 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { api, formatDuration, type Album, type Track } from '../api';
+import { api, ApiError, formatDuration, type Album, type Track } from '../api';
 import { useApp } from '../app-context';
 import { errorMessage } from '../i18n/errors';
 import { usePlayer } from '../player';
 import { AddToPlaylist, Cover } from './common';
-import { AddQueueIcon, BackIcon, PlayIcon } from './icons';
+import { AddQueueIcon, BackIcon, EditIcon, PlayIcon, RenameIcon } from './icons';
 import { SongTable } from './SongTable';
 
 export function AlbumView({ id }: { id: number }) {
-  const { back, libraryVersion } = useApp();
+  const { back, replace, libraryVersion, editing, openEditor, openRename } = useApp();
   const { t } = useTranslation();
   const player = usePlayer();
   const [album, setAlbum] = useState<(Album & { tracks: Track[] }) | null>(null);
   const [error, setError] = useState<unknown>(null);
 
+  // Editing the album or album artist tags moves the songs to another album: follow them there.
+  const shownTracks = useRef<number[]>([]);
   useEffect(() => {
-    api.album(id).then(setAlbum, setError);
-  }, [id, libraryVersion]);
+    api.album(id).then(
+      (a) => {
+        shownTracks.current = a.tracks.map((tr) => tr.id);
+        setAlbum(a);
+      },
+      async (e) => {
+        if (e instanceof ApiError && e.code === 'NOT_FOUND' && shownTracks.current.length) {
+          const moved = await api.track(shownTracks.current[0]).catch(() => null);
+          if (moved?.album_id) return replace({ name: 'album', id: moved.album_id });
+        }
+        setError(e);
+      },
+    );
+  }, [id, libraryVersion, replace]);
 
   if (error) return <div className="view error-box">{errorMessage(error)}</div>;
   if (!album) return <div className="view muted pad">{t('common.loading')}</div>;
@@ -46,6 +60,16 @@ export function AlbumView({ id }: { id: number }) {
               <AddQueueIcon /> {t('common.addToQueue')}
             </button>
             <AddToPlaylist tracks={() => album.tracks} label={t('common.addToPlaylist')} />
+            {editing?.editing && (
+              <>
+                <button className="btn" onClick={() => openEditor(album.tracks.map((tr) => tr.id))}>
+                  <EditIcon /> {t('album.editTags')}
+                </button>
+                <button className="btn" onClick={() => openRename(album.tracks.map((tr) => tr.id))}>
+                  <RenameIcon /> {t('selection.rename')}
+                </button>
+              </>
+            )}
           </div>
         </div>
       </div>
