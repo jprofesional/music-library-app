@@ -97,6 +97,9 @@ music library (mostly MP3).
   evaluation).
 
 ## 4. Out of scope (for now)
+
+Some of these are under discussion in [BACKLOG.md](BACKLOG.md).
+
 - Tag editing (confirmed: handled by other tools)
 - Transcoding
 - Multi-user / sharing

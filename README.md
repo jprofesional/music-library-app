@@ -12,7 +12,35 @@ metadata tag the files contain, including custom ID3 `TXXX` frames, comments and
 - **Languages**: English and Spanish, switchable live in Settings (defaults to the system language). Adding a language
   is one JSON file, see [docs/TRANSLATING.md](docs/TRANSLATING.md).
 
-See [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md) and [docs/DECISIONS.md](docs/DECISIONS.md).
+See [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md) and [docs/DECISIONS.md](docs/DECISIONS.md). Ideas for new features are
+collected in [docs/BACKLOG.md](docs/BACKLOG.md).
+
+## Uninstalling
+
+Uninstalling removes the app. Your music files are never touched. Your library database, playlists and settings stay
+on the computer, so a reinstall picks up where you left off. To remove them as well, follow step 2.
+
+**1. Remove the app**
+
+| System | How |
+|---|---|
+| Windows | **Settings → Apps → Installed apps**, find **Music Library**, then **⋯ → Uninstall** (Windows 10: **Settings → Apps**, select it, **Uninstall**). Or **Control Panel → Programs and Features**. No administrator rights needed. |
+| macOS | Quit the app, then drag **Music Library** from **Applications** to the **Trash**. |
+| Linux, AppImage | Delete the `.AppImage` file. If you added it to your menu (e.g. with AppImageLauncher), remove it from there too. |
+| Linux, `.deb` | `sudo apt remove music-library-app` |
+
+**2. Optional: remove your library data and settings**
+
+Quit the app first, then delete these folders:
+
+| System | Library and settings | Downloaded updates |
+|---|---|---|
+| Windows | `%APPDATA%\Music Library` | `%LOCALAPPDATA%\music-library-app-updater` |
+| macOS | `~/Library/Application Support/Music Library` | `~/Library/Caches/music-library-app-updater` |
+| Linux | `~/.config/Music Library` | `~/.cache/music-library-app-updater` |
+
+On Windows, paste the path into the File Explorer address bar. On macOS, use **Finder → Go → Go to Folder…**. The updates
+folder only exists if the app has downloaded an update.
 
 ## Architecture
 

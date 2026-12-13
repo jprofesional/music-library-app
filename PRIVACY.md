@@ -33,8 +33,8 @@ That folder holds:
 
 The app only reads your music files. It never changes, moves, uploads or deletes them.
 
-Uninstalling the app may leave this folder in place, so a reinstall keeps your library. To remove all data, delete the
-folder.
+Uninstalling the app leaves this folder in place, so a reinstall keeps your library. To remove all data, delete the
+folder. See [Uninstalling](README.md#uninstalling) for the exact steps.
 
 ### The app's internal web server
 
