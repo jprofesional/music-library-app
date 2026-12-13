@@ -291,6 +291,7 @@
   },
   "history": {
     "title": "Edit history",
+    "disabled": "Tag editing is turned off for this installation, so song files can't be changed from the app.",
     "description": "Your latest tag edits and renames. Undoing one restores the previous values, except in songs changed again since.",
     "empty": "No edits yet.",
     "changed": "Changed {{fields}}",

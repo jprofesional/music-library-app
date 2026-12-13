@@ -308,6 +308,7 @@
   },
   "history": {
     "title": "Historial de ediciones",
+    "disabled": "La edición de etiquetas está desactivada en esta instalación, así que los archivos de las canciones no se pueden cambiar desde la aplicación.",
     "description": "Tus últimas ediciones de etiquetas y cambios de nombre. Al deshacer uno se recuperan los valores anteriores, salvo en las canciones que se hayan vuelto a cambiar.",
     "empty": "Todavía no hay ediciones.",
     "changed": "Cambio en {{fields}}",

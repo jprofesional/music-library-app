@@ -197,6 +197,12 @@ export function SettingsView() {
       </section>
 
       {editing?.editing && <EditHistory />}
+      {editing && !editing.editing && (
+        <section className="card">
+          <h2>{t('history.title')}</h2>
+          <p className="muted">{t('history.disabled')}</p>
+        </section>
+      )}
 
       {desktop && updates && (
         <section className="card">
