@@ -78,7 +78,21 @@
     "applyRange": "Aplicar rango",
     "find": "Buscar {{label}}…",
     "noValues": "Sin valores",
-    "moreCount": "+{{count, number}}"
+    "moreCount": "+{{count, number}}",
+    "blank": "En blanco",
+    "sortBy": "Ordenar valores por",
+    "sortCount": "Cantidad",
+    "sortName": "Nombre",
+    "sortValue": "Valor",
+    "toggleDir": "Cambiar el orden",
+    "dir": {
+      "count_desc": "Más primero",
+      "count_asc": "Menos primero",
+      "name_asc": "A → Z",
+      "name_desc": "Z → A",
+      "name_asc_num": "Menor primero",
+      "name_desc_num": "Mayor primero"
+    }
   },
   "table": {
     "number": "N.º",
@@ -204,7 +218,24 @@
       "description": "Elige qué etiquetas aparecen como filtros en la página de búsqueda. Todas las etiquetas se pueden buscar siempre con el cuadro de búsqueda.",
       "find": "Buscar una etiqueta…",
       "empty": "Analiza tu biblioteca para ver sus etiquetas.",
-      "missing": "Algunos filtros seleccionados ({{keys}}) aún no aparecen en la biblioteca."
+      "missing": "Algunos filtros seleccionados ({{keys}}) aún no aparecen en la biblioteca.",
+      "sortTitle": "Orden predeterminado de los valores de los filtros",
+      "sortDescription": "Se usa en los filtros en los que aún no has elegido un orden. Cada filtro recuerda el orden que elijas en él.",
+      "sortBy": "Ordenar por",
+      "countDir": "Orden por cantidad",
+      "nameDir": "Orden por nombre",
+      "resetPerFilter": "Volver al orden predeterminado en todos los filtros ({{count, number}} cambiados)"
+    },
+    "editorFields": {
+      "title": "Editor de etiquetas",
+      "description": "Etiquetas que aparecen en la primera pestaña del editor, en este orden. Las demás están en la segunda pestaña.",
+      "add": "Añadir etiqueta",
+      "addPlaceholder": "Nombre de la etiqueta, p. ej. COMPOSER",
+      "moveUp": "Subir {{field}}",
+      "moveDown": "Bajar {{field}}",
+      "remove": "Quitar {{field}}",
+      "reset": "Restaurar valores predeterminados",
+      "empty": "No hay etiquetas: la primera pestaña solo mostrará la portada."
     }
   },
   "selection": {
@@ -230,10 +261,8 @@
     "resetField": "Deshacer el cambio en {{field}}",
     "removeField": "Eliminar campo",
     "removeFieldNamed": "Eliminar {{field}}",
-    "otherFields": "Otros campos",
-    "noOtherFields": "No hay otros campos.",
     "addField": "Añadir campo",
-    "addFieldPlaceholder": "Nombre del campo, p. ej. MOOD",
+    "addFieldPlaceholder": "Nueva etiqueta propia, p. ej. OCCASION",
     "hintOne": "Separa varios valores con «;» (p. ej. «Artista A; Artista B»). Un campo vacío se elimina.",
     "hintMany": "Solo se guardan los campos que cambies; los demás conservan los valores de cada canción. Separa varios valores con «;».",
     "saveMany_one": "Guardar {{count, number}} canción",
@@ -273,7 +302,11 @@
       "TARGET_EXISTS": "Ya existe un archivo con el nombre nuevo.",
       "NOT_FOUND": "La canción ya no está en la biblioteca.",
       "EDIT_FAILED": "{{message}}"
-    }
+    },
+    "tabMain": "Etiquetas principales",
+    "tabMore": "Más etiquetas",
+    "tabMoreFilled": "Más etiquetas ({{count, number}} con valor)",
+    "tabMoreChanged": "con cambios"
   },
   "rename": {
     "title": "Renombrar archivos según las etiquetas",

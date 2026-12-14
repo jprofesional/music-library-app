@@ -2,7 +2,7 @@ import i18n from './index';
 
 // Editor fields use TagLib names (TITLE, ALBUMARTIST, INITIALKEY, custom names). Most match a translated tag name
 // once lower-cased; the rest are shown as they are.
-const ALIASES: Record<string, string> = { INITIALKEY: 'key', REMIXER: 'remixer', DISCSUBTITLE: 'discsubtitle' };
+const ALIASES: Record<string, string> = { DATE: 'year', INITIALKEY: 'key', REMIXER: 'remixer', DISCSUBTITLE: 'discsubtitle' };
 
 const tr = (key: string) => (i18n.t as unknown as (k: string) => string)(key);
 

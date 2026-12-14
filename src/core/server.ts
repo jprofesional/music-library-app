@@ -15,7 +15,8 @@ import { EditRequestError, EditService, MAX_FILES_PER_EDIT } from './edits.js';
 import { listSources } from './lookup.js';
 import { Scanner } from './scanner.js';
 import {
-  getAlbum, getFilterKeys, getTrack, listTagKeys, numericRange, search, tagValues, type SearchRequest,
+  blankCount, getAlbum, getFilterKeys, getTrack, listTagKeys, numericRange, search, tagValues, type SearchRequest,
+  type SortDir, type ValueSort,
 } from './search.js';
 
 export interface AppOptions {
@@ -39,10 +40,24 @@ export interface UiSettings {
   autoUpdate: boolean;
   /** Last pattern used to rename files from tags. */
   renamePattern: string;
+  /** How filter values are sorted unless the user picked something else in that filter. */
+  filterSort: { by: ValueSort; countDir: SortDir; nameDir: SortDir };
+  /** Sort chosen inside each filter, by tag key. */
+  filterSortByKey: Record<string, { by: ValueSort; dir: SortDir }>;
+  /** Tags shown on the tag editor's first tab, in this order (TagLib names). */
+  editorFields: string[];
 }
 
+export const DEFAULT_EDITOR_FIELDS = ['TITLE', 'ALBUM', 'ARTIST', 'GENRE', 'DATE', 'TRACKNUMBER', 'MOOD', 'BPM'];
+
 const DEFAULT_UI_SETTINGS: UiSettings = {
-  language: 'system', volume: 1, autoUpdate: true, renamePattern: '{albumartist}/{album}/{track:2} - {title}',
+  language: 'system',
+  volume: 1,
+  autoUpdate: true,
+  renamePattern: '{albumartist}/{album}/{track:2} - {title}',
+  filterSort: { by: 'count', countDir: 'desc', nameDir: 'asc' },
+  filterSortByKey: {},
+  editorFields: DEFAULT_EDITOR_FIELDS,
 };
 
 function getUiSettings(db: DB): UiSettings {
@@ -55,6 +70,8 @@ const MIME: Record<string, string> = {
   '.aif': 'audio/aiff', '.wma': 'audio/x-ms-wma',
 };
 
+const SORT_BY = { enum: ['count', 'name'] } as const;
+const SORT_DIR = { enum: ['asc', 'desc'] } as const;
 const idParam = { type: 'object', properties: { id: { type: 'integer' } }, required: ['id'] } as const;
 
 export function createApp(opts: AppOptions): { app: FastifyInstance; scanner: Scanner; edits: EditService } {
@@ -136,6 +153,7 @@ export function createApp(opts: AppOptions): { app: FastifyInstance; scanner: Sc
                 properties: {
                   key: { type: 'string' },
                   values: { type: 'array', items: { type: 'string' }, maxItems: 500 },
+                  blank: { type: 'boolean' },
                   min: { type: 'number' },
                   max: { type: 'number' },
                 },
@@ -151,10 +169,24 @@ export function createApp(opts: AppOptions): { app: FastifyInstance; scanner: Sc
 
   app.get('/api/tags', async () => ({ keys: listTagKeys(db), filterKeys: getFilterKeys(db) }));
 
-  app.get<{ Params: { key: string }; Querystring: { prefix?: string; limit?: number } }>(
+  app.get<{ Params: { key: string }; Querystring: { prefix?: string; limit?: number; sort?: ValueSort; dir?: SortDir } }>(
     '/api/tags/:key/values',
+    {
+      schema: {
+        querystring: {
+          type: 'object',
+          properties: {
+            prefix: { type: 'string', maxLength: 200 },
+            limit: { type: 'integer', minimum: 1, maximum: 1000 },
+            sort: { enum: ['count', 'name'] },
+            dir: { enum: ['asc', 'desc'] },
+          },
+        },
+      },
+    },
     async (req) => ({
-      values: tagValues(db, req.params.key, req.query.prefix ?? '', Number(req.query.limit ?? 100)),
+      values: tagValues(db, req.params.key, req.query.prefix ?? '', req.query.limit ?? 100, req.query.sort, req.query.dir),
+      blank: blankCount(db, req.params.key),
       range: numericRange(db, req.params.key),
     }),
   );
@@ -192,6 +224,28 @@ export function createApp(opts: AppOptions): { app: FastifyInstance; scanner: Sc
             volume: { type: 'number', minimum: 0, maximum: 1 },
             autoUpdate: { type: 'boolean' },
             renamePattern: { type: 'string', minLength: 1, maxLength: 300 },
+            filterSort: {
+              type: 'object',
+              additionalProperties: false,
+              required: ['by', 'countDir', 'nameDir'],
+              properties: { by: SORT_BY, countDir: SORT_DIR, nameDir: SORT_DIR },
+            },
+            filterSortByKey: {
+              type: 'object',
+              maxProperties: 500,
+              additionalProperties: {
+                type: 'object',
+                additionalProperties: false,
+                required: ['by', 'dir'],
+                properties: { by: SORT_BY, dir: SORT_DIR },
+              },
+            },
+            editorFields: {
+              type: 'array',
+              maxItems: 100,
+              uniqueItems: true,
+              items: { type: 'string', pattern: '^[A-Z0-9_.:-](?:[A-Z0-9 _.:-]{0,62}[A-Z0-9_.:-])?$' },
+            },
           },
         },
       },

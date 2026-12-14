@@ -37,6 +37,10 @@ interface AppApi {
   setLanguagePreference(preference: LanguagePreference): Promise<void>;
   initialVolume: number;
   saveVolume(volume: number): void;
+  /** Saved UI settings (filter sorting, editor tags…). */
+  ui: UiSettings;
+  /** Updates UI settings right away and saves them. */
+  saveUi(patch: Partial<UiSettings>): void;
 }
 
 export interface ToastAction {
@@ -62,6 +66,11 @@ export function AppProvider({ children, initialUi }: { children: ReactNode; init
   const [renameTrackIds, setRenameTrackIds] = useState<number[] | null>(null);
   const [languagePreference, setPreference] = useState<LanguagePreference>(initialUi.language as LanguagePreference);
   const volumeTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const [ui, setUi] = useState<UiSettings>(initialUi);
+  const saveUi = useCallback((patch: Partial<UiSettings>) => {
+    setUi((u) => ({ ...u, ...patch }));
+    void api.saveUiSettings(patch).catch(() => undefined);
+  }, []);
 
   const refreshPlaylists = useCallback(async () => setPlaylists(await api.playlists()), []);
   useEffect(() => {
@@ -127,6 +136,8 @@ export function AppProvider({ children, initialUi }: { children: ReactNode; init
     setLanguagePreference,
     initialVolume: initialUi.volume,
     saveVolume,
+    ui,
+    saveUi,
   };
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
 }

@@ -32,6 +32,8 @@ export interface Album {
 export interface TagFilter {
   key: string;
   values?: string[];
+  /** Also match songs without this tag. */
+  blank?: boolean;
   min?: number;
   max?: number;
 }
@@ -164,7 +166,29 @@ export interface UiSettings {
   autoUpdate: boolean;
   /** Last pattern used to rename files from tags. */
   renamePattern: string;
+  /** Default sort of filter values (Settings). */
+  filterSort: { by: ValueSort; countDir: SortDir; nameDir: SortDir };
+  /** Sort picked inside each filter, by tag key. */
+  filterSortByKey: Record<string, { by: ValueSort; dir: SortDir }>;
+  /** Tags on the tag editor's first tab, in order. */
+  editorFields: string[];
 }
+
+export type ValueSort = 'count' | 'name';
+export type SortDir = 'asc' | 'desc';
+
+export const DEFAULT_EDITOR_FIELDS = ['TITLE', 'ALBUM', 'ARTIST', 'GENRE', 'DATE', 'TRACKNUMBER', 'MOOD', 'BPM'];
+
+/** Used when the settings can't be loaded (same values as the server's defaults). */
+export const DEFAULT_UI_SETTINGS: UiSettings = {
+  language: 'system',
+  volume: 1,
+  autoUpdate: true,
+  renamePattern: '{albumartist}/{album}/{track:2} - {title}',
+  filterSort: { by: 'count', countDir: 'desc', nameDir: 'asc' },
+  filterSortByKey: {},
+  editorFields: DEFAULT_EDITOR_FIELDS,
+};
 
 /** What the desktop app can do about updates. */
 export interface UpdatesInfo {
@@ -214,10 +238,10 @@ const withToken = (url: string) => (token ? `${url}?token=${encodeURIComponent(t
 export const api = {
   search: (req: SearchRequest) => request<SearchResponse>('POST', '/api/search', req),
   tags: () => request<{ keys: TagKey[]; filterKeys: string[] }>('GET', '/api/tags'),
-  tagValues: (key: string, prefix = '') =>
-    request<{ values: { value: string; count: number }[]; range: { min: number | null; max: number | null } }>(
+  tagValues: (key: string, prefix: string, sort: ValueSort, dir: SortDir) =>
+    request<{ values: { value: string; count: number }[]; blank: number; range: { min: number | null; max: number | null } }>(
       'GET',
-      `/api/tags/${encodeURIComponent(key)}/values?prefix=${encodeURIComponent(prefix)}&limit=200`,
+      `/api/tags/${encodeURIComponent(key)}/values?prefix=${encodeURIComponent(prefix)}&limit=200&sort=${sort}&dir=${dir}`,
     ),
   setFilterKeys: (filterKeys: string[]) => request<{ filterKeys: string[] }>('PUT', '/api/settings/filters', { filterKeys }),
   track: (id: number) => request<Track & { tags: { key: string; label: string; value: string }[] }>('GET', `/api/tracks/${id}`),

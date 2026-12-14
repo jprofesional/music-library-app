@@ -77,7 +77,21 @@
     "applyRange": "Apply range",
     "find": "Find {{label}}…",
     "noValues": "No values",
-    "moreCount": "+{{count, number}}"
+    "moreCount": "+{{count, number}}",
+    "blank": "Blank",
+    "sortBy": "Sort values by",
+    "sortCount": "Count",
+    "sortName": "Name",
+    "sortValue": "Value",
+    "toggleDir": "Change order",
+    "dir": {
+      "count_desc": "Most first",
+      "count_asc": "Fewest first",
+      "name_asc": "A → Z",
+      "name_desc": "Z → A",
+      "name_asc_num": "Lowest first",
+      "name_desc_num": "Highest first"
+    }
   },
   "table": {
     "number": "#",
@@ -198,7 +212,24 @@
       "description": "Choose which tags appear as filters on the search page. Every tag is always searchable with the search box.",
       "find": "Find a tag…",
       "empty": "Scan your library to see its tags.",
-      "missing": "Some selected filters ({{keys}}) don’t appear in the library yet."
+      "missing": "Some selected filters ({{keys}}) don’t appear in the library yet.",
+      "sortTitle": "Default order of filter values",
+      "sortDescription": "Used by filters where you haven't picked an order yet. Each filter remembers the order you pick in it.",
+      "sortBy": "Sort by",
+      "countDir": "Count order",
+      "nameDir": "Name order",
+      "resetPerFilter": "Reset every filter to the default ({{count, number}} changed)"
+    },
+    "editorFields": {
+      "title": "Tag editor",
+      "description": "Tags shown on the editor's first tab, in this order. Every other tag is on the second tab.",
+      "add": "Add tag",
+      "addPlaceholder": "Tag name, e.g. COMPOSER",
+      "moveUp": "Move {{field}} up",
+      "moveDown": "Move {{field}} down",
+      "remove": "Remove {{field}}",
+      "reset": "Restore defaults",
+      "empty": "No tags selected: the first tab will only show the cover."
     }
   },
   "selection": {
@@ -222,10 +253,8 @@
     "resetField": "Undo change to {{field}}",
     "removeField": "Remove field",
     "removeFieldNamed": "Remove {{field}}",
-    "otherFields": "Other fields",
-    "noOtherFields": "No other fields.",
     "addField": "Add field",
-    "addFieldPlaceholder": "Field name, e.g. MOOD",
+    "addFieldPlaceholder": "New custom tag, e.g. OCCASION",
     "hintOne": "Separate several values with “;” (e.g. “Artist A; Artist B”). An empty field is removed.",
     "hintMany": "Only the fields you change are saved; all others keep each song’s own values. Separate several values with “;”.",
     "saveMany_one": "Save {{count, number}} song",
@@ -260,7 +289,11 @@
       "TARGET_EXISTS": "A file with the new name already exists.",
       "NOT_FOUND": "The song is no longer in the library.",
       "EDIT_FAILED": "{{message}}"
-    }
+    },
+    "tabMain": "Main tags",
+    "tabMore": "More tags",
+    "tabMoreFilled": "More tags ({{count, number}} filled)",
+    "tabMoreChanged": "changed"
   },
   "rename": {
     "title": "Rename files from tags",

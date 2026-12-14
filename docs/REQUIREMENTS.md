@@ -44,6 +44,12 @@ music library (mostly MP3).
 - **[proposed] FR-14** Filter behaviour by value type:
   - Text tags offer "contains" and pick from known values.
   - Numeric tags (year, BPM, track number) offer ranges.
+- **FR-16** The values in a filter can be sorted by count (number of songs) or by name, ascending or descending.
+  For numeric tags (year, BPM…) "name" sorts by value. Each filter remembers the order picked in it. Settings
+  sets the default: by count, with count descending and name ascending unless changed.
+- **FR-17** Every filter has a **Blank** option (translated) for songs that don't have that tag, with its song
+  count. It is always first, whatever the sort order, and hides while typing in the filter's search box unless
+  it is selected. It can be combined with other values of the same filter.
 - **[proposed] FR-15** An album is identified by its Album and Album Artist tags. If Album
   Artist is missing, the Artist tag is used instead.
 
@@ -69,6 +75,9 @@ music library (mostly MP3).
 - **FR-41** Formats: MP3 (ID3v2), FLAC, Ogg Vorbis/Opus, M4A/MP4, WAV, AIFF and WMA.
 - **FR-42** Every field can be edited, not only the common ones: custom fields (ID3 `TXXX`, any Vorbis comment, MP4
   freeform items) can be changed, removed or added. Fields with several values (e.g. two artists) are supported.
+- **FR-40a** The editor has two tabs. The first shows the cover and the tags chosen in Settings → Tag editor, in
+  that order (default: Title, Album, Artist, Genre, Year, Track #, Mood, BPM). The second shows every other known
+  tag (filled or empty), custom tags found in the files, and a box to add a new custom tag.
 - **FR-43** Cover art: add, replace or remove the embedded front cover.
 - **FR-44** Rename and move files from their tags with a pattern such as
   `{albumartist}/{album}/{track:2} - {title}`, inside the song's library folder. A preview shows every new name and

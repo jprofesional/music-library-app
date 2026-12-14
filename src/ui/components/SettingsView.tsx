@@ -9,6 +9,7 @@ import { LANGUAGES, type LanguagePreference } from '../i18n/languages';
 import { tagLabel } from '../i18n/tagLabel';
 import { FolderIcon, PlusIcon, TrashIcon } from './icons';
 import { EditHistory } from './EditHistory';
+import { EditorFieldsSettings, FilterSortSettings } from './SettingsExtras';
 import { useScan } from './ScanButton';
 
 export function SettingsView() {
@@ -196,6 +197,7 @@ export function SettingsView() {
         )}
       </section>
 
+      {editing?.editing && <EditorFieldsSettings />}
       {editing?.editing && <EditHistory />}
       {editing && !editing.editing && (
         <section className="card">
@@ -264,6 +266,7 @@ export function SettingsView() {
             })}
           </p>
         )}
+        <FilterSortSettings />
       </section>
     </div>
   );

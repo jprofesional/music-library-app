@@ -9,6 +9,8 @@ export interface TagFilter {
   key: string;
   /** Match any of these exact values (OR). */
   values?: string[];
+  /** Also match songs that don't have this tag at all ("Blank"), OR-ed with values. */
+  blank?: boolean;
   /** Numeric range (inclusive), for numeric tags such as year or BPM. */
   min?: number;
   max?: number;
@@ -80,10 +82,16 @@ function matchClause(req: SearchRequest): { sql: string; params: SQLInputValue[]
     params.push(fts);
   }
   for (const f of req.filters ?? []) {
+    const any: string[] = [];
     if (f.values?.length) {
-      parts.push(`t.id IN (SELECT track_id FROM tags WHERE key = ? AND value IN (${f.values.map(() => '?').join(',')}))`);
+      any.push(`t.id IN (SELECT track_id FROM tags WHERE key = ? AND value IN (${f.values.map(() => '?').join(',')}))`);
       params.push(f.key, ...f.values);
     }
+    if (f.blank) {
+      any.push('t.id NOT IN (SELECT track_id FROM tags WHERE key = ?)');
+      params.push(f.key);
+    }
+    if (any.length) parts.push(any.length > 1 ? `(${any.join(' OR ')})` : any[0]);
     if (f.min != null || f.max != null) {
       parts.push('t.id IN (SELECT track_id FROM tags WHERE key = ? AND num BETWEEN ? AND ?)');
       params.push(f.key, f.min ?? Number.MIN_SAFE_INTEGER, f.max ?? Number.MAX_SAFE_INTEGER);
@@ -160,20 +168,42 @@ export function getFilterKeys(db: DB): string[] {
   return getSetting(db, 'filterKeys', DEFAULT_FILTER_KEYS);
 }
 
-/** Distinct values of a tag with their track counts, most common first. */
-export function tagValues(db: DB, key: string, prefix = '', limit = 100): { value: string; count: number }[] {
+export type ValueSort = 'count' | 'name';
+export type SortDir = 'asc' | 'desc';
+
+/**
+ * Distinct values of a tag with their track counts. Sorted by count or by name; for numeric tags (year, BPM…)
+ * "name" means by numeric value. Ties fall back to the name, A to Z.
+ */
+export function tagValues(
+  db: DB,
+  key: string,
+  prefix = '',
+  limit = 100,
+  sort: ValueSort = 'count',
+  dir: SortDir = sort === 'count' ? 'desc' : 'asc',
+): { value: string; count: number }[] {
   const lim = Math.min(Math.max(limit, 1), 1000);
-  if (prefix) {
-    return db
-      .prepare(
-        `SELECT value, count(*) AS count FROM tags WHERE key = ? AND value LIKE ? ESCAPE '\\'
-         GROUP BY value ORDER BY count DESC, value COLLATE NOCASE LIMIT ?`,
-      )
-      .all(key, `%${prefix.replace(/[\\%_]/g, (c) => `\\${c}`)}%`, lim) as { value: string; count: number }[];
-  }
+  const d = dir === 'asc' ? 'ASC' : 'DESC';
+  const numeric = !!(db.prepare('SELECT numeric FROM tag_keys WHERE key = ?').get(key) as { numeric: number } | undefined)?.numeric;
+  const order =
+    sort === 'count'
+      ? `count ${d}, value COLLATE NOCASE`
+      : numeric
+        ? `min(num) IS NULL, min(num) ${d}, value COLLATE NOCASE ${d}`
+        : `value COLLATE NOCASE ${d}`;
+  const where = prefix ? `key = ? AND value LIKE ? ESCAPE '\\'` : 'key = ?';
+  const params: SQLInputValue[] = prefix ? [key, `%${prefix.replace(/[\\%_]/g, (c) => `\\${c}`)}%`] : [key];
   return db
-    .prepare('SELECT value, count(*) AS count FROM tags WHERE key = ? GROUP BY value ORDER BY count DESC, value COLLATE NOCASE LIMIT ?')
-    .all(key, lim) as { value: string; count: number }[];
+    .prepare(`SELECT value, count(*) AS count FROM tags WHERE ${where} GROUP BY value ORDER BY ${order} LIMIT ?`)
+    .all(...params, lim) as { value: string; count: number }[];
+}
+
+/** Number of songs that don't have this tag. */
+export function blankCount(db: DB, key: string): number {
+  return (
+    db.prepare('SELECT count(*) AS n FROM tracks WHERE id NOT IN (SELECT track_id FROM tags WHERE key = ?)').get(key) as { n: number }
+  ).n;
 }
 
 export function numericRange(db: DB, key: string): { min: number | null; max: number | null } {

@@ -6,7 +6,7 @@ import { api, type EditableFile, type EditStatus, type FieldMap, type TagEditReq
 import { useApp } from '../app-context';
 import { runEditJob } from '../edit-job';
 import { errorMessage } from '../i18n/errors';
-import { fieldLabel, joinValues, KNOWN_FIELDS, LONG_FIELDS, MAIN_FIELDS, splitValues } from '../i18n/fieldLabel';
+import { fieldLabel, joinValues, KNOWN_FIELDS, LONG_FIELDS, splitValues } from '../i18n/fieldLabel';
 import { EditErrors, ProgressBar, useEditDoneToast } from './edit-common';
 import { AlbumIcon, CloseIcon, PlusIcon, TrashIcon, UndoIcon } from './icons';
 
@@ -31,7 +31,8 @@ function summarize(files: EditableFile[], field: string): FieldSummary {
 
 export function TagEditor({ trackIds }: { trackIds: number[] }) {
   const { t } = useTranslation();
-  const { openEditor, bumpLibrary, libraryVersion, editing } = useApp();
+  const { openEditor, bumpLibrary, libraryVersion, editing, ui } = useApp();
+  const [tab, setTab] = useState<'main' | 'more'>('main');
   const doneToast = useEditDoneToast();
   const [files, setFiles] = useState<EditableFile[] | null>(null);
   const [loadError, setLoadError] = useState<unknown>(null);
@@ -61,11 +62,16 @@ export function TagEditor({ trackIds }: { trackIds: number[] }) {
     return () => document.removeEventListener('keydown', onKey);
   });
 
+  // First tab: the tags chosen in Settings. Second tab: every other known tag, plus custom tags found in the files
+  // (sorted by name), then custom tags added here.
   const fields = useMemo(() => {
+    const main = ui.editorFields;
     const present = new Set(editable.flatMap((f) => Object.keys(f.fields)));
-    const others = [...present].filter((k) => !MAIN_FIELDS.includes(k)).sort((a, b) => fieldLabel(a).localeCompare(fieldLabel(b)));
-    return { main: MAIN_FIELDS, others: [...others, ...added.filter((k) => !present.has(k) && !MAIN_FIELDS.includes(k))] };
-  }, [editable, added]);
+    const others = [...new Set([...KNOWN_FIELDS, ...present])]
+      .filter((k) => !main.includes(k))
+      .sort((a, b) => fieldLabel(a).localeCompare(fieldLabel(b)));
+    return { main, others: [...others, ...added.filter((k) => !others.includes(k) && !main.includes(k))] };
+  }, [editable, added, ui.editorFields]);
 
   const summaries = useMemo(() => {
     const out: Record<string, FieldSummary> = {};
@@ -94,6 +100,7 @@ export function TagEditor({ trackIds }: { trackIds: number[] }) {
     if (!FIELD_NAME.test(key)) return;
     if (!fields.main.includes(key) && !fields.others.includes(key)) setAdded((a) => [...a, key]);
     setNewField('');
+    setTab(fields.main.includes(key) ? 'main' : 'more');
     setTimeout(() => document.getElementById(`field-${key}`)?.focus());
   };
 
@@ -170,7 +177,7 @@ export function TagEditor({ trackIds }: { trackIds: number[] }) {
       <div key={key} className={`edit-field ${state ? 'changed' : ''} ${state?.mode === 'remove' ? 'removed' : ''}`}>
         <label htmlFor={`field-${key}`} title={key}>
           {label}
-          {label.toUpperCase() !== key && !MAIN_FIELDS.includes(key) && <span className="muted small"> {key}</span>}
+          {label.toUpperCase() !== key && !fields.main.includes(key) && <span className="muted small"> {key}</span>}
         </label>
         {long ? <textarea rows={key === 'LYRICS' ? 5 : 2} {...common} /> : <input type="text" {...common} />}
         <div className="edit-field-actions">
@@ -189,6 +196,10 @@ export function TagEditor({ trackIds }: { trackIds: number[] }) {
       </div>
     );
   };
+
+  const moreFilled = fields.others.filter((k) => summaries[k]?.present).length;
+  const moreChanged = fields.others.some((k) => form[k]);
+  const mainChanged = fields.main.some((k) => form[k]) || cover.action !== 'keep';
 
   const title = editable.length === 1 ? (editable[0].title ?? editable[0].path.split(/[\\/]/).pop()) : t('editor.titleMany', { count: editable.length });
 
@@ -224,7 +235,17 @@ export function TagEditor({ trackIds }: { trackIds: number[] }) {
 
           {editable.length > 0 && (
             <>
-              <div className="edit-top">
+              <div className="tabs" role="tablist">
+                <button role="tab" aria-selected={tab === 'main'} className={tab === 'main' ? 'on' : ''} onClick={() => setTab('main')}>
+                  {t('editor.tabMain')}
+                  {mainChanged && <span className="tab-dot" title={t('editor.tabMoreChanged')} />}
+                </button>
+                <button role="tab" aria-selected={tab === 'more'} className={tab === 'more' ? 'on' : ''} onClick={() => setTab('more')}>
+                  {moreFilled ? t('editor.tabMoreFilled', { count: moreFilled }) : t('editor.tabMore')}
+                  {moreChanged && <span className="tab-dot" title={t('editor.tabMoreChanged')} />}
+                </button>
+              </div>
+              <div className="edit-top" hidden={tab !== 'main'}>
                 <div className="edit-cover">
                   {cover.action === 'replace' ? (
                     <img className="cover" src={cover.preview} alt="" width={140} height={140} />
@@ -260,10 +281,8 @@ export function TagEditor({ trackIds }: { trackIds: number[] }) {
                 <div className="edit-fields">{fields.main.map(renderField)}</div>
               </div>
 
-              <div className="edit-others">
-                <h3>{t('editor.otherFields')}</h3>
+              <div className="edit-more" hidden={tab !== 'more'}>
                 <div className="edit-fields">{fields.others.map(renderField)}</div>
-                {!fields.others.length && <div className="muted small">{t('editor.noOtherFields')}</div>}
                 <form
                   className="inline-form add-field"
                   onSubmit={(e) => {
@@ -272,26 +291,18 @@ export function TagEditor({ trackIds }: { trackIds: number[] }) {
                   }}
                 >
                   <input
-                    list="known-fields"
                     placeholder={t('editor.addFieldPlaceholder')}
                     value={newField}
                     onChange={(e) => setNewField(e.target.value.toUpperCase())}
                     aria-label={t('editor.addField')}
                     disabled={running}
                   />
-                  <datalist id="known-fields">
-                    {KNOWN_FIELDS.filter((k) => !fields.main.includes(k) && !fields.others.includes(k)).map((k) => (
-                      <option key={k} value={k}>
-                        {fieldLabel(k)}
-                      </option>
-                    ))}
-                  </datalist>
                   <button className="btn" type="submit" disabled={!FIELD_NAME.test(newField.trim()) || running}>
                     <PlusIcon /> {t('editor.addField')}
                   </button>
                 </form>
-                <p className="muted small">{editable.length > 1 ? t('editor.hintMany') : t('editor.hintOne')}</p>
               </div>
+              <p className="muted small">{editable.length > 1 ? t('editor.hintMany') : t('editor.hintOne')}</p>
             </>
           )}
           {saveError != null && <div className="error-box">{errorMessage(saveError)}</div>}
