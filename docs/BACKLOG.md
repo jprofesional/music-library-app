@@ -14,6 +14,7 @@ Features to discuss and possibly add. An item here is an idea, not a commitment.
 | [BL-3](#bl-3-playlist-sharing-with-other-users) | Playlist sharing with other users | idea | BL-1 |
 | [BL-4](#bl-4-bulk-tag-editing-in-a-table-with-online-lookup) | Bulk tag editing in a table, with online lookup | accepted (FR-50 to FR-54; lookup pending) | BL-2 |
 | [BL-5](#bl-5-customizable-song-list) | Customizable song list | idea | – |
+| [BL-6](#bl-6-filter-by-folder-or-location) | Filter by folder or location | idea | – |
 
 ---
 
@@ -142,3 +143,19 @@ wide, and possibly sorting by clicking a column header. Separate from BL-4: this
   any tag must stay fast with millions of songs (NFR-4), which may need extra indexes.
 - **Where it applies:** only the search page, or also album pages and playlists, each with its own layout?
 - **Where it's set:** directly in the list (a column menu), in Settings, or both.
+
+## BL-6: Filter by folder or location
+
+**Status:** idea · **Added:** 2026-12-14
+
+A new filter next to the tag filters that narrows the results to songs inside a chosen folder (and its subfolders), or
+to one location: a library folder, for example a local disk versus a Google Drive folder. Like the tag filters, it
+combines with the search text and the other filters.
+
+**Questions to discuss:**
+- **Shape:** a flat list of library folders, a folder tree to drill into, or both?
+- **Subfolders:** does choosing a folder always include its subfolders, or is that an option?
+- **Several values:** can more than one folder be selected at once (OR-ed, like tag values)?
+- **Counts and sorting:** show the number of songs per folder and reuse the filter sorting (FR-16)?
+- **Speed:** filtering by path prefix must stay fast with millions of songs (NFR-4), which may need an index or a
+  folder table filled during the scan.
