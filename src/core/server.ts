@@ -15,7 +15,7 @@ import { EditRequestError, EditService, MAX_FILES_PER_EDIT } from './edits.js';
 import { listSources } from './lookup.js';
 import { Scanner } from './scanner.js';
 import {
-  blankCount, getAlbum, getFilterKeys, getTrack, listTagKeys, numericRange, search, tagValues, type SearchRequest,
+  blankCount, getAlbum, getFilterKeys, searchTrackIds, getTrack, listTagKeys, numericRange, search, tagValues, type SearchRequest,
   type SortDir, type ValueSort,
 } from './search.js';
 
@@ -133,38 +133,36 @@ export function createApp(opts: AppOptions): { app: FastifyInstance; scanner: Sc
   app.get('/api/scan/status', async () => scanner.getStatus());
 
   // --- Search ---------------------------------------------------------------------------------
-  app.post<{ Body: SearchRequest }>(
-    '/api/search',
-    {
-      schema: {
-        body: {
+  const searchBody = {
+    type: 'object',
+    properties: {
+      q: { type: 'string', maxLength: 500 },
+      types: { type: 'array', items: { enum: ['song', 'album'] } },
+      sort: { enum: ['artist', 'title', 'album', 'year', 'recent'] },
+      limit: { type: 'integer', minimum: 1, maximum: 500 },
+      offset: { type: 'integer', minimum: 0 },
+      filters: {
+        type: 'array',
+        maxItems: 50,
+        items: {
           type: 'object',
           properties: {
-            q: { type: 'string', maxLength: 500 },
-            types: { type: 'array', items: { enum: ['song', 'album'] } },
-            sort: { enum: ['artist', 'title', 'album', 'year', 'recent'] },
-            limit: { type: 'integer', minimum: 1, maximum: 500 },
-            offset: { type: 'integer', minimum: 0 },
-            filters: {
-              type: 'array',
-              maxItems: 50,
-              items: {
-                type: 'object',
-                properties: {
-                  key: { type: 'string' },
-                  values: { type: 'array', items: { type: 'string' }, maxItems: 500 },
-                  blank: { type: 'boolean' },
-                  min: { type: 'number' },
-                  max: { type: 'number' },
-                },
-                required: ['key'],
-              },
-            },
+            key: { type: 'string' },
+            values: { type: 'array', items: { type: 'string' }, maxItems: 500 },
+            blank: { type: 'boolean' },
+            min: { type: 'number' },
+            max: { type: 'number' },
           },
+          required: ['key'],
         },
       },
     },
-    async (req) => search(db, req.body ?? {}),
+  } as const;
+  app.post<{ Body: SearchRequest }>('/api/search', { schema: { body: searchBody } }, async (req) => search(db, req.body ?? {}));
+
+  // Ids of every matching song (up to the edit limit), to open search results in the table editor.
+  app.post<{ Body: SearchRequest }>('/api/search/ids', { schema: { body: searchBody } }, async (req) =>
+    searchTrackIds(db, req.body ?? {}, MAX_FILES_PER_EDIT),
   );
 
   app.get('/api/tags', async () => ({ keys: listTagKeys(db), filterKeys: getFilterKeys(db) }));
@@ -384,6 +382,43 @@ export function createApp(opts: AppOptions): { app: FastifyInstance; scanner: Sc
     '/api/edit/read',
     { schema: { body: { type: 'object', properties: { trackIds: trackIdsSchema }, required: ['trackIds'] } } },
     async (req) => ({ files: await edits.readForEditing(req.body.trackIds) }),
+  );
+
+  // Table editor: different changes per song, saved as one batch.
+  app.post<{ Body: { items: { trackId: number; set?: Record<string, string[]>; remove?: string[] }[] } }>(
+    '/api/edit/table',
+    {
+      bodyLimit: 50 * 1024 * 1024,
+      schema: {
+        body: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['items'],
+          properties: {
+            items: {
+              type: 'array',
+              minItems: 1,
+              maxItems: MAX_FILES_PER_EDIT,
+              items: {
+                type: 'object',
+                additionalProperties: false,
+                required: ['trackId'],
+                properties: {
+                  trackId: { type: 'integer' },
+                  set: {
+                    type: 'object',
+                    propertyNames: { pattern: FIELD },
+                    additionalProperties: { type: 'array', maxItems: 100, items: { type: 'string', maxLength: 20000 } },
+                  },
+                  remove: { type: 'array', maxItems: 500, items: { type: 'string', pattern: FIELD } },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+    async (req) => edits.startTableEdit(req.body.items.map(({ trackId, set, remove }) => ({ trackId, changes: { set, remove } }))),
   );
 
   app.post<{

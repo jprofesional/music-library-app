@@ -92,7 +92,24 @@ music library (mostly MP3).
   folders. The Docker test setup is read-only by default.
 - **FR-49** Prepared for later: suggestions from online databases (e.g. MusicBrainz) can be added as "tag sources"
   that fill in the editor for the user to review. None is included yet, so the app still makes no network
-  connection for editing.
+  connection for editing. Lookups will fill in the table editor (FR-50) as unsaved edits to review.
+
+### 2.6 Table editor (from backlog BL-4)
+- **FR-50** "Edit in table" opens songs as rows and tags as columns: from a selection, an album, or all search
+  results (up to 5,000 songs). The columns start as the tag editor's first-tab tags (FR-40a) and can be changed;
+  long texts (comments, lyrics) and the cover stay in the tag editor, which opens from any row.
+- **FR-51** Cells are edited like a spreadsheet: click or use the arrow keys to move, type or double-click to edit,
+  Enter/Tab to confirm, Shift to select ranges, Delete to empty cells. Changed cells are highlighted and show the
+  previous value on hover.
+- **FR-52** Nothing is written until **Save**. One save is one entry in the edit history and can be undone in one
+  step (FR-45). Unsaved changes have their own undo/redo, and closing with unsaved changes asks first. Because every
+  change is visible in the table and can be undone, saving does not ask for confirmation.
+- **FR-53** Bulk helpers: copy and paste blocks of cells as tab-separated text (works with spreadsheet apps), fill
+  down, find and replace (in the selected cells or the whole table; match case; whole cell), and track numbering in
+  table order, optionally starting again for each album.
+- **FR-54** Values are read from the files, not from the library index, so the table shows exactly what will be
+  saved. Only the visible rows are drawn, so thousands of songs stay responsive. When the files change outside the
+  table (an undo, the tag editor, a scan), the rows are read again and unsaved edits are kept.
 
 ## 3. Non-functional requirements
 

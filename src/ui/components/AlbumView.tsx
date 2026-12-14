@@ -5,11 +5,11 @@ import { useApp } from '../app-context';
 import { errorMessage } from '../i18n/errors';
 import { usePlayer } from '../player';
 import { AddToPlaylist, Cover } from './common';
-import { AddQueueIcon, BackIcon, EditIcon, PlayIcon, RenameIcon } from './icons';
+import { AddQueueIcon, BackIcon, EditIcon, PlayIcon, RenameIcon, TableIcon } from './icons';
 import { SongTable } from './SongTable';
 
 export function AlbumView({ id }: { id: number }) {
-  const { back, replace, libraryVersion, editing, openEditor, openRename } = useApp();
+  const { back, replace, libraryVersion, editing, openEditor, openRename, openTable } = useApp();
   const { t } = useTranslation();
   const player = usePlayer();
   const [album, setAlbum] = useState<(Album & { tracks: Track[] }) | null>(null);
@@ -64,6 +64,9 @@ export function AlbumView({ id }: { id: number }) {
               <>
                 <button className="btn" onClick={() => openEditor(album.tracks.map((tr) => tr.id))}>
                   <EditIcon /> {t('album.editTags')}
+                </button>
+                <button className="btn" onClick={() => openTable(album.tracks.map((tr) => tr.id))}>
+                  <TableIcon /> {t('tableEditor.open')}
                 </button>
                 <button className="btn" onClick={() => openRename(album.tracks.map((tr) => tr.id))}>
                   <RenameIcon /> {t('selection.rename')}

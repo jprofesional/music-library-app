@@ -5,7 +5,7 @@
 //
 // Files are never written in place: the file is copied to a hidden temporary file in the same folder, the copy is
 // edited, and then it replaces the original with a rename. An interrupted save leaves the original untouched.
-import { copyFile, rename, stat, unlink } from 'node:fs/promises';
+import { copyFile, open, rename, stat, unlink } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { TagLib, getAllProperties, type Picture } from 'taglib-wasm';
@@ -50,7 +50,7 @@ export interface StoredPicture {
 
 export class TagEditError extends Error {
   constructor(
-    readonly code: 'UNSUPPORTED_FORMAT' | 'READ_ONLY_FILE' | 'FILE_MISSING' | 'WRITE_FAILED' | 'INVALID_FIELD',
+    readonly code: 'UNSUPPORTED_FORMAT' | 'READ_ONLY_FILE' | 'FILE_MISSING' | 'FILE_UNAVAILABLE' | 'WRITE_FAILED' | 'INVALID_FIELD',
     message: string,
   ) {
     super(message);
@@ -114,7 +114,8 @@ async function openFile(path: string): Promise<AudioFile> {
     return file;
   } catch (err) {
     if (err instanceof TagEditError) throw err;
-    if ((err as NodeJS.ErrnoException).code === 'ENOENT') throw new TagEditError('FILE_MISSING', 'The file is missing');
+    const known = fileError(err);
+    if (known instanceof TagEditError) throw known;
     throw new TagEditError('UNSUPPORTED_FORMAT', err instanceof Error ? err.message : String(err));
   }
 }
@@ -130,6 +131,41 @@ function readFrom(file: AudioFile): FileTags {
     fields: canonicalFields(file.properties() as Record<string, string[]>),
     cover: cover ? { mime: cover.mimeType, size: cover.data.length } : null,
   };
+}
+
+/** File-system errors of files that exist but can't be read now: cloud storage that doesn't answer, a dropped share. */
+const UNAVAILABLE = new Set(['ETIMEDOUT', 'EIO', 'ENOTCONN', 'EHOSTDOWN', 'ENETDOWN', 'ENETUNREACH', 'ECONNRESET', 'ESTALE']);
+
+/**
+ * Reads the start and the end of the file (where the tags are) without blocking, so the data is on the disk before
+ * TagLib reads it. TagLib reads synchronously, one file at a time; this lets many files in cloud storage (Google
+ * Drive, iCloud, OneDrive...) be downloaded at once, and a file that can't be fetched fails here quickly.
+ */
+export async function prefetchTags(path: string): Promise<void> {
+  const PART = 128 * 1024;
+  let fh: Awaited<ReturnType<typeof open>>;
+  try {
+    fh = await open(path, 'r');
+  } catch (err) {
+    throw fileError(err);
+  }
+  try {
+    const { size } = await fh.stat();
+    const buf = Buffer.alloc(Math.min(size, PART));
+    await fh.read(buf, 0, buf.length, 0);
+    if (size > PART) await fh.read(buf, 0, buf.length, size - buf.length);
+  } catch (err) {
+    throw fileError(err);
+  } finally {
+    await fh.close().catch(() => undefined);
+  }
+}
+
+function fileError(err: unknown): unknown {
+  const code = (err as NodeJS.ErrnoException).code;
+  if (code === 'ENOENT') return new TagEditError('FILE_MISSING', 'The file is missing');
+  if (code && UNAVAILABLE.has(code)) return new TagEditError('FILE_UNAVAILABLE', `The file could not be read (${code})`);
+  return err;
 }
 
 export async function readTags(path: string): Promise<FileTags> {

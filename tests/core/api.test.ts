@@ -79,6 +79,13 @@ describe('search', () => {
     );
   });
 
+  it('lists the ids of every matching song, in the search order', async () => {
+    const res = (await app.inject({ method: 'POST', url: '/api/search/ids', payload: { filters: [{ key: 'genre', values: ['Synthwave'] }], sort: 'title' } })).json();
+    expect(res.total).toBe(2);
+    const songs = (await find({ types: ['song'], filters: [{ key: 'genre', values: ['Synthwave'] }], sort: 'title' })).songs.items;
+    expect(res.ids).toEqual(songs.map((s: { id: number }) => s.id));
+  });
+
   it('returns albums, songs or both', async () => {
     const both = await find({ q: 'synthwave' });
     expect(both.songs.total).toBe(2);
