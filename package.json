@@ -27,6 +27,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
     "test:watch": "vitest",
+    "check:electron-taglib": "node scripts/check-electron-taglib.mjs",
     "fixtures": "tsx scripts/make-fixtures.ts",
     "icon": "electron scripts/render-icon.mjs"
   },

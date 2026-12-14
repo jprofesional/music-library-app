@@ -34,6 +34,7 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
+      - run: npm run check:electron-taglib # taglib-wasm under Electron's own Node (the packaged app's)
       - run: npm run build
 
   test-macos:
@@ -49,6 +50,7 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
+      - run: npm run check:electron-taglib # taglib-wasm under Electron's own Node (the packaged app's)
       - run: npm run build
 
   docker:
