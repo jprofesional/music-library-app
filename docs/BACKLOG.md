@@ -15,6 +15,7 @@ Features to discuss and possibly add. An item here is an idea, not a commitment.
 | [BL-4](#bl-4-bulk-tag-editing-in-a-table-with-online-lookup) | Bulk tag editing in a table, with online lookup | accepted (FR-50 to FR-54; lookup pending) | BL-2 |
 | [BL-5](#bl-5-customizable-song-list) | Customizable song list | idea | – |
 | [BL-6](#bl-6-filter-by-folder-or-location) | Filter by folder or location | idea | – |
+| [BL-7](#bl-7-keep-moved-or-renamed-files-in-playlists) | Keep moved or renamed files in playlists | idea (low priority) | – |
 
 ---
 
@@ -159,3 +160,24 @@ combines with the search text and the other filters.
 - **Counts and sorting:** show the number of songs per folder and reuse the filter sorting (FR-16)?
 - **Speed:** filtering by path prefix must stay fast with millions of songs (NFR-4), which may need an index or a
   folder table filled during the scan.
+
+## BL-7: Keep moved or renamed files in playlists
+
+**Status:** idea · **Priority:** low · **Added:** 2026-12-14
+
+> **Note:** low priority. It only affects files moved or renamed outside the app (renames done with the app's own
+> rename feature already keep the song).
+
+When a file is moved or renamed outside the app (in Finder, Explorer, or another tagger), the next scan sees a new song
+at the new place and removes the old one. The song gets a new identity, so it disappears from every playlist that had
+it, and its edit history no longer points to it. Found while checking the scans on 2026-12-14: after moving one file,
+its playlist was left empty.
+
+**Possible approach:** during a scan, match each removed file with an added file that looks like the same song (same
+size and tags, or same audio fingerprint) and keep the old song's identity, updating only its path.
+
+**Questions to discuss:**
+- **Matching:** is size plus tags reliable enough, or should it use a hash of the audio data (ignoring tags), which
+  costs a full read of the file?
+- **Moves between library folders:** should a file moved from one library folder to another also keep its identity?
+- **Ambiguity:** what to do when several removed files match one added file (e.g. duplicates)?
