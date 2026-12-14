@@ -1,11 +1,25 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { chmodSync, mkdtempSync, rmSync, statSync, unlinkSync, utimesSync, renameSync } from 'node:fs';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { mkdtempSync, rmSync, statSync, unlinkSync, utimesSync, renameSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openDatabase, type DB } from '../../src/core/db.js';
 import { addFolder } from '../../src/core/library.js';
 import { Scanner } from '../../src/core/scanner.js';
 import { writeSampleLibrary, writeSong } from '../helpers/fixtures.js';
+
+// Files whose read fails as if the disk or cloud storage didn't answer. (Removing read permission doesn't work for
+// this on Windows, so the failure is simulated.)
+const failingReads = new Set<string>();
+vi.mock('../../src/core/metadata.js', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../../src/core/metadata.js')>();
+  return {
+    ...original,
+    readMetadata: async (path: string) => {
+      if (failingReads.has(path)) throw Object.assign(new Error('read timed out'), { code: 'ETIMEDOUT' });
+      return original.readMetadata(path);
+    },
+  };
+});
 
 let dir: string;
 let db: DB;
@@ -114,13 +128,13 @@ describe('Scanner', () => {
     await scanner.start();
     const file = join(dir, 'music', 'Compilations/Synthwave Nights Vol. 2/01_velvet_circuit.mp3');
     const tagsBefore = tagsOf('Velvet Circuit');
-    chmodSync(file, 0o000);
+    failingReads.add(file);
     try {
       const status = await scanner.start(true);
       expect(status.errors.map((e) => e.code)).toEqual(['READ_FAILED']);
       expect(status).toMatchObject({ updated: 0, removed: 0 });
     } finally {
-      chmodSync(file, 0o644);
+      failingReads.clear();
     }
     expect(db.prepare('SELECT title, album, error FROM tracks WHERE path = ?').get(file)).toEqual({
       title: 'Velvet Circuit',
