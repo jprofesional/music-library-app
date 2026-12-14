@@ -12,6 +12,8 @@ Features to discuss and possibly add. An item here is an idea, not a commitment.
 | [BL-1](#bl-1-user-management-login-and-logout) | User management (login / logout) | idea | – |
 | [BL-2](#bl-2-metadata-editor-for-mp3-and-other-music-files) | Metadata editor for MP3 and other music files | accepted (FR-40 to FR-49) | – |
 | [BL-3](#bl-3-playlist-sharing-with-other-users) | Playlist sharing with other users | idea | BL-1 |
+| [BL-4](#bl-4-bulk-tag-editing-in-a-table-with-online-lookup) | Bulk tag editing in a table, with online lookup | accepted (in progress) | BL-2 |
+| [BL-5](#bl-5-customizable-song-list) | Customizable song list | idea | – |
 
 ---
 
@@ -88,3 +90,54 @@ Users can share a playlist with other users, either read-only or so the others c
 - **Export / import as a simpler start:** save a playlist as an M3U/M3U8 file and open one in the app. This works
   between any two installs without accounts. Paths are matched by tags or relative paths when the libraries differ.
 - **Missing songs:** what does the other user see for songs that are not in their library?
+
+---
+
+## BL-4: Bulk tag editing in a table, with online lookup
+
+**Status:** accepted, in progress on branch `feat/bulk-edit` · **Added:** 2026-12-14 · **Depends on:** BL-2
+
+The tag editor (BL-2) works well for one song, or for giving many songs the same value. It doesn't help when every song
+needs its own value: fixing an album's track numbers, cleaning up dozens of titles, tidying a messy import. A
+spreadsheet-style view shows the songs as rows and tags as columns, and values are edited in the cells.
+
+**Agreed shape:**
+- **Opening it:** from a selection, an album or the current search results ("Edit in table"), so it always works on a
+  known set of songs. Same limit as the editor (5,000 files per edit).
+- **Columns:** file name (read-only) plus the tag editor's default tags from Settings. Columns can be added or removed,
+  and any tag can be a column.
+- **Editing:** type in the cells. Changed cells are highlighted and nothing is written until **Save**. One save is
+  one entry in the edit history, so it can be undone in one step.
+- **Bulk helpers:** fill down / apply a value to the selected cells, copy and paste blocks of cells from and to a
+  spreadsheet, find and replace in a column, auto-number tracks.
+- **Speed:** values come from the library index, so thousands of rows open at once, and only the visible rows are
+  drawn. Before writing, each file is checked again and skipped if it changed since.
+- **Not in the table:** cover art and long texts (lyrics, comments). They stay in the tag editor, which can be opened
+  from any row.
+- **Online lookup (FR-49) goes here:** pick the rows (usually one album), look up the release and pick the right match.
+  The suggested values then appear as unsaved edits next to the current ones, to accept or reject per cell, per column
+  or all at once. Saving works as for any other edit. The lookup comes after the table.
+
+**Order:** (1) table with cell editing, save and undo; (2) fill down, paste, find and replace, auto-number; (3) online
+lookup.
+
+**Questions still open:** keyboard shortcuts beyond the usual spreadsheet ones; whether to show the file's folder as a
+column; how values with several entries look in a cell (today they are joined with ";").
+
+---
+
+## BL-5: Customizable song list
+
+**Status:** idea · **Added:** 2026-12-14
+
+Let the user customize the song list on the search page (the main view): which columns appear, in what order and how
+wide, and possibly sorting by clicking a column header. Separate from BL-4: this is about browsing, not editing.
+
+**Questions to discuss:**
+- **Columns:** any tag as a column (like BL-4), or a fixed set to pick from? Should file name, folder, format,
+  bitrate, duration and date added be offered too?
+- **Order and width:** drag to reorder and resize? A "reset to default" option.
+- **Sorting:** click a header to sort by that column, replacing or adding to the current "Sort by" menu? Sorting by
+  any tag must stay fast with millions of songs (NFR-4), which may need extra indexes.
+- **Where it applies:** only the search page, or also album pages and playlists, each with its own layout?
+- **Where it's set:** directly in the list (a column menu), in Settings, or both.
