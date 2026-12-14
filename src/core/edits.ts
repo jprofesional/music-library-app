@@ -269,17 +269,28 @@ export class EditService {
   /** Saves the same changes into every song (FR-40 to FR-43). */
   startTagEdit(trackIds: number[], changes: TagChanges): EditStatus {
     const rows = this.tracks(trackIds);
-    if (!rows.length) throw new EditRequestError('NOT_FOUND', 'No songs to edit');
-    return this.startJob('tags', rows.length, async (s) => {
-      const fields = [...Object.keys(changes.set ?? {}), ...(changes.remove ?? [])];
+    return this.runTagJob(rows.map((row) => ({ row, changes })), changes.cover?.action);
+  }
+
+  /** Saves different changes into each song, as one undoable batch (table editor, BL-4). */
+  startTableEdit(items: { trackId: number; changes: TagChanges }[]): EditStatus {
+    const byId = new Map(items.map((i) => [i.trackId, i.changes]));
+    const rows = this.tracks([...byId.keys()]);
+    return this.runTagJob(rows.map((row) => ({ row, changes: byId.get(row.id)! })));
+  }
+
+  private runTagJob(jobs: { row: TrackRow; changes: TagChanges }[], cover?: NonNullable<TagChanges['cover']>['action']): EditStatus {
+    if (!jobs.length) throw new EditRequestError('NOT_FOUND', 'No songs to edit');
+    return this.startJob('tags', jobs.length, async (s) => {
+      const fields = [...new Set(jobs.flatMap(({ changes }) => [...Object.keys(changes.set ?? {}), ...(changes.remove ?? [])]))];
       const batchId = (s.batchId = this.createBatch('tags', {
-        fields, cover: changes.cover?.action, titles: rows.slice(0, 3).map((r) => r.title ?? basename(r.path)),
+        fields, cover, titles: jobs.slice(0, 3).map(({ row }) => row.title ?? basename(row.path)),
       }));
       const insert = this.db.prepare(
         'INSERT INTO edit_items(batch_id, track_id, path_before, path_after, before, after) VALUES (?, ?, ?, ?, ?, ?)',
       );
       const changed: number[] = [];
-      for (const row of rows) {
+      for (const { row, changes } of jobs) {
         try {
           const { before, after } = await applyChanges(row.path, changes);
           insert.run(batchId, row.id, row.path, row.path, JSON.stringify(before), JSON.stringify(after));

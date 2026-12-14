@@ -10,13 +10,14 @@ import { ScanButton } from './components/ScanButton';
 import { SearchView } from './components/SearchView';
 import { SettingsView } from './components/SettingsView';
 import { RenameDialog } from './components/RenameDialog';
+import { TableEditor } from './components/TableEditor';
 import { TagEditor } from './components/TagEditor';
 import { TrackInfo } from './components/TrackInfo';
 import { api } from './api';
 import { useNumberFormat } from './i18n/format';
 
 export function App() {
-  const { view, go, playlists, refreshPlaylists, toast, notify, editTrackIds, renameTrackIds } = useApp();
+  const { view, go, playlists, refreshPlaylists, toast, notify, editTrackIds, renameTrackIds, tableTrackIds } = useApp();
   const { t } = useTranslation();
   const nf = useNumberFormat();
   const [queueOpen, setQueueOpen] = useState(false);
@@ -95,6 +96,7 @@ export function App() {
       <TrackInfo />
       {editTrackIds && <TagEditor trackIds={editTrackIds} key={editTrackIds.join(',')} />}
       {renameTrackIds && <RenameDialog trackIds={renameTrackIds} key={renameTrackIds.join(',')} />}
+      {tableTrackIds && <TableEditor trackIds={tableTrackIds} key={tableTrackIds.join(',')} />}
       {toast?.message && (
         <div className="toast" role="status">
           {toast.message}

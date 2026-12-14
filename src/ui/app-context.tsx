@@ -32,6 +32,9 @@ interface AppApi {
   openEditor(trackIds: number[] | null): void;
   renameTrackIds: number[] | null;
   openRename(trackIds: number[] | null): void;
+  /** Songs open in the table editor (null = closed). */
+  tableTrackIds: number[] | null;
+  openTable(trackIds: number[] | null): void;
   /** Saved language preference ("system" or a language code). */
   languagePreference: LanguagePreference;
   setLanguagePreference(preference: LanguagePreference): Promise<void>;
@@ -64,6 +67,7 @@ export function AppProvider({ children, initialUi }: { children: ReactNode; init
   const [editing, setEditing] = useState<EditCapabilities | null>(null);
   const [editTrackIds, setEditTrackIds] = useState<number[] | null>(null);
   const [renameTrackIds, setRenameTrackIds] = useState<number[] | null>(null);
+  const [tableTrackIds, setTableTrackIds] = useState<number[] | null>(null);
   const [languagePreference, setPreference] = useState<LanguagePreference>(initialUi.language as LanguagePreference);
   const volumeTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const [ui, setUi] = useState<UiSettings>(initialUi);
@@ -132,6 +136,8 @@ export function AppProvider({ children, initialUi }: { children: ReactNode; init
     openEditor: setEditTrackIds,
     renameTrackIds,
     openRename: setRenameTrackIds,
+    tableTrackIds,
+    openTable: setTableTrackIds,
     languagePreference,
     setLanguagePreference,
     initialVolume: initialUi.volume,

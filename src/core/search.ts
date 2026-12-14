@@ -147,6 +147,18 @@ export function search(db: DB, req: SearchRequest): SearchResponse {
   return res;
 }
 
+/** Ids of all matching songs, in the search's order, up to `max` (e.g. to open them in the table editor). */
+export function searchTrackIds(db: DB, req: SearchRequest, max: number): { ids: number[]; total: number } {
+  const { sql: where, params } = matchClause(req);
+  const total = (db.prepare(`SELECT count(*) AS n FROM tracks t WHERE ${where}`).get(...params) as { n: number }).n;
+  const ids = (
+    db.prepare(`SELECT t.id FROM tracks t WHERE ${where} ORDER BY ${SONG_ORDER[req.sort ?? 'artist']} LIMIT ?`).all(...params, max) as {
+      id: number;
+    }[]
+  ).map((r) => r.id);
+  return { ids, total };
+}
+
 export interface TagKeyInfo {
   key: string;
   label: string;

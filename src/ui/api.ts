@@ -237,6 +237,8 @@ const withToken = (url: string) => (token ? `${url}?token=${encodeURIComponent(t
 
 export const api = {
   search: (req: SearchRequest) => request<SearchResponse>('POST', '/api/search', req),
+  /** Ids of every matching song, up to the edit limit. */
+  searchIds: (req: SearchRequest) => request<{ ids: number[]; total: number }>('POST', '/api/search/ids', req),
   tags: () => request<{ keys: TagKey[]; filterKeys: string[] }>('GET', '/api/tags'),
   tagValues: (key: string, prefix: string, sort: ValueSort, dir: SortDir) =>
     request<{ values: { value: string; count: number }[]; blank: number; range: { min: number | null; max: number | null } }>(
@@ -264,6 +266,8 @@ export const api = {
   editCapabilities: () => request<EditCapabilities>('GET', '/api/edit/capabilities'),
   readForEdit: (trackIds: number[]) => request<{ files: EditableFile[] }>('POST', '/api/edit/read', { trackIds }),
   saveTags: (req: TagEditRequest) => request<EditStatus>('POST', '/api/edit/tags', req),
+  /** Table editor: different values per song, one undoable batch. */
+  saveTable: (items: { trackId: number; set: FieldMap }[]) => request<EditStatus>('POST', '/api/edit/table', { items }),
   renamePreview: (trackIds: number[], pattern: string) =>
     request<{ items: RenamePreviewItem[] }>('POST', '/api/edit/rename/preview', { trackIds, pattern }),
   rename: (trackIds: number[], pattern: string) => request<EditStatus>('POST', '/api/edit/rename', { trackIds, pattern }),

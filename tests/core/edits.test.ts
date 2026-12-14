@@ -143,6 +143,40 @@ describe('tag edits', () => {
   });
 });
 
+describe('table edits', () => {
+  it('saves different values per song as one batch, and undoes it in one step', async () => {
+    const [a, b] = albumIds();
+    const res = await post('/api/edit/table', {
+      items: [
+        { trackId: a, set: { TITLE: ['Velvet Circuit (2025 mix)'], TRACKNUMBER: ['7'] } },
+        { trackId: b, set: { TITLE: ['Chrome Sunset (edit)'], MOOD: [] } },
+      ],
+    });
+    expect(res.statusCode).toBe(200);
+    const status = await edits.idle();
+    expect(status).toMatchObject({ kind: 'tags', total: 2, done: 2, failed: 0 });
+    expect((await readTags(pathOf(a))).fields).toMatchObject({ TITLE: ['Velvet Circuit (2025 mix)'], TRACKNUMBER: ['7'], MOOD: ['energetic'] });
+    expect((await readTags(pathOf(b))).fields.TITLE).toEqual(['Chrome Sunset (edit)']);
+    expect((await readTags(pathOf(b))).fields.MOOD).toBeUndefined();
+    expect((db.prepare('SELECT title FROM tracks WHERE id = ?').get(a) as { title: string }).title).toBe('Velvet Circuit (2025 mix)');
+
+    const history = (await app.inject({ url: '/api/edit/history' })).json();
+    expect(history[0]).toMatchObject({ kind: 'tags', file_count: 2 });
+    expect(history[0].summary.fields.sort()).toEqual(['MOOD', 'TITLE', 'TRACKNUMBER']);
+
+    await post(`/api/edit/history/${history[0].id}/undo`, {});
+    await edits.idle();
+    expect((await readTags(pathOf(a))).fields.TITLE).toEqual(['Velvet Circuit']);
+    expect((await readTags(pathOf(b))).fields.MOOD).toBeDefined();
+  });
+
+  it('rejects invalid table requests', async () => {
+    expect((await post('/api/edit/table', { items: [] })).statusCode).toBe(400);
+    expect((await post('/api/edit/table', { items: [{ trackId: albumIds()[0], set: { 'bad name': ['x'] } }] })).statusCode).toBe(400);
+    expect((await post('/api/edit/table', { items: [{ trackId: 999999, set: { TITLE: ['x'] } }] })).statusCode).toBe(404);
+  });
+});
+
 describe('rename from tags', () => {
   const pattern = '{albumartist}/{album}/{track:2} - {title}';
 

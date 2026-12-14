@@ -4,7 +4,7 @@ import { displayTitle, formatDuration, type Track } from '../api';
 import { useApp } from '../app-context';
 import { usePlayer } from '../player';
 import { AddToPlaylist } from './common';
-import { AddQueueIcon, CloseIcon, DownIcon, EditIcon, InfoIcon, PlayIcon, RenameIcon, TrashIcon, UpIcon } from './icons';
+import { AddQueueIcon, CloseIcon, DownIcon, EditIcon, InfoIcon, PlayIcon, RenameIcon, TableIcon, TrashIcon, UpIcon } from './icons';
 
 interface Props {
   tracks: Track[];
@@ -18,7 +18,7 @@ interface Props {
 
 export function SongTable({ tracks, showAlbum = true, showTrackNo = false, onPlay, onRemove, onMove }: Props) {
   const player = usePlayer();
-  const { go, showInfo, editing, openEditor, openRename } = useApp();
+  const { go, showInfo, editing, openEditor, openRename, openTable } = useApp();
   const { t } = useTranslation();
   const play = onPlay ?? ((i: number) => player.playNow(tracks, i));
   const canEdit = !!editing?.editing;
@@ -65,6 +65,9 @@ export function SongTable({ tracks, showAlbum = true, showTrackNo = false, onPla
           <>
             <button className="btn small" onClick={() => openEditor(selectedIds)}>
               <EditIcon /> {t('selection.editTags')}
+            </button>
+            <button className="btn small" onClick={() => openTable(selectedIds)}>
+              <TableIcon /> {t('tableEditor.open')}
             </button>
             <button className="btn small" onClick={() => openRename(selectedIds)}>
               <RenameIcon /> {t('selection.rename')}
