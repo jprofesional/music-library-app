@@ -126,10 +126,16 @@ export class Scanner {
               error = err instanceof Error ? err.message : String(err);
               this.addError(path, 'READ_FAILED', error);
             }
-            pendingWrites.push({
-              path, relPath: relative(folder.path, path), folderId: folder.id, size: st.size, mtime,
-              existingId: existing?.id ?? null, meta, error,
-            });
+            if (!meta && existing) {
+              // Can't be read now (cloud storage not answering, no permission...): keep the song as the library has it
+              // instead of emptying its tags. Its size and date stay as stored, so the next scan tries it again.
+              pendingTouches.push(existing.id);
+            } else {
+              pendingWrites.push({
+                path, relPath: relative(folder.path, path), folderId: folder.id, size: st.size, mtime,
+                existingId: existing?.id ?? null, meta, error,
+              });
+            }
           }
           s.processed++;
           if (pendingWrites.length >= BATCH_SIZE || pendingTouches.length >= BATCH_SIZE * 10) flush();

@@ -27,6 +27,9 @@ export class TrackIndexer {
   private readonly insertFts: StatementSync;
   private readonly findAlbum: StatementSync;
   private readonly insertAlbum: StatementSync;
+  private readonly storedTrack: StatementSync;
+  private readonly storedTags: StatementSync;
+  private readonly touchTrack: StatementSync;
   private readonly albumCache = new Map<string, number>();
 
   constructor(db: DB) {
@@ -48,6 +51,24 @@ export class TrackIndexer {
     this.insertFts = db.prepare('INSERT INTO track_fts(rowid, text) VALUES (?, ?)');
     this.findAlbum = db.prepare('SELECT id FROM albums WHERE album_key = ?');
     this.insertAlbum = db.prepare('INSERT INTO albums(album_key, name, artist) VALUES (?, ?, ?) RETURNING id');
+    this.storedTrack = db.prepare('SELECT * FROM tracks WHERE id = ?');
+    this.storedTags = db.prepare('SELECT key, value, num FROM tags WHERE track_id = ? ORDER BY rowid');
+    this.touchTrack = db.prepare('UPDATE tracks SET size=$size, mtime=$mtime, scan_id=$scan_id WHERE id = $id');
+  }
+
+  /** Whether the stored track already has these values and tags (size, date and scan id aside). */
+  private isStored(id: number, params: Record<string, unknown>, tags: { key: string; value: string; num?: number | null }[]): boolean {
+    const row = this.storedTrack.get(id) as Record<string, unknown> | undefined;
+    if (!row) return false;
+    for (const [k, v] of Object.entries(params)) {
+      if (k === 'scan_id' || k === 'size' || k === 'mtime') continue;
+      if ((row[k] ?? null) !== (v ?? null)) return false;
+    }
+    const stored = this.storedTags.all(id) as { key: string; value: string; num: number | null }[];
+    return (
+      stored.length === tags.length &&
+      stored.every((s, i) => s.key === tags[i].key && s.value === tags[i].value && s.num === (tags[i].num ?? null))
+    );
   }
 
   private albumIdFor(m: ExtractedMetadata): number | null {
@@ -62,8 +83,11 @@ export class TrackIndexer {
     return id;
   }
 
-  /** Inserts or updates one track. Must run inside a transaction. Returns whether it was added or updated. */
-  write(p: ParsedFile, scanId: number): 'added' | 'updated' {
+  /**
+   * Inserts or updates one track. Must run inside a transaction. Returns whether it was added, updated, or read again
+   * with nothing different (a full rescan of an unchanged file).
+   */
+  write(p: ParsedFile, scanId: number): 'added' | 'updated' | 'unchanged' {
     const m = p.meta;
     const params = {
       folder_id: p.folderId, path: p.path, rel_path: p.relPath, filename: basename(p.path), size: p.size,
@@ -73,10 +97,15 @@ export class TrackIndexer {
       disc_no: m?.discNo ?? null, year: m?.year ?? null, genre: m?.genre ?? null, scan_id: scanId,
       error: p.error,
     };
+    const tags = m?.tags ?? [];
     let id: number;
     let result: 'added' | 'updated';
     if (p.existingId !== null) {
       id = p.existingId;
+      if (this.isStored(id, params, tags)) {
+        this.touchTrack.run({ id, size: p.size, mtime: p.mtime, scan_id: scanId });
+        return 'unchanged';
+      }
       this.updateTrack.run({ ...params, id });
       this.deleteTags.run(id);
       this.deleteFts.run(id);
@@ -85,7 +114,6 @@ export class TrackIndexer {
       id = (this.insertTrack.get(params) as { id: number }).id;
       result = 'added';
     }
-    const tags = m?.tags ?? [];
     for (const t of tags) this.insertTag.run(id, t.key, t.value, t.num);
     this.insertFts.run(id, searchText(p.relPath, tags));
     return result;
@@ -114,6 +142,11 @@ export async function reindexTracks(db: DB, trackIds: number[]): Promise<number[
         meta = await readMetadata(row.path);
       } catch (err) {
         error = err instanceof Error ? err.message : String(err);
+      }
+      // Can't be read now (e.g. cloud storage not answering): keep what the library has instead of emptying it.
+      if (!meta) {
+        failed.push(row.id);
+        continue;
       }
       parsed.push({
         path: row.path, relPath: relative(row.root, row.path), folderId: row.folder_id, size: st.size,

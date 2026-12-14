@@ -14,7 +14,10 @@ music library (mostly MP3).
 - **FR-2** A **Scan library** button updates the index from those folders (new, changed
   and deleted files).
   - **[proposed]** Scans are incremental by default, based on file size and modification
-    time. A "full rescan" option re-reads every file.
+    time. A "full rescan" option re-reads every file; it reports as updated only the songs whose tags
+    actually changed.
+  - A song already in the library whose file can't be read during a scan (cloud storage not answering, no
+    permission) keeps its tags; the file is listed as an error and tried again on the next scan.
   - **[proposed]** The UI shows scan progress (files processed, errors) and the user can
     keep using the app during a scan.
 - **FR-3** The scan reads the file name/path and **every** metadata tag in the file. For
