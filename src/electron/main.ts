@@ -7,6 +7,9 @@ import updater from 'electron-updater';
 import { DesktopMessages } from './messages.js';
 
 const here = dirname(fileURLToPath(import.meta.url)); // .../dist/electron
+// Packaged builds get their icon from electron-builder. Unpackaged runs (npm run electron/dev)
+// would show Electron's default icon, so point them at the same build/icon.png.
+const devIcon = app.isPackaged ? undefined : join(here, '..', '..', 'build', 'icon.png');
 const serverScript = join(here, '../core/server.js');
 // The UI is unpacked from the asar archive (see electron-builder.yml) so the server can serve it as plain files.
 const uiDir = join(here, '../ui').replace(`app.asar${'/'}`, 'app.asar.unpacked/').replace('app.asar\\', 'app.asar.unpacked\\');
@@ -86,6 +89,7 @@ function createWindow() {
     minHeight: 560,
     title: 'Music Library',
     backgroundColor: '#121417',
+    ...(devIcon && process.platform !== 'darwin' ? { icon: devIcon } : {}),
     show: false,
     webPreferences: {
       preload: join(here, 'preload.cjs'),
@@ -139,6 +143,7 @@ if (!app.requestSingleInstanceLock()) {
   });
 
   app.whenReady().then(async () => {
+    if (devIcon && process.platform === 'darwin') app.dock?.setIcon(devIcon);
     // Until the UI reports its language, follow the operating system.
     messages.setLanguage(...app.getPreferredSystemLanguages(), app.getLocale());
     try {
