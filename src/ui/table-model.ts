@@ -77,6 +77,16 @@ export function applyChanges(edits: Edits, changes: CellChange[], direction: 'af
 
 export const countEditedRows = (edits: Edits): number => Object.keys(edits).length;
 
+/** Moves the column at `from` so it lands before the column now at `gap` (0..length; length = the end). */
+export function moveColumn<T>(columns: T[], from: number, gap: number): { columns: T[]; index: number } {
+  const index = gap > from ? gap - 1 : gap;
+  if (from < 0 || from >= columns.length || index === from) return { columns, index: from };
+  const next = columns.slice();
+  const [item] = next.splice(from, 1);
+  next.splice(index, 0, item);
+  return { columns: next, index };
+}
+
 // --- Clipboard -----------------------------------------------------------------------------------
 
 /** Cells as tab-separated text, the format spreadsheets use for copy and paste. */

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  applyChanges, autoNumber, cellText, changesFor, fillDown, findReplace, parseTsv, pasteTargets, saveItems, toTsv,
+  applyChanges, autoNumber, cellText, changesFor, fillDown, findReplace, moveColumn, parseTsv, pasteTargets, saveItems, toTsv,
   type Edits, type TableRow,
 } from '../../src/ui/table-model.js';
 
@@ -66,5 +66,15 @@ describe('table editor model', () => {
 
   it('turns edits into save items; an empty cell removes the field', () => {
     expect(saveItems({ 1: { ARTIST: 'X; Z', GENRE: '' } })).toEqual([{ trackId: 1, set: { ARTIST: ['X', 'Z'], GENRE: [] } }]);
+  });
+
+  it('moves a column to the gap it is dropped on', () => {
+    const cols = ['A', 'B', 'C', 'D'];
+    expect(moveColumn(cols, 0, 4)).toEqual({ columns: ['B', 'C', 'D', 'A'], index: 3 });
+    expect(moveColumn(cols, 3, 0)).toEqual({ columns: ['D', 'A', 'B', 'C'], index: 0 });
+    expect(moveColumn(cols, 1, 3)).toEqual({ columns: ['A', 'C', 'B', 'D'], index: 2 });
+    // Dropping a column next to itself leaves the order unchanged.
+    expect(moveColumn(cols, 1, 1).columns).toBe(cols);
+    expect(moveColumn(cols, 1, 2).columns).toBe(cols);
   });
 });

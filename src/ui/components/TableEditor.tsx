@@ -9,7 +9,7 @@ import { errorMessage } from '../i18n/errors';
 import { fieldLabel, KNOWN_FIELDS } from '../i18n/fieldLabel';
 import { useNumberFormat } from '../i18n/format';
 import {
-  applyChanges, autoNumber, cellText, changesFor, countEditedRows, fillDown, findReplace, isEdited, normRange, parseTsv,
+  applyChanges, autoNumber, cellText, changesFor, countEditedRows, fillDown, findReplace, isEdited, moveColumn, normRange, parseTsv,
   pasteTargets, saveItems, toTsv, type CellChange, type Edits, type TableRow,
 } from '../table-model';
 import { LONG_FIELDS } from '../values';
@@ -22,27 +22,42 @@ const NUM_W = 52;
 const FILE_W = 240;
 const COL_W = 180;
 const OVERSCAN = 10;
-const CHUNK = 200;
+// Rows are read in small requests, three at a time, so the progress bar moves often and the core is never idle.
+const CHUNK = 16;
+const IN_FLIGHT = 3;
 const FIELD_NAME = /^[A-Z0-9_.:-](?:[A-Z0-9 _.:-]{0,62}[A-Z0-9_.:-])?$/;
 
 interface Row extends TableRow {
   path: string;
   name: string;
+  errorCode?: string;
 }
 
 type Cell = { r: number; c: number };
 type Panel = 'find' | 'number' | 'columns' | null;
 
 async function readRows(ids: number[], onProgress?: (done: number) => void): Promise<Row[]> {
-  const out: Row[] = [];
-  for (let i = 0; i < ids.length; i += CHUNK) {
-    const { files } = await api.readForEdit(ids.slice(i, i + CHUNK));
-    for (const f of files) {
-      out.push({ trackId: f.trackId, fields: f.fields, error: f.error?.message, path: f.path, name: f.path.split(/[\\/]/).pop() ?? f.path });
+  const chunks: Row[][] = [];
+  let next = 0;
+  let done = 0;
+  const worker = async () => {
+    while (next * CHUNK < ids.length) {
+      const n = next++;
+      const { files } = await api.readForEdit(ids.slice(n * CHUNK, (n + 1) * CHUNK));
+      chunks[n] = files.map((f) => ({
+        trackId: f.trackId,
+        fields: f.fields,
+        error: f.error?.message,
+        errorCode: f.error?.code,
+        path: f.path,
+        name: f.path.split(/[\\/]/).pop() ?? f.path,
+      }));
+      done += files.length;
+      onProgress?.(done);
     }
-    onProgress?.(Math.min(i + CHUNK, ids.length));
-  }
-  return out;
+  };
+  await Promise.all(Array.from({ length: IN_FLIGHT }, worker));
+  return chunks.flat();
 }
 
 export function TableEditor({ trackIds }: { trackIds: number[] }) {
@@ -62,6 +77,9 @@ export function TableEditor({ trackIds }: { trackIds: number[] }) {
   const [anchor, setAnchor] = useState<Cell>({ r: 0, c: 0 });
   const [editor, setEditor] = useState<{ text: string } | null>(null);
   const [panel, setPanel] = useState<Panel>(null);
+  // A column header being dragged: `gap` is where it would land (0 = before the first column).
+  const [colDrag, setColDrag] = useState<{ from: number; gap: number } | null>(null);
+  const chipDrag = useRef<number | null>(null);
   const [scroll, setScroll] = useState({ top: 0, height: 600 });
   const [status, setStatus] = useState<EditStatus | null>(null);
   const [finished, setFinished] = useState<EditStatus | null>(null);
@@ -269,6 +287,41 @@ export function TableEditor({ trackIds }: { trackIds: number[] }) {
     if (!FIELD_NAME.test(key) || columns.includes(key) || LONG_FIELDS.has(key)) return;
     setColumns((cols) => [...cols, key]);
   };
+  const placeColumn = (from: number, gap: number) => {
+    const moved = moveColumn(columns, from, gap);
+    if (moved.index === from) return;
+    setColumns(moved.columns);
+    setAnchor({ r: 0, c: moved.index });
+    setActive({ r: Math.max(0, rowCount - 1), c: moved.index });
+  };
+  // Dragging a header moves the column; a click without moving only selects it.
+  const startColumnDrag = (startX: number, from: number) => {
+    let gap: number | null = null;
+    const gapAt = (clientX: number) => {
+      const grid = gridRef.current;
+      if (!grid) return from;
+      const rect = grid.getBoundingClientRect();
+      const visibleX = clientX - rect.left;
+      if (visibleX > rect.width - 40) grid.scrollLeft += 24;
+      else if (visibleX < NUM_W + FILE_W + 24) grid.scrollLeft -= 24;
+      const x = Math.max(visibleX, NUM_W + FILE_W) + grid.scrollLeft - NUM_W - FILE_W;
+      return Math.max(0, Math.min(columns.length, Math.round(x / COL_W)));
+    };
+    const move = (ev: MouseEvent) => {
+      if (gap === null && Math.abs(ev.clientX - startX) < 5) return;
+      gap = gapAt(ev.clientX);
+      setColDrag({ from, gap });
+    };
+    const up = () => {
+      window.removeEventListener('mousemove', move);
+      window.removeEventListener('mouseup', up);
+      setColDrag(null);
+      if (gap !== null) placeColumn(from, gap);
+      focusGrid();
+    };
+    window.addEventListener('mousemove', move);
+    window.addEventListener('mouseup', up);
+  };
   const removeColumn = (field: string) => {
     setColumns((cols) => cols.filter((c) => c !== field));
     moveTo({ r: active.r, c: Math.min(active.c, columns.length - 2) });
@@ -395,8 +448,26 @@ export function TableEditor({ trackIds }: { trackIds: number[] }) {
 
       {panel === 'columns' && (
         <div className="te-panel wrap">
-          {columns.map((f) => (
-            <span key={f} className="chip active">
+          {columns.map((f, c) => (
+            <span
+              key={f}
+              className="chip active te-chip"
+              draggable
+              title={t('tableEditor.reorderHint')}
+              onDragStart={(e) => {
+                chipDrag.current = c;
+                e.dataTransfer.effectAllowed = 'move';
+                e.dataTransfer.setData('text/plain', f);
+              }}
+              onDragOver={(e) => chipDrag.current !== null && e.preventDefault()}
+              onDrop={(e) => {
+                e.preventDefault();
+                const from = chipDrag.current;
+                chipDrag.current = null;
+                if (from !== null) placeColumn(from, from < c ? c + 1 : c);
+              }}
+              onDragEnd={() => (chipDrag.current = null)}
+            >
               {fieldLabel(f)}
               <span className="chip-x" role="button" aria-label={t('tableEditor.removeColumn', { field: fieldLabel(f) })} onClick={() => removeColumn(f)}>
                 <CloseIcon width={14} height={14} />
@@ -492,14 +563,16 @@ export function TableEditor({ trackIds }: { trackIds: number[] }) {
               {columns.map((f, c) => (
                 <div
                   key={f}
-                  className={`te-colhead ${c >= sel.c1 && c <= sel.c2 ? 'sel' : ''}`}
-                  title={f}
+                  className={`te-colhead ${c >= sel.c1 && c <= sel.c2 ? 'sel' : ''} ${colDrag?.from === c ? 'moving' : ''}`}
+                  title={`${f} · ${t('tableEditor.reorderHint')}`}
                   onMouseDown={(e) => {
                     e.preventDefault();
+                    if (e.button !== 0) return;
                     if (e.shiftKey) setActive({ r: rowCount - 1, c });
                     else {
                       setAnchor({ r: 0, c });
                       setActive({ r: rowCount - 1, c });
+                      startColumnDrag(e.clientX, c);
                     }
                     focusGrid();
                   }}
@@ -508,6 +581,7 @@ export function TableEditor({ trackIds }: { trackIds: number[] }) {
                 </div>
               ))}
             </div>
+            {colDrag && <div className="te-drop" style={{ left: NUM_W + FILE_W + colDrag.gap * COL_W - 1, height: HEAD_H + rowCount * ROW_H }} />}
             {rows.slice(first, last).map((row, i) => {
               const r = first + i;
               const rowSel = r >= sel.r1 && r <= sel.r2;
@@ -527,7 +601,13 @@ export function TableEditor({ trackIds }: { trackIds: number[] }) {
                   >
                     {nf(r + 1)}
                   </div>
-                  <div className="te-file te-sticky1" title={row.error ? t('tableEditor.unreadable', { message: row.error }) : row.path}>
+                  <div className="te-file te-sticky1" title={
+                      row.error
+                        ? t('tableEditor.unreadable', {
+                            message: t(`editor.errors.${row.errorCode ?? 'EDIT_FAILED'}` as 'editor.errors.EDIT_FAILED', { message: row.error, defaultValue: row.error }),
+                          })
+                        : row.path
+                    }>
                     <span className="ellipsis">{row.name}</span>
                     {editing?.editing && !row.error && (
                       <button

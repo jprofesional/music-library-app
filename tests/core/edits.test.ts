@@ -53,6 +53,15 @@ describe('tag edits', () => {
     expect(files[0].fields).toMatchObject({ TITLE: ['Velvet Circuit'], ALBUM: ['Synthwave Nights Vol. 2'], MOOD: ['energetic'] });
   });
 
+  it('reads many files in the order asked, reporting a missing one without stopping', async () => {
+    const ids = (db.prepare('SELECT id FROM tracks ORDER BY id DESC').all() as { id: number }[]).map((r) => r.id);
+    rmSync(pathOf(ids[1]));
+    const files = (await post('/api/edit/read', { trackIds: ids })).json().files;
+    expect(files.map((f: { trackId: number }) => f.trackId)).toEqual(ids);
+    expect(files[1].error.code).toBe('FILE_MISSING');
+    expect(files.filter((f: { error?: unknown }) => f.error)).toHaveLength(1);
+  });
+
   it('saves a batch edit and updates the library right away', async () => {
     const ids = albumIds();
     const res = await post('/api/edit/tags', {

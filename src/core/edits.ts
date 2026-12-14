@@ -7,7 +7,7 @@ import { reindexTracks } from './indexer.js';
 import { PatternError, resolvePattern, targetPath, validatePattern, type TokenValues } from './rename.js';
 import type { Scanner } from './scanner.js';
 import {
-  applyChanges, readTags, restoreSnapshot, sameFields, TagEditError, type CoverInfo, type FieldMap, type TagChanges,
+  applyChanges, prefetchTags, readTags, restoreSnapshot, sameFields, TagEditError, type CoverInfo, type FieldMap, type TagChanges,
   type TagSnapshot,
 } from './tag-editor.js';
 
@@ -103,6 +103,25 @@ interface TrackRow {
   format: string | null;
   folder_id: number;
   root: string;
+}
+
+/** Files fetched at the same time when reading tags for the editors (see prefetchTags). */
+const PREFETCH_AT_ONCE = 16;
+
+/** Runs at most `max` of the given tasks at once, in the order they were asked for. */
+function limiter(max: number) {
+  let active = 0;
+  const waiting: (() => void)[] = [];
+  return async <T>(task: () => Promise<T>): Promise<T> => {
+    if (active >= max) await new Promise<void>((go) => waiting.push(go));
+    active++;
+    try {
+      return await task();
+    } finally {
+      active--;
+      waiting.shift()?.();
+    }
+  };
 }
 
 function idle(): EditStatus {
@@ -210,10 +229,16 @@ export class EditService {
 
   /** Current tags of the songs, read from the files, for the editor. */
   async readForEditing(trackIds: number[]): Promise<EditableFile[]> {
+    const rows = this.tracks(trackIds);
+    // Files are fetched PREFETCH_AT_ONCE at a time (see prefetchTags) while TagLib reads them in order.
+    const slot = limiter(PREFETCH_AT_ONCE);
+    const ready = rows.map((row) => slot(() => prefetchTags(row.path)).then(() => null, (err: unknown) => err));
     const out: EditableFile[] = [];
-    for (const row of this.tracks(trackIds)) {
+    for (const [i, row] of rows.entries()) {
       const base = { trackId: row.id, path: row.path, title: row.title, format: row.format };
       try {
+        const prefetchError = await ready[i];
+        if (prefetchError) throw prefetchError;
         const tags = await readTags(row.path);
         out.push({ ...base, fields: tags.fields, cover: tags.cover });
       } catch (err) {

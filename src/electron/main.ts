@@ -60,6 +60,8 @@ function startCore(): Promise<number> {
         MLA_TOKEN: token,
         MLA_LOCAL_ONLY: '1',
         MLA_UI_DIR: uiDir,
+        // Node runs 4 file reads at a time by default; the tag editors fetch 16 files at once (prefetchTags).
+        UV_THREADPOOL_SIZE: process.env.UV_THREADPOOL_SIZE ?? '16',
       },
     });
     const timeout = setTimeout(() => reject(new Error(messages.t('coreTimeout'))), 30000);
