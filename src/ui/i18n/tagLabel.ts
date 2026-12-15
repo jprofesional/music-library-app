@@ -11,6 +11,7 @@ const tr = (key: string, options?: Record<string, unknown>) => (i18n.t as unknow
  * Falls back to the server-provided label, then to the raw key.
  */
 export function tagLabel(key: string, fallback?: string): string {
+  if (key === '@folder') return tr('filters.folder.title');
   if (/^[a-z0-9_]+$/.test(key) && i18n.exists(`tags.${key}`)) return tr(`tags.${key}`);
   const i = key.indexOf(':');
   const frame = i === -1 ? key : key.slice(0, i);

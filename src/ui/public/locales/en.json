@@ -91,6 +91,15 @@
       "name_desc": "Z → A",
       "name_asc_num": "Lowest first",
       "name_desc_num": "Highest first"
+    },
+    "folder": {
+      "title": "Folder",
+      "subfolders": "Include subfolders",
+      "expand": "Show folders inside {{name}}",
+      "collapse": "Hide folders inside {{name}}",
+      "noMatch": "No folders match",
+      "none": "Add a library folder in Settings to use this filter.",
+      "settingsHint": "Filter by library folder"
     }
   },
   "table": {

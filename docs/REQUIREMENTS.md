@@ -53,6 +53,15 @@ music library (mostly MP3).
 - **FR-17** Every filter has a **Blank** option (translated) for songs that don't have that tag, with its song
   count. It is always first, whatever the sort order, and hides while typing in the filter's search box unless
   it is selected. It can be combined with other values of the same filter.
+- **FR-18** A **Folder** filter (from backlog BL-6) narrows the results to songs inside one or more chosen folders.
+  - Its list is a folder tree: the library folders at the top (e.g. a local disk and a Google Drive folder), each
+    one expandable. A search box finds folders by name at any depth.
+  - Several folders can be picked; a song matches if it is in any of them.
+  - An **Include subfolders** option, on by default, decides whether songs in subfolders count too.
+  - Each folder shows its number of songs (with or without subfolders, following that option).
+  - It combines with the search text and the other filters, and can be hidden or moved in Settings like the tag
+    filters. It is shown first by default.
+  - It stays fast with millions of songs (NFR-4): see ADR-6.
 - **[proposed] FR-15** An album is identified by its Album and Album Artist tags. If Album
   Artist is missing, the Artist tag is used instead.
 

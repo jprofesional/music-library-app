@@ -62,3 +62,18 @@
   keep their ID, so playlists are unaffected.
 - **Online lookup later:** a `TagSource` interface (search → suggested fields) is defined in the core but has no
   implementations, so nothing connects to the internet until a source is added and documented in the privacy policy.
+
+## ADR-6 (2026-12-15): Folder filter with a folder table kept up to date by the database
+- **Matching songs:** a folder is matched by its path. "Inside this folder, subfolders included" is a range on the
+  song's full path (`path >= folder + separator AND path < folder + next character`), which uses the existing unique
+  index on paths, so it stays fast with millions of songs. Without subfolders, the song's folder must be the folder
+  itself.
+- **Folder list and counts:** a `dirs` table holds every folder that directly contains songs, with its song count.
+  Database triggers on the tracks table keep it up to date on every insert, delete and rename, so scans, edits and
+  renames need no extra code. Each song's folder is a generated column computed from its path and file name.
+- **Tree:** the children of a folder, and the counts including subfolders, are computed from the `dirs` rows below it
+  (far fewer rows than songs). Folders that only hold other folders (e.g. an artist folder with album folders)
+  appear in the tree as well.
+- **In the filter list:** the folder filter uses the reserved key `@folder` among the tag filters, so it can be
+  ordered and hidden in Settings and is saved with the other filters. Real tags almost never use that name; one that did would not be offered as a filter.
+

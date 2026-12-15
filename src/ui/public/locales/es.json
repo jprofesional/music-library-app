@@ -92,6 +92,15 @@
       "name_desc": "Z → A",
       "name_asc_num": "Menor primero",
       "name_desc_num": "Mayor primero"
+    },
+    "folder": {
+      "title": "Carpeta",
+      "subfolders": "Incluir subcarpetas",
+      "expand": "Mostrar las carpetas dentro de {{name}}",
+      "collapse": "Ocultar las carpetas dentro de {{name}}",
+      "noMatch": "Ninguna carpeta coincide",
+      "none": "Añade una carpeta de la biblioteca en Ajustes para usar este filtro.",
+      "settingsHint": "Filtrar por carpeta de la biblioteca"
     }
   },
   "table": {

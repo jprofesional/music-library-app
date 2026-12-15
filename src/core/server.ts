@@ -6,6 +6,7 @@ import { extname } from 'node:path';
 import { timingSafeEqual } from 'node:crypto';
 import { getSetting, setSetting, type DB } from './db.js';
 import { addFolder, listFolders, removeFolder } from './library.js';
+import { findFolders, listFolderChildren } from './folders.js';
 import { readCover } from './metadata.js';
 import {
   addToPlaylist, createPlaylist, deletePlaylist, getPlaylist, listPlaylists, removeFromPlaylist, renamePlaylist,
@@ -150,6 +151,7 @@ export function createApp(opts: AppOptions): { app: FastifyInstance; scanner: Sc
             key: { type: 'string' },
             values: { type: 'array', items: { type: 'string' }, maxItems: 500 },
             blank: { type: 'boolean' },
+            subfolders: { type: 'boolean' },
             min: { type: 'number' },
             max: { type: 'number' },
           },
@@ -163,6 +165,22 @@ export function createApp(opts: AppOptions): { app: FastifyInstance; scanner: Sc
   // Ids of every matching song (up to the edit limit), to open search results in the table editor.
   app.post<{ Body: SearchRequest }>('/api/search/ids', { schema: { body: searchBody } }, async (req) =>
     searchTrackIds(db, req.body ?? {}, MAX_FILES_PER_EDIT),
+  );
+
+  // Folder filter (FR-18): the library folders, the folders inside one, or folders found by name.
+  app.get<{ Querystring: { parent?: string; q?: string } }>(
+    '/api/folder-tree',
+    {
+      schema: {
+        querystring: {
+          type: 'object',
+          properties: { parent: { type: 'string', maxLength: 4096 }, q: { type: 'string', maxLength: 200 } },
+        },
+      },
+    },
+    async (req) => ({
+      folders: req.query.q ? findFolders(db, req.query.q) : listFolderChildren(db, req.query.parent),
+    }),
   );
 
   app.get('/api/tags', async () => ({ keys: listTagKeys(db), filterKeys: getFilterKeys(db) }));

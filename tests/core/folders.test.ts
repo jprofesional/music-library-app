@@ -1,0 +1,147 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { mkdtempSync, rmSync, unlinkSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, sep } from 'node:path';
+import { getSetting, openDatabase, setSetting, type DB } from '../../src/core/db.js';
+import { findFolders, listFolderChildren } from '../../src/core/folders.js';
+import { addFolder, removeFolder } from '../../src/core/library.js';
+import { Scanner } from '../../src/core/scanner.js';
+import { search, type TagFilter } from '../../src/core/search.js';
+import { writeSampleLibrary, writeSong } from '../helpers/fixtures.js';
+
+let dir: string;
+let music: string;
+let db: DB;
+
+beforeEach(async () => {
+  dir = mkdtempSync(join(tmpdir(), 'mla-folders-'));
+  music = join(dir, 'music');
+  writeSampleLibrary(music);
+  // One song directly in the library folder and one directly in an artist folder that also has album folders.
+  writeSong(music, { file: 'loose.mp3', tags: { title: 'Loose' } });
+  writeSong(music, { file: 'Aurora Lane/demo.mp3', tags: { title: 'Demo' } });
+  db = openDatabase(':memory:');
+  addFolder(db, music);
+  await new Scanner(db).start();
+});
+
+afterEach(() => {
+  db.close();
+  rmSync(dir, { recursive: true, force: true });
+});
+
+const p = (...parts: string[]) => join(music, ...parts);
+const titles = (filter: TagFilter) =>
+  search(db, { filters: [filter], types: ['song'], sort: 'title', limit: 100 })
+    .songs!.items.map((s) => s.title ?? s.filename)
+    .sort();
+const counts = (nodes: { name: string; songs: number; own: number; hasChildren: boolean }[]) =>
+  nodes.map(({ name, songs, own, hasChildren }) => ({ name, songs, own, hasChildren }));
+
+describe('folder tree', () => {
+  it('lists the library folders, then the folders inside each one, with song counts', () => {
+    const roots = listFolderChildren(db);
+    expect(roots.map((r) => [r.path, r.name, r.songs, r.own])).toEqual([[music, 'music', 8, 1]]);
+
+    expect(counts(listFolderChildren(db, music))).toEqual([
+      { name: 'Aurora Lane', songs: 3, own: 1, hasChildren: true },
+      { name: 'Compilations', songs: 2, own: 0, hasChildren: true },
+      { name: 'Marisol Vega', songs: 1, own: 0, hasChildren: true },
+      { name: 'Unsorted', songs: 1, own: 1, hasChildren: false },
+    ]);
+    expect(counts(listFolderChildren(db, p('Aurora Lane')))).toEqual([
+      { name: 'Live at the Pier', songs: 2, own: 2, hasChildren: false },
+    ]);
+    // A trailing separator is ignored; a folder outside the library has no children.
+    expect(listFolderChildren(db, p('Compilations') + sep)).toHaveLength(1);
+    expect(listFolderChildren(db, join(dir, 'elsewhere'))).toEqual([]);
+  });
+
+  it('finds folders by name at any depth, ignoring case and accents', () => {
+    expect(findFolders(db, 'RAICES').map((f) => [f.rel, f.songs])).toEqual([[join('Marisol Vega', 'Raíces'), 1]]);
+    // A folder that only holds other folders is found too.
+    expect(findFolders(db, 'compil').map((f) => [f.name, f.songs, f.own])).toEqual([['Compilations', 2, 0]]);
+    expect(findFolders(db, 'zzz')).toEqual([]);
+    expect(findFolders(db, '  ')).toEqual([]);
+  });
+
+  it('keeps the counts up to date when songs are added, removed, moved or a library folder is removed', async () => {
+    unlinkSync(p('Unsorted', 'untagged_track_42.mp3'));
+    writeSong(music, { file: 'Unsorted/new one.mp3', tags: { title: 'New one' } });
+    writeSong(music, { file: 'Unsorted/new two.mp3', tags: { title: 'New two' } });
+    await new Scanner(db).start();
+    expect(listFolderChildren(db, music).find((f) => f.name === 'Unsorted')?.own).toBe(2);
+
+    // A move inside the app (the rename feature updates the path in place).
+    const id = (db.prepare("SELECT id FROM tracks WHERE title = 'Loose'").get() as { id: number }).id;
+    db.prepare('UPDATE tracks SET path = ?, rel_path = ?, filename = ? WHERE id = ?').run(
+      p('Unsorted', 'loose.mp3'),
+      join('Unsorted', 'loose.mp3'),
+      'loose.mp3',
+      id,
+    );
+    expect(listFolderChildren(db)[0].own).toBe(0);
+    expect(listFolderChildren(db, music).find((f) => f.name === 'Unsorted')?.own).toBe(3);
+
+    removeFolder(db, (db.prepare('SELECT id FROM folders').get() as { id: number }).id);
+    expect(db.prepare('SELECT count(*) AS n FROM dirs').get()).toEqual({ n: 0 });
+  });
+});
+
+describe('folder filter in search', () => {
+  it('matches songs in a folder and its subfolders, or only its own songs', () => {
+    expect(titles({ key: '@folder', values: [p('Aurora Lane')] })).toEqual(['Demo', 'Lantern Song', 'Midnight Harbor']);
+    expect(titles({ key: '@folder', values: [p('Aurora Lane')], subfolders: false })).toEqual(['Demo']);
+    expect(titles({ key: '@folder', values: [music], subfolders: false })).toEqual(['Loose']);
+  });
+
+  it('matches any of several folders, and combines with other filters', () => {
+    expect(titles({ key: '@folder', values: [p('Marisol Vega'), p('Unsorted')] })).toEqual(['Canción del Río', 'untagged_track_42.mp3']);
+    const res = search(db, {
+      filters: [
+        { key: '@folder', values: [music] },
+        { key: 'genre', values: ['Synthwave'] },
+      ],
+      types: ['song', 'album'],
+    });
+    expect(res.songs?.total).toBe(2);
+    expect(res.albums?.items.map((a) => a.name)).toEqual(['Synthwave Nights Vol. 2']);
+  });
+
+  it('does not match a folder whose name only starts the same way', () => {
+    writeSong(music, { file: 'Aurora Lane Tribute/cover.mp3', tags: { title: 'Cover' } });
+    return new Scanner(db).start().then(() => {
+      expect(titles({ key: '@folder', values: [p('Aurora Lane')] })).not.toContain('Cover');
+      expect(titles({ key: '@folder', values: [p('Aurora Lane Tribute')] })).toEqual(['Cover']);
+    });
+  });
+
+  it('ignores an empty folder filter', () => {
+    expect(titles({ key: '@folder', values: [] })).toHaveLength(8);
+  });
+});
+
+describe('upgrading an existing library', () => {
+  it('fills the folder table and adds the folder filter to saved filters', () => {
+    const file = join(dir, 'lib.db');
+    let old = openDatabase(file);
+    addFolder(old, music);
+    old.prepare('INSERT INTO tracks(folder_id, path, rel_path, filename, size, mtime, scan_id) VALUES (1, ?, ?, ?, 1, 1, 1)').run(
+      p('A', 'x.mp3'),
+      join('A', 'x.mp3'),
+      'x.mp3',
+    );
+    // Turn it back into a version 2 database, as left by the previous release.
+    old.exec(`
+      DROP TRIGGER dirs_track_insert; DROP TRIGGER dirs_track_delete; DROP TRIGGER dirs_track_move;
+      DROP TABLE dirs; DROP INDEX tracks_dir; ALTER TABLE tracks DROP COLUMN dir; PRAGMA user_version = 2;
+    `);
+    setSetting(old, 'filterKeys', ['genre', 'year']);
+    old.close();
+
+    old = openDatabase(file);
+    expect(getSetting(old, 'filterKeys', [])).toEqual(['@folder', 'genre', 'year']);
+    expect(listFolderChildren(old, music).map((f) => [f.name, f.songs])).toEqual([['A', 1]]);
+    old.close();
+  });
+});
