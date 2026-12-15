@@ -123,6 +123,23 @@ music library (mostly MP3).
   saved. Only the visible rows are drawn, so thousands of songs stay responsive. When the files change outside the
   table (an undo, the tag editor, a scan), the rows are read again and unsaved edits are kept.
 
+### 2.7 Appearance (from backlog BL-8)
+- **FR-60** Settings has an **Appearance** section with the color scheme: **Follow the system** (the default),
+  **Light**, **Dark**, **High contrast dark** and **High contrast light**. With "Follow the system", the app switches
+  with the operating system's light/dark setting, and uses a high-contrast scheme when the system asks for more
+  contrast.
+- **FR-61** The **accent color** (buttons, active filters, selections, the current song) can be one of a few presets
+  or any color from a color picker. The app adjusts the chosen color in each scheme so text in it, and text on it,
+  stays readable (WCAG AA contrast).
+- **FR-62** Changes apply at once, without restarting. In the desktop app the window's title bar, menus and system
+  dialogs follow the scheme where the system allows it, from the moment the window opens.
+- **FR-63** A **Custom** scheme lets the user pick the background, section (sidebar, cards, panels, menus) and border
+  colors. It starts from the scheme in use when it is first chosen. Text and secondary text colors are worked out from
+  those colors so they stay readable; if the chosen colors don't allow that (e.g. a white background with black
+  sections), Settings shows a warning.
+- **FR-64** A **Restore default** button sets the scheme back to Follow the system and the accent to Blue. The Custom
+  colors are kept for later.
+
 ## 3. Non-functional requirements
 
 - **NFR-1** Free and open-source, both the app and all of its dependencies.

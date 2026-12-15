@@ -1,6 +1,7 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { api, desktop, type EditCapabilities, type Playlist, type UiSettings } from './api';
 import i18n, { applyLanguagePreference } from './i18n';
+import { applyAppearance } from './theme';
 import type { LanguagePreference } from './i18n/languages';
 
 export type View =
@@ -92,6 +93,13 @@ export function AppProvider({ children, initialUi }: { children: ReactNode; init
   }, [toast]);
 
   const notify = useCallback((message: string, action?: ToastAction) => setToast({ message, action }), []);
+
+  // Colors (FR-60 to FR-62): apply the scheme and accent, and keep the desktop window's native parts in step.
+  useLayoutEffect(() => {
+    applyAppearance(ui.colorScheme, ui.accent, ui.customColors, (_scheme, colors) =>
+      desktop?.setColorScheme?.(ui.colorScheme === 'system' ? 'system' : colors.dark ? 'dark' : 'light', colors.bg),
+    );
+  }, [ui.colorScheme, ui.accent, ui.customColors]);
 
   // Keep the desktop shell (native dialogs) in the same language as the UI.
   useEffect(() => {

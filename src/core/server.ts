@@ -47,6 +47,12 @@ export interface UiSettings {
   filterSortByKey: Record<string, { by: ValueSort; dir: SortDir }>;
   /** Tags shown on the tag editor's first tab, in this order (TagLib names). */
   editorFields: string[];
+  /** Color scheme (FR-60): "system", "light", "dark", "hc-dark", "hc-light" or "custom". */
+  colorScheme: 'system' | 'light' | 'dark' | 'hc-dark' | 'hc-light' | 'custom';
+  /** Colors of the Custom scheme (FR-63), null until it is first chosen. */
+  customColors: { background: string; sections: string; borders: string } | null;
+  /** Accent color (FR-61): a preset name or a "#rrggbb" color. */
+  accent: string;
 }
 
 export const DEFAULT_EDITOR_FIELDS = ['TITLE', 'ALBUM', 'ARTIST', 'GENRE', 'DATE', 'TRACKNUMBER', 'MOOD', 'BPM'];
@@ -59,6 +65,9 @@ const DEFAULT_UI_SETTINGS: UiSettings = {
   filterSort: { by: 'count', countDir: 'desc', nameDir: 'asc' },
   filterSortByKey: {},
   editorFields: DEFAULT_EDITOR_FIELDS,
+  colorScheme: 'system',
+  accent: 'blue',
+  customColors: null,
 };
 
 function getUiSettings(db: DB): UiSettings {
@@ -73,6 +82,7 @@ const MIME: Record<string, string> = {
 
 const SORT_BY = { enum: ['count', 'name'] } as const;
 const SORT_DIR = { enum: ['asc', 'desc'] } as const;
+const HEX_COLOR = { type: 'string', pattern: '^#[0-9a-fA-F]{6}$' } as const;
 const idParam = { type: 'object', properties: { id: { type: 'integer' } }, required: ['id'] } as const;
 
 export function createApp(opts: AppOptions): { app: FastifyInstance; scanner: Scanner; edits: EditService } {
@@ -224,7 +234,7 @@ export function createApp(opts: AppOptions): { app: FastifyInstance; scanner: Sc
     },
   );
 
-  // UI preferences (language, volume, automatic updates). Stored in the database because the desktop app's web origin
+  // UI preferences (language, volume, automatic updates, colors). Stored in the database because the desktop app's web origin
   // (random port) changes on every launch, so browser storage would not persist.
   app.get('/api/settings/ui', async () => getUiSettings(db));
 
@@ -262,6 +272,14 @@ export function createApp(opts: AppOptions): { app: FastifyInstance; scanner: Sc
               uniqueItems: true,
               items: { type: 'string', pattern: '^[A-Z0-9_.:-](?:[A-Z0-9 _.:-]{0,62}[A-Z0-9_.:-])?$' },
             },
+            colorScheme: { enum: ['system', 'light', 'dark', 'hc-dark', 'hc-light', 'custom'] },
+            customColors: {
+              type: ['object', 'null'],
+              additionalProperties: false,
+              required: ['background', 'sections', 'borders'],
+              properties: { background: HEX_COLOR, sections: HEX_COLOR, borders: HEX_COLOR },
+            },
+            accent: { type: 'string', pattern: '^(#[0-9a-fA-F]{6}|[a-z]{1,20})$' },
           },
         },
       },

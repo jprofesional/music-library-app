@@ -12,4 +12,7 @@ contextBridge.exposeInMainWorld('mla', {
     ipcRenderer.invoke('updates-info'),
   /** Applies the "check for updates automatically" setting (the UI also saves it through the API). */
   setAutoUpdate: (enabled: boolean): void => ipcRenderer.send('auto-update', enabled === true),
+  /** Makes the title bar, menus and dialogs follow the app's color scheme (FR-62). */
+  setColorScheme: (source: string, background: string): void =>
+    ipcRenderer.send('color-scheme', String(source ?? ''), String(background ?? '')),
 });

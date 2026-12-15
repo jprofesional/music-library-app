@@ -231,6 +231,44 @@
       "description": "Idioma de la aplicación. Los cambios se aplican al instante.",
       "system": "Idioma del sistema ({{language}})"
     },
+    "appearance": {
+      "title": "Apariencia",
+      "description": "Colores de la aplicación. Los cambios se aplican al momento.",
+      "scheme": "Esquema de colores",
+      "schemes": {
+        "system": "Usar el del sistema",
+        "light": "Claro",
+        "dark": "Oscuro",
+        "hc-dark": "Alto contraste oscuro",
+        "hc-light": "Alto contraste claro",
+        "custom": "Personalizado"
+      },
+      "accent": "Color de acento",
+      "accents": {
+        "blue": "Azul",
+        "green": "Verde",
+        "purple": "Morado",
+        "orange": "Naranja",
+        "pink": "Rosa",
+        "teal": "Turquesa",
+        "custom": "Color personalizado"
+      },
+      "readable": "El color de acento se aclara u oscurece cuando hace falta para que el texto se lea bien en todos los esquemas.",
+      "preview": "Vista previa",
+      "sampleButton": "Botón",
+      "sampleLink": "Enlace",
+      "custom": {
+        "background": "Fondo",
+        "sections": "Secciones (barra lateral, tarjetas, paneles, menús)",
+        "borders": "Bordes",
+        "startFrom": "Partir de:",
+        "textAuto": "Los colores del texto se eligen automáticamente para que se lean bien sobre estos colores.",
+        "unreadable": "Ningún color de texto se lee bien sobre el fondo y sobre las secciones a la vez. Elige colores que sean ambos claros o ambos oscuros."
+      },
+      "sampleMuted": "Texto secundario",
+      "restore": "Restaurar predeterminado",
+      "restoreHint": "Usar el del sistema, con el acento azul. Tus colores personalizados se conservan."
+    },
     "folders": {
       "title": "Carpetas de la biblioteca",
       "description": "Las carpetas se analizan con todas sus subcarpetas. Para incluir Google Drive u OneDrive, añade la carpeta que su aplicación de escritorio sincroniza en tu ordenador (mejor si está disponible sin conexión).",

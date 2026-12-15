@@ -16,7 +16,7 @@ Features to discuss and possibly add. An item here is an idea, not a commitment.
 | [BL-5](#bl-5-customizable-song-list) | Customizable song list | idea | – |
 | [BL-6](#bl-6-filter-by-folder-or-location) | Filter by folder or location | accepted (FR-18) | – |
 | [BL-7](#bl-7-keep-moved-or-renamed-files-in-playlists) | Keep moved or renamed files in playlists | idea (low priority) | – |
-| [BL-8](#bl-8-color-scheme-setting) | Color scheme setting | idea | – |
+| [BL-8](#bl-8-color-scheme-setting) | Color scheme setting | discussing (FR-60 to FR-64 built, to test) | – |
 
 ---
 
@@ -189,9 +189,18 @@ size and tags, or same audio fingerprint) and keep the old song's identity, upda
 
 ## BL-8: Color scheme setting
 
-**Status:** idea · **Added:** 2026-12-15
+**Status:** discussing, see FR-60 to FR-64 in the requirements and ADR-7 · **Added:** 2026-12-15
 
 A section in Settings to choose the app's color scheme. Today the app has a single dark theme.
+
+**Built so far (2026-12-15, to test):** Follow the system (default), Light, Dark, High contrast dark and High contrast
+light; accent color presets plus a color picker for any accent, adjusted per scheme so text stays readable; the
+desktop window's title bar and menus follow the choice. After a first test: a Custom scheme with chosen background,
+section and border colors (text colors worked out to stay readable), and a Restore default button (Follow the system +
+Blue).
+
+**Still to confirm before marking BL-8 as done:** whether the Custom scheme should also let the user pick the text
+colors, or keep them automatic.
 
 **Questions to discuss:**
 - **Choices:** Dark, Light and "Follow the system" (the default), or also extra themes or an accent color?

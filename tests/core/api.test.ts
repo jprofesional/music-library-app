@@ -222,6 +222,9 @@ const LIST_DEFAULTS = {
   filterSort: { by: 'count', countDir: 'desc', nameDir: 'asc' },
   filterSortByKey: {},
   editorFields: ['TITLE', 'ALBUM', 'ARTIST', 'GENRE', 'DATE', 'TRACKNUMBER', 'MOOD', 'BPM'],
+  colorScheme: 'system',
+  accent: 'blue',
+  customColors: null,
 };
 
 describe('UI settings', () => {
@@ -239,6 +242,20 @@ describe('UI settings', () => {
     expect((await app.inject({ url: '/api/settings/ui' })).json()).toMatchObject({ autoUpdate: false });
     await app.inject({ method: 'PUT', url: '/api/settings/ui', payload: { autoUpdate: true } });
     expect((await app.inject({ url: '/api/settings/ui' })).json()).toMatchObject({ autoUpdate: true });
+  });
+
+  it('stores the color scheme and accent, and rejects unknown values', async () => {
+    const put = (payload: object) => app.inject({ method: 'PUT', url: '/api/settings/ui', payload });
+    expect((await put({ colorScheme: 'hc-light', accent: '#12ab9f' })).json()).toMatchObject({ colorScheme: 'hc-light', accent: '#12ab9f' });
+    expect((await put({ accent: 'green' })).json()).toMatchObject({ colorScheme: 'hc-light', accent: 'green' });
+    expect((await put({ colorScheme: 'sepia' })).statusCode).toBe(400);
+    expect((await put({ accent: 'red; background: url(x)' })).statusCode).toBe(400);
+    expect((await app.inject({ url: '/api/settings/ui' })).json()).toMatchObject({ colorScheme: 'hc-light', accent: 'green' });
+    const custom = { background: '#0b1d2a', sections: '#12324a', borders: '#2a5578' };
+    expect((await put({ colorScheme: 'custom', customColors: custom })).json()).toMatchObject({ colorScheme: 'custom', customColors: custom });
+    expect((await put({ customColors: { ...custom, borders: 'red' } })).statusCode).toBe(400);
+    expect((await put({ customColors: { background: '#000000' } })).statusCode).toBe(400);
+    await put({ colorScheme: 'system', accent: 'blue', customColors: null });
   });
 
   it('stores filter sorting and the tag editor fields', async () => {

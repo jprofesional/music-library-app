@@ -1,5 +1,5 @@
 // Electron main process: starts the core server in a utility process and shows the UI in a window.
-import { app, BrowserWindow, dialog, ipcMain, shell, utilityProcess, type UtilityProcess } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, nativeTheme, shell, utilityProcess, type UtilityProcess } from 'electron';
 import { randomBytes } from 'node:crypto';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -26,15 +26,52 @@ let quitting = false;
 const updatesReason: 'dev' | 'env' | null = !app.isPackaged ? 'dev' : process.env.MLA_DISABLE_UPDATES === '1' ? 'env' : null;
 let updatesChecked = false;
 
-/** Reads the user's setting from the core. If it cannot be read, no check is made. */
-async function autoUpdateEnabled(): Promise<boolean> {
+/** The user's UI settings, read from the core; null if they cannot be read. */
+interface SavedUiSettings {
+  autoUpdate?: unknown;
+  colorScheme?: unknown;
+  customColors?: { background?: unknown } | null;
+}
+
+async function readUiSettings(): Promise<SavedUiSettings | null> {
   try {
     const res = await fetch(`http://127.0.0.1:${corePort}/api/settings/ui`, { headers: { 'x-mla-token': token } });
-    if (!res.ok) return false;
-    return ((await res.json()) as { autoUpdate?: unknown }).autoUpdate !== false;
+    return res.ok ? ((await res.json()) as SavedUiSettings) : null;
   } catch {
-    return false;
+    return null;
   }
+}
+
+// Color scheme (FR-62, ADR-7): Electron's theme source decides the title bar, menus and dialogs, and the window's
+// background color is what shows before the page paints. Keep these in sync with SCHEME_COLORS in src/ui/theme.ts.
+const SCHEME_BACKGROUND: Record<string, string> = { dark: '#121417', light: '#f6f7f9', 'hc-dark': '#000000', 'hc-light': '#ffffff' };
+let windowBackground = SCHEME_BACKGROUND.dark;
+
+/** Whether a "#rrggbb" color is dark (relative luminance below 0.5, as in src/ui/theme.ts). */
+function isDark(hex: string): boolean {
+  const [r, g, b] = [1, 3, 5].map((i) => {
+    const c = parseInt(hex.slice(i, i + 2), 16) / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b < 0.5;
+}
+
+/** Applies the saved scheme before the window opens. */
+function applyStartupScheme(settings: SavedUiSettings | null) {
+  const scheme = settings?.colorScheme;
+  const customBg = settings?.customColors?.background;
+  if (scheme === 'custom' && typeof customBg === 'string' && /^#[0-9a-f]{6}$/i.test(customBg)) {
+    nativeTheme.themeSource = isDark(customBg) ? 'dark' : 'light';
+    windowBackground = customBg;
+    return;
+  }
+  const name = typeof scheme === 'string' && scheme in SCHEME_BACKGROUND ? scheme : 'system';
+  nativeTheme.themeSource = name === 'system' ? 'system' : name.endsWith('dark') ? 'dark' : 'light';
+  const resolved =
+    name !== 'system'
+      ? name
+      : `${nativeTheme.shouldUseHighContrastColors ? 'hc-' : ''}${nativeTheme.shouldUseDarkColors ? 'dark' : 'light'}`;
+  windowBackground = SCHEME_BACKGROUND[resolved];
 }
 
 function applyAutoUpdate(enabled: boolean) {
@@ -90,7 +127,7 @@ function createWindow() {
     minWidth: 900,
     minHeight: 560,
     title: 'Music Library',
-    backgroundColor: '#121417',
+    backgroundColor: windowBackground,
     ...(devIcon && process.platform !== 'darwin' ? { icon: devIcon } : {}),
     show: false,
     webPreferences: {
@@ -139,6 +176,15 @@ if (!app.requestSingleInstanceLock()) {
     if (typeof enabled === 'boolean') applyAutoUpdate(enabled);
   });
 
+  // The UI reports its color scheme so the title bar, menus and dialogs match it.
+  ipcMain.on('color-scheme', (_event, source: unknown, background: unknown) => {
+    if (source === 'system' || source === 'light' || source === 'dark') nativeTheme.themeSource = source;
+    if (typeof background === 'string' && /^#[0-9a-f]{6}$/i.test(background)) {
+      windowBackground = background;
+      mainWindow?.setBackgroundColor(background);
+    }
+  });
+
   // The UI reports its active language so native dialogs match it.
   ipcMain.on('ui-language', (_event, language: unknown) => {
     if (typeof language === 'string') messages.setLanguage(language);
@@ -155,12 +201,15 @@ if (!app.requestSingleInstanceLock()) {
       app.quit();
       return;
     }
+    const settings = await readUiSettings();
+    applyStartupScheme(settings);
     createWindow();
     app.on('activate', () => {
       if (!BrowserWindow.getAllWindows().length) createWindow();
     });
 
-    if (!updatesReason) applyAutoUpdate(await autoUpdateEnabled());
+    // If the settings cannot be read, no update check is made.
+    if (!updatesReason) applyAutoUpdate(settings !== null && settings.autoUpdate !== false);
   });
 
   app.on('window-all-closed', () => {

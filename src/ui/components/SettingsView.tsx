@@ -7,6 +7,7 @@ import { errorMessage } from '../i18n/errors';
 import { useNumberFormat } from '../i18n/format';
 import { LANGUAGES, type LanguagePreference } from '../i18n/languages';
 import { tagLabel } from '../i18n/tagLabel';
+import { AppearanceSettings } from './AppearanceSettings';
 import { FolderIcon, PlusIcon, TrashIcon } from './icons';
 import { EditHistory } from './EditHistory';
 import { EditorFieldsSettings, FilterSortSettings } from './SettingsExtras';
@@ -110,6 +111,8 @@ export function SettingsView() {
           ))}
         </select>
       </section>
+
+      <AppearanceSettings />
 
       <section className="card">
         <h2>{t('settings.folders.title')}</h2>
