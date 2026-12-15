@@ -12,11 +12,11 @@ Features to discuss and possibly add. An item here is an idea, not a commitment.
 | [BL-1](#bl-1-user-management-login-and-logout) | User management (login / logout) | idea | – |
 | [BL-2](#bl-2-metadata-editor-for-mp3-and-other-music-files) | Metadata editor for MP3 and other music files | accepted (FR-40 to FR-49) | – |
 | [BL-3](#bl-3-playlist-sharing-with-other-users) | Playlist sharing with other users | idea | BL-1 |
-| [BL-4](#bl-4-bulk-tag-editing-in-a-table-with-online-lookup) | Bulk tag editing in a table, with online lookup | accepted (FR-50 to FR-59; lookup to test) | BL-2 |
-| [BL-5](#bl-5-customizable-song-list) | Customizable song list | idea | – |
+| [BL-4](#bl-4-bulk-tag-editing-in-a-table-with-online-lookup) | Bulk tag editing in a table, with online lookup | accepted (FR-50 to FR-59) | BL-2 |
+| [BL-5](#bl-5-customizable-song-list) | Customizable song list | accepted (FR-65 to FR-69) | – |
 | [BL-6](#bl-6-filter-by-folder-or-location) | Filter by folder or location | accepted (FR-18) | – |
 | [BL-7](#bl-7-keep-moved-or-renamed-files-in-playlists) | Keep moved or renamed files in playlists | idea (low priority) | – |
-| [BL-8](#bl-8-color-scheme-setting) | Color scheme setting | discussing (FR-60 to FR-64 built, to test) | – |
+| [BL-8](#bl-8-color-scheme-setting) | Color scheme setting | accepted (FR-60 to FR-64) | – |
 | [BL-9](#bl-9-settings-sections-in-the-sidebar) | Settings sections in the sidebar | idea | – |
 
 ---
@@ -99,8 +99,8 @@ Users can share a playlist with other users, either read-only or so the others c
 
 ## BL-4: Bulk tag editing in a table, with online lookup
 
-**Status:** accepted, see FR-50 to FR-59 (steps 1 and 2 done; step 3, the online lookup, built on branch
-`feat/tag-lookup`, to test) · **Added:** 2026-12-14 · **Depends on:** BL-2
+**Status:** accepted, see FR-50 to FR-59 (all three steps built and merged; the lookup extras below added
+2026-12-15) · **Added:** 2026-12-14 · **Depends on:** BL-2
 
 The tag editor (BL-2) works well for one song, or for giving many songs the same value. It doesn't help when every song
 needs its own value: fixing an album's track numbers, cleaning up dozens of titles, tidying a messy import. A
@@ -141,7 +141,9 @@ lookup.
   rejected per column like any other value.
 - **Covers:** the release's front cover is offered as a suggestion. The table learns to save covers for this.
 - **Several albums:** each album in the selection is looked up in turn, and all results go into the same review.
-- **Single songs:** a "Find tags online" button in the single-song tag editor comes later.
+- **Single songs:** a "Find tags online" button in the single-song tag editor (added 2026-12-15). A song with no
+  album can be found by its title, which lists the releases it appears on.
+- **Telling editions apart:** results also show catalog numbers and the barcode (added 2026-12-15).
 
 **Questions still open:** keyboard shortcuts beyond the usual spreadsheet ones; whether to show the file's folder as a
 column; how values with several entries look in a cell (today they are joined with ";").
@@ -150,7 +152,7 @@ column; how values with several entries look in a cell (today they are joined wi
 
 ## BL-5: Customizable song list
 
-**Status:** idea · **Added:** 2026-12-14
+**Status:** accepted, see FR-65 to FR-69 in the requirements and ADR-9 · **Added:** 2026-12-14 · **Decided:** 2026-12-15
 
 Let the user customize the song list on the search page (the main view): which columns appear, in what order and how
 wide, and possibly sorting by clicking a column header. Separate from BL-4: this is about browsing, not editing.
@@ -163,6 +165,15 @@ wide, and possibly sorting by clicking a column header. Separate from BL-4: this
   any tag must stay fast with millions of songs (NFR-4), which may need extra indexes.
 - **Where it applies:** only the search page, or also album pages and playlists, each with its own layout?
 - **Where it's set:** directly in the list (a column menu), in Settings, or both.
+
+**Decided (2026-12-15):**
+- **Columns:** any tag can be a column, like in the table editor, plus file information (file name, folder, format,
+  bitrate) and Date added.
+- **Order and width:** drag headers to move columns, drag their edges to resize, and a column menu (right-click or ⋯)
+  to show, hide and reorder them, with Reset to default.
+- **Sorting:** clicking a header sorts and replaces the "Sort by" menu for songs; the Albums section keeps a small sort
+  menu of its own. Sorting by any tag stays fast with a million songs (indexes).
+- **Where it applies:** one layout for the search page, album pages and playlists (album pages leave out Album).
 
 ## BL-6: Filter by folder or location
 
@@ -207,7 +218,7 @@ size and tags, or same audio fingerprint) and keep the old song's identity, upda
 
 ## BL-8: Color scheme setting
 
-**Status:** discussing, see FR-60 to FR-64 in the requirements and ADR-7 · **Added:** 2026-12-15
+**Status:** accepted, see FR-60 to FR-64 in the requirements and ADR-7 · **Added:** 2026-12-15 · **Decided:** 2026-12-15
 
 A section in Settings to choose the app's color scheme. Today the app has a single dark theme.
 
@@ -217,8 +228,8 @@ desktop window's title bar and menus follow the choice. After a first test: a Cu
 section and border colors (text colors worked out to stay readable), and a Restore default button (Follow the system +
 Blue).
 
-**Still to confirm before marking BL-8 as done:** whether the Custom scheme should also let the user pick the text
-colors, or keep them automatic.
+**Decided (2026-12-15):** closed as built. Text colors in the Custom scheme stay automatic (worked out to stay
+readable); letting the user pick them can be reopened later if needed.
 
 **Questions to discuss:**
 - **Choices:** Dark, Light and "Follow the system" (the default), or also extra themes or an accent color?

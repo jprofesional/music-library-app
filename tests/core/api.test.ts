@@ -226,6 +226,9 @@ const LIST_DEFAULTS = {
   accent: 'blue',
   customColors: null,
   onlineLookup: false,
+  songColumns: ['title', 'artist', 'album', 'year', 'time'].map((id) => ({ id, width: null })),
+  songSort: { key: 'artist', dir: 'asc' },
+  albumSort: 'artist',
 };
 
 describe('UI settings', () => {
@@ -282,5 +285,69 @@ describe('UI settings', () => {
     expect((await app.inject({ method: 'PUT', url: '/api/settings/ui', payload: { autoUpdate: 'maybe' } })).statusCode).toBe(400);
     // Unknown properties are dropped (Fastify's default), never stored.
     expect((await app.inject({ method: 'PUT', url: '/api/settings/ui', payload: { other: 1 } })).json()).not.toHaveProperty('other');
+  });
+});
+
+describe('song list columns (BL-5)', () => {
+  const songs = async (songSort: object) =>
+    ((await find({ types: ['song'], songSort })).songs.items as { title: string | null; filename: string }[]).map((s) => s.title ?? s.filename);
+
+  it('sorts songs by any column, both ways, with blanks last', async () => {
+    expect(await songs({ key: 'title', dir: 'asc' })).toEqual([
+      'Canción del Río', 'Chrome Sunset', 'Lantern Song', 'Midnight Harbor', 'untagged_track_42.mp3', 'Velvet Circuit',
+    ]);
+    // Songs with no year stay last in both directions.
+    const byYear = await songs({ key: 'year', dir: 'desc' });
+    expect(byYear.slice(0, 2).sort()).toEqual(['Chrome Sunset', 'Velvet Circuit']);
+    expect(byYear.at(-1)).toBe('untagged_track_42.mp3');
+    expect((await songs({ key: 'year', dir: 'asc' })).at(-1)).toBe('untagged_track_42.mp3');
+    expect((await songs({ key: 'genre', dir: 'asc' }))[0]).toBe('Canción del Río'); // Flamenco
+  });
+
+  it('sorts by any tag: numbers as numbers, text as text', async () => {
+    expect(await songs({ key: 'tag:bpm', dir: 'asc' })).toEqual([
+      'Lantern Song', 'Midnight Harbor', 'Chrome Sunset', 'Velvet Circuit', expect.anything(), expect.anything(),
+    ]);
+    const byMood = await songs({ key: 'tag:mood', dir: 'desc' });
+    expect(byMood.slice(0, 2)).toEqual(['Canción del Río', 'Midnight Harbor']); // nostalgic, melancholic
+    expect(byMood.at(-1)).toBe('untagged_track_42.mp3');
+  });
+
+  it('sorts the whole library by a tag (fast path) in the same order as a filtered list', async () => {
+    const all = { key: '@folder', values: [] }; // matches every song, but takes the normal path
+    for (const songSort of [{ key: 'tag:mood', dir: 'asc' }, { key: 'tag:mood', dir: 'desc' }, { key: 'tag:bpm', dir: 'asc' }, { key: 'tag:bpm', dir: 'desc' }]) {
+      const fast = await songs(songSort);
+      const ids = ((await find({ types: ['song'], songSort, filters: [all] })).songs.items as { title: string | null; filename: string }[]).map((x) => x.title ?? x.filename);
+      expect(fast).toEqual(ids);
+      // Paging across the end of the songs with a value gives the same list.
+      const page1 = (await find({ types: ['song'], songSort, limit: 4 })).songs.items;
+      const page2 = (await find({ types: ['song'], songSort, limit: 4, offset: 4 })).songs.items;
+      expect([...page1, ...page2].map((x: { title: string | null; filename: string }) => x.title ?? x.filename)).toEqual(fast);
+    }
+  });
+
+  it('dates songs when they are added and sorts by it', async () => {
+    const res = (await find({ types: ['song'], songSort: { key: 'added', dir: 'desc' } })).songs.items as { added_at: number }[];
+    expect(res.every((s) => Math.abs(s.added_at - Date.now() / 1000) < 600)).toBe(true);
+  });
+
+  it('returns tag values for the listed songs, and rejects unknown columns', async () => {
+    const ids = (await find({ types: ['song'], songSort: { key: 'title', dir: 'asc' } })).songs.items.map((s: { id: number }) => s.id);
+    const res = await app.inject({ method: 'POST', url: '/api/tracks/tag-values', payload: { ids, keys: ['mood', 'TXXX:SOURCE', 'source'] } });
+    expect(res.statusCode).toBe(200);
+    const values = res.json().values as Record<number, Record<string, string[]>>;
+    expect(values[ids[0]]).toMatchObject({ mood: ['nostalgic'] });
+    expect(Object.values(values).filter((v) => v.mood)).toHaveLength(5);
+    expect((await app.inject({ method: 'POST', url: '/api/search', payload: { songSort: { key: 'drop table', dir: 'asc' } } })).statusCode).toBe(400);
+  });
+
+  it('stores the column layout and both sorts, and rejects invalid layouts', async () => {
+    const layout = { songColumns: [{ id: 'title', width: 240 }, { id: 'tag:mood', width: null }], songSort: { key: 'tag:mood', dir: 'desc' }, albumSort: 'year' };
+    const res = await app.inject({ method: 'PUT', url: '/api/settings/ui', payload: layout });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toMatchObject(layout);
+    for (const bad of [{ songColumns: [] }, { songColumns: [{ id: 'nope', width: null }] }, { songColumns: [{ id: 'title', width: 5 }] }, { albumSort: 'title' }]) {
+      expect((await app.inject({ method: 'PUT', url: '/api/settings/ui', payload: bad })).statusCode).toBe(400);
+    }
   });
 });

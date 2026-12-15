@@ -73,13 +73,16 @@ sent and asks you to turn it on; you can also turn it on or off in **Settings â†
 the app refuses every lookup and sends nothing.
 
 - **When:** only when you search or pick a result in the lookup window. Nothing runs in the background.
-- **What is sent to MusicBrainz** (`musicbrainz.org`): the album and artist names in the search boxes (filled in from
-  your tags, and you can change them before searching) and the id of the release you pick. The request names the app and its version, with a link to the project page
+- **What is sent to MusicBrainz** (`musicbrainz.org`): the names in the search boxes (filled in from your tags, and you
+  can change them before searching): the album and artist, or, when you look up a single song that has no album, its
+  title and artist. Also the id of the release you pick. The request names the app and its version, with a link to the
+  project page
   (`MusicLibraryApp/<version> ( https://github.com/jprofesional/music-library-app )`), as MusicBrainz asks of every
   program. Like any web request, it reveals your IP address.
 - **What is sent to the Cover Art Archive** (`coverartarchive.org`, whose images are stored at the Internet Archive,
   `archive.org`): the id of the release you picked, to download its front cover. The same app name is sent.
-- **What is not sent:** song titles, track numbers, lengths, file names, folders or anything else about your library.
+- **What is not sent:** track numbers, lengths, file names, folders, other song titles or anything else about your
+  library.
   Songs are matched to the release's tracks on your computer.
 - **Who receives it:** the [MetaBrainz Foundation](https://metabrainz.org), which runs MusicBrainz and, with the
   Internet Archive, the Cover Art Archive. They process the requests under the

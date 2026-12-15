@@ -31,6 +31,8 @@ export interface LookupFill {
 interface GroupState {
   album: string;
   artist: string;
+  /** Single songs only: searched when there is no album. */
+  title: string;
   results?: ReleaseCandidate[];
   searched?: string;
   release?: { details: ReleaseDetails; match: Record<number, number | null>; useCover: boolean };
@@ -38,6 +40,8 @@ interface GroupState {
   /** The last search or release request of this album failed. */
   error?: unknown;
 }
+
+const hasTerms = (st: { album: string; artist: string; title: string }) => !!(st.album.trim() || st.artist.trim() || st.title.trim());
 
 export function LookupDialog({
   groups,
@@ -57,7 +61,7 @@ export function LookupDialog({
   const [source, setSource] = useState(sources[0]?.id ?? '');
   const [current, setCurrent] = useState(0);
   const [state, setState] = useState<Record<string, GroupState>>(() =>
-    Object.fromEntries(groups.map((g) => [g.key, { album: g.album, artist: g.artist }])),
+    Object.fromEntries(groups.map((g) => [g.key, { album: g.album, artist: g.artist, title: g.songs.length === 1 ? g.songs[0].title : '' }])),
   );
   // One request at a time (MusicBrainz takes one per second anyway); `key` is the album it is for.
   const [busy, setBusy] = useState<{ kind: 'search' | 'release'; key: string } | null>(null);
@@ -89,16 +93,18 @@ export function LookupDialog({
   };
 
   const search = async (g = group, st = gs) => {
-    if (!g || !st || (!st.album.trim() && !st.artist.trim())) return;
-    const searched = `${source}\u0000${st.album}\u0000${st.artist}`;
-    const res = await run('search', g.key, () => api.lookupSearch(source, { album: st.album, artist: st.artist, trackCount: g.songs.length }));
+    if (!g || !st || !hasTerms(st)) return;
+    const searched = `${source}\u0000${st.album}\u0000${st.artist}\u0000${st.title}`;
+    const res = await run('search', g.key, () =>
+      api.lookupSearch(source, { album: st.album, artist: st.artist, title: st.title || undefined, trackCount: g.songs.length }),
+    );
     patch(g.key, res ? { results: res.releases, searched, release: undefined } : { searched });
   };
 
   // Each album is searched as soon as it is shown (once lookups are on), with the names from the table. An album
   // shown while another request runs is searched when that one ends.
   useEffect(() => {
-    if (enabled && group && gs && !gs.searched && !busy && (gs.album || gs.artist)) void search(group, gs);
+    if (enabled && group && gs && !gs.searched && !busy && hasTerms(gs)) void search(group, gs);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [enabled, current, source, busy]);
 
@@ -141,7 +147,17 @@ export function LookupDialog({
   };
 
   const meta = (c: ReleaseCandidate) =>
-    [c.date?.slice(0, 4), c.country, c.format, t('lookup.tracks', { count: c.trackCount }), c.label].filter(Boolean).join(' · ');
+    [
+      c.date?.slice(0, 4),
+      c.country,
+      c.format,
+      t('lookup.tracks', { count: c.trackCount }),
+      c.label,
+      c.catalogNumber && t('lookup.catalogNumber', { value: c.catalogNumber }),
+      c.barcode && t('lookup.barcode', { value: c.barcode }),
+    ]
+      .filter(Boolean)
+      .join(' · ');
   const busyHere = busy && group && busy.key === group.key ? busy.kind : null;
   const matched = gs?.release ? Object.values(gs.release.match).filter((i) => i !== null).length : 0;
   const manyDiscs = gs?.release ? new Set(gs.release.details.tracks.map((tr) => tr.disc)).size > 1 : false;
@@ -157,7 +173,11 @@ export function LookupDialog({
         <div className="modal-head">
           <div>
             <div className="muted small upper">{t('lookup.title')}</div>
-            <h2>{t('lookup.albums', { count: groups.length, songs: nf(groups.reduce((n, g) => n + g.songs.length, 0)) })}</h2>
+            <h2>
+              {groups.length === 1 && groups[0].songs.length === 1
+                ? groups[0].songs[0].title || groups[0].songs[0].name
+                : t('lookup.albums', { count: groups.length, songs: nf(groups.reduce((n, g) => n + g.songs.length, 0)) })}
+            </h2>
           </div>
           <button className="icon-btn" onClick={onClose} aria-label={t('common.close')}>
             <CloseIcon />
@@ -211,6 +231,9 @@ export function LookupDialog({
                     >
                       <input value={gs.album} onChange={(e) => patch(group.key, { album: e.target.value })} placeholder={t('lookup.album')} aria-label={t('lookup.album')} />
                       <input value={gs.artist} onChange={(e) => patch(group.key, { artist: e.target.value })} placeholder={t('lookup.artist')} aria-label={t('lookup.artist')} />
+                      {group.songs.length === 1 && (
+                        <input value={gs.title} onChange={(e) => patch(group.key, { title: e.target.value })} placeholder={t('lookup.songTitle')} aria-label={t('lookup.songTitle')} title={t('lookup.songTitleHint')} />
+                      )}
                       {sources.length > 1 && (
                         <select value={source} onChange={(e) => setSource(e.target.value)} aria-label={t('lookup.source')}>
                           {sources.map((s) => (
@@ -220,11 +243,11 @@ export function LookupDialog({
                           ))}
                         </select>
                       )}
-                      <button className="btn" type="submit" disabled={busy !== null || (!gs.album.trim() && !gs.artist.trim())}>
+                      <button className="btn" type="submit" disabled={busy !== null || !hasTerms(gs)}>
                         {t('lookup.search')}
                       </button>
                     </form>
-                    {!gs.album && !gs.artist && !gs.results && <p className="muted">{t('lookup.needNames')}</p>}
+                    {!hasTerms(gs) && !gs.results && <p className="muted">{t('lookup.needNames')}</p>}
                     {busyHere === 'search' && <p className="muted">{t('lookup.searching', { source: sourceName })}</p>}
                     {busyHere === 'release' && <p className="muted">{t('lookup.loadingRelease')}</p>}
                     {busy && !busyHere && <p className="muted">{t('lookup.waiting')}</p>}

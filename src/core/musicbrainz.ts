@@ -17,6 +17,9 @@ const INTERVAL_MS = 1100;
 const TIMEOUT_MS = 20000;
 const MAX_COVER_BYTES = 10 * 1024 * 1024;
 const SEARCH_LIMIT = 25;
+const RECORDING_LIMIT = 100;
+/** Releases listed for a title search (one song is on many releases). */
+const RECORDING_RESULTS = 40;
 /** Retries after a "busy" answer, and the longest wait before one. */
 const MAX_RETRIES = 3;
 const MAX_WAIT_MS = 10000;
@@ -68,10 +71,12 @@ interface MbRelease {
   disambiguation?: string;
   'track-count'?: number;
   'artist-credit'?: MbCredit[];
-  'label-info'?: { label?: { id?: string; name?: string } | null }[];
+  'label-info'?: { 'catalog-number'?: string | null; label?: { id?: string; name?: string } | null }[];
+  barcode?: string | null;
   media?: MbMedium[];
   genres?: MbGenre[];
-  'release-group'?: { id?: string; genres?: MbGenre[] };
+  status?: string;
+  'release-group'?: { id?: string; genres?: MbGenre[]; 'primary-type'?: string | null; 'secondary-types'?: string[] };
   'cover-art-archive'?: { front?: boolean };
 }
 
@@ -107,6 +112,11 @@ function genresOf(r: MbRelease): string[] {
     .slice(0, 3);
 }
 
+function catalogNumbersOf(r: MbRelease): string[] {
+  const numbers = (r['label-info'] ?? []).map((l) => l['catalog-number']).filter((n): n is string => !!n && n !== '[none]');
+  return [...new Set(numbers)];
+}
+
 function trackCount(r: MbRelease): number {
   return r['track-count'] ?? (r.media ?? []).reduce((n, m) => n + (m['track-count'] ?? m.tracks?.length ?? 0), 0);
 }
@@ -120,6 +130,8 @@ export function toCandidate(r: MbRelease): ReleaseCandidate {
     country: r.country || undefined,
     format: formatOf(r.media),
     label: labelsOf(r).join(', ') || undefined,
+    catalogNumber: catalogNumbersOf(r).join(', ') || undefined,
+    barcode: r.barcode || undefined,
     trackCount: trackCount(r),
     disambiguation: r.disambiguation || undefined,
     score: r.score,
@@ -184,11 +196,58 @@ export function toDetails(r: MbRelease): ReleaseDetails {
 /** Escapes text for a quoted Lucene phrase. */
 const phrase = (s: string) => `"${s.replace(/[\\"]/g, '\\$&')}"`;
 
-export function searchQuery(q: LookupQuery): string {
+/**
+ * The search to run: releases by album (and artist), or, for a song without an album, recordings by title (and
+ * artist), whose results list the releases they appear on.
+ */
+export function searchQuery(q: LookupQuery): { kind: 'release' | 'recording'; query: string } {
+  const album = q.album?.trim();
+  const title = q.title?.trim();
+  const kind = !album && title ? 'recording' : 'release';
   const parts: string[] = [];
-  if (q.album?.trim()) parts.push(`release:${phrase(q.album.trim())}`);
+  if (kind === 'release' && album) parts.push(`release:${phrase(album)}`);
+  if (kind === 'recording') parts.push(`recording:${phrase(title!)}`);
   if (q.artist?.trim()) parts.push(`artist:${phrase(q.artist.trim())}`);
-  return parts.join(' AND ');
+  return { kind, query: parts.join(' AND ') };
+}
+
+interface MbRecording {
+  score?: number;
+  'artist-credit'?: MbCredit[];
+  releases?: MbRelease[];
+}
+
+/**
+ * The releases of recording search results, once each, with the recording's score and artist when missing. Best
+ * first: releases by the searched artist, then official studio albums (not compilations, live albums or singles),
+ * then the oldest, so the album the song first came out on leads; the source's score only breaks ties (every live
+ * recording of a song matches its title as well as the studio one does).
+ */
+export function releasesOfRecordings(recordings: MbRecording[], artist = ''): ReleaseCandidate[] {
+  const seen = new Set<string>();
+  const wanted = artist.trim().toLowerCase();
+  const list: { c: ReleaseCandidate; rank: number[] }[] = [];
+  for (const rec of recordings) {
+    for (const r of rec.releases ?? []) {
+      if (seen.has(r.id)) continue;
+      seen.add(r.id);
+      const c = toCandidate({ ...r, score: rec.score, 'artist-credit': r['artist-credit'] ?? rec['artist-credit'] });
+      const group = r['release-group'];
+      const studioAlbum = group?.['primary-type'] === 'Album' && !group['secondary-types']?.length;
+      list.push({
+        c,
+        rank: [
+          wanted && c.artist.toLowerCase() !== wanted ? 1 : 0,
+          studioAlbum ? 0 : 1,
+          r.status && r.status !== 'Official' ? 1 : 0,
+          Number((r.date ?? '9999').slice(0, 4)) || 9999,
+          -(rec.score ?? 0),
+        ],
+      });
+    }
+  }
+  const cmp = (a: number[], b: number[]) => a.reduce((d, x, i) => d || x - b[i], 0);
+  return list.sort((a, b) => cmp(a.rank, b.rank)).map(({ c }) => c);
 }
 
 /** Best results first: the source's score, then the releases whose track count is closest to the songs'. */
@@ -269,9 +328,16 @@ export function musicBrainz(opts: MusicBrainzOptions): TagSource {
     homepage: HOMEPAGE,
 
     async searchReleases(q, signal) {
-      const query = searchQuery(q);
+      const { kind, query } = searchQuery(q);
       if (!query) return [];
-      const url = `${API}/release?fmt=json&limit=${SEARCH_LIMIT}&query=${encodeURIComponent(query)}`;
+      // A song has many recordings with the same score (live versions, remasters), returned in no fixed order, so
+      // title searches ask for the most MusicBrainz allows and the ranking below picks the album versions.
+      const limit = kind === 'recording' ? RECORDING_LIMIT : SEARCH_LIMIT;
+      const url = `${API}/${kind}?fmt=json&limit=${limit}&query=${encodeURIComponent(query)}`;
+      if (kind === 'recording') {
+        const data = await json<{ recordings?: MbRecording[] }>(url, signal);
+        return releasesOfRecordings(data.recordings ?? [], q.artist).slice(0, RECORDING_RESULTS);
+      }
       const data = await json<{ releases?: MbRelease[] }>(url, signal);
       return rankCandidates((data.releases ?? []).map(toCandidate), q.trackCount);
     },

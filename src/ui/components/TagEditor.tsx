@@ -7,8 +7,10 @@ import { useApp } from '../app-context';
 import { runEditJob } from '../edit-job';
 import { errorMessage } from '../i18n/errors';
 import { fieldLabel, joinValues, KNOWN_FIELDS, LONG_FIELDS, splitValues } from '../i18n/fieldLabel';
+import { leadingNumber } from '../lookup-model';
 import { EditErrors, ProgressBar, useEditDoneToast } from './edit-common';
 import { AlbumIcon, CloseIcon, PlusIcon, TrashIcon, UndoIcon } from './icons';
+import { LookupDialog, type LookupDialogGroup, type LookupFill } from './LookupDialog';
 
 type FieldState = { mode: 'set'; text: string } | { mode: 'remove' };
 type CoverState = { action: 'keep' } | { action: 'remove' } | { action: 'replace'; mime: string; data: string; preview: string };
@@ -45,6 +47,9 @@ export function TagEditor({ trackIds }: { trackIds: number[] }) {
   const [finished, setFinished] = useState<EditStatus | null>(null);
   const [saveError, setSaveError] = useState<unknown>(null);
   const fileInput = useRef<HTMLInputElement>(null);
+  // Online lookup for a single song (FR-55): fills the fields as unsaved changes.
+  const [lookupGroup, setLookupGroup] = useState<LookupDialogGroup | null>(null);
+  const [lookupNote, setLookupNote] = useState<string | null>(null);
 
   useEffect(() => {
     api.readForEdit(trackIds).then((r) => setFiles(r.files), setLoadError);
@@ -55,9 +60,9 @@ export function TagEditor({ trackIds }: { trackIds: number[] }) {
   const running = status?.state === 'running';
   const close = () => !running && openEditor(null);
 
-  // Escape closes the dialog.
+  // Escape closes the dialog (the lookup window, when open, handles it first).
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && close();
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && !lookupGroup && close();
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
   });
@@ -115,6 +120,71 @@ export function TagEditor({ trackIds }: { trackIds: number[] }) {
       setCover({ action: 'replace', mime: file.type, data: url.slice(url.indexOf(',') + 1), preview: url });
     };
     reader.readAsDataURL(file);
+  };
+
+  // --- Online lookup (single song) ---
+  const sources = editing?.sources ?? [];
+  const canLookup = editable.length === 1 && sources.length > 0 && !!editing?.editing;
+  /** What the field shows now: the typed value, or the file's. */
+  const currentText = (key: string) => {
+    const state = form[key];
+    return state?.mode === 'set' ? state.text : state?.mode === 'remove' ? '' : summarize(editable, key).text;
+  };
+  const openLookup = () => {
+    const file = editable[0];
+    if (!file) return;
+    setLookupNote(null);
+    setLookupGroup({
+      key: String(file.trackId),
+      album: currentText('ALBUM'),
+      artist: currentText('ALBUMARTIST') || currentText('ARTIST'),
+      rows: [],
+      songs: [{
+        trackId: file.trackId,
+        name: file.path.split(/[\\/]/).pop() ?? file.path,
+        title: currentText('TITLE'),
+        track: leadingNumber(currentText('TRACKNUMBER')),
+        disc: leadingNumber(currentText('DISCNUMBER')),
+        hasCover: !!file.cover,
+      }],
+    });
+  };
+  const fillFromLookup = (_group: LookupDialogGroup, fill: LookupFill) => {
+    const file = editable[0];
+    const i = fill.match[file.trackId];
+    const track = i == null ? undefined : fill.release.tracks[i];
+    let changed = 0;
+    if (track) {
+      const values = { ...fill.release.fields, ...track.fields };
+      const next = { ...form };
+      const newKeys: string[] = [];
+      for (const [key, list] of Object.entries(values)) {
+        const text = joinValues(list);
+        if (!text || text === currentText(key)) continue;
+        if (!fields.main.includes(key) && !fields.others.includes(key)) newKeys.push(key);
+        next[key] = { mode: 'set', text };
+        changed++;
+      }
+      setForm(next);
+      if (newKeys.length) setAdded((a) => [...a, ...newKeys]);
+    }
+    if (fill.useCover) {
+      setCoverError(null);
+      fetch(api.lookupCoverUrl({ source: fill.source, releaseId: fill.release.id }))
+        .then((res) => (res.ok ? res.blob() : Promise.reject(new Error(String(res.status)))))
+        .then(
+          (blob) => {
+            const reader = new FileReader();
+            reader.onload = () => {
+              const url = String(reader.result);
+              setCover({ action: 'replace', mime: blob.type === 'image/png' ? 'image/png' : 'image/jpeg', data: url.slice(url.indexOf(',') + 1), preview: url });
+            };
+            reader.readAsDataURL(blob);
+          },
+          () => setCoverError(t('lookup.coverFailed')),
+        );
+    }
+    setLookupNote(track || fill.useCover ? t('lookup.filledEditor', { count: changed }) : t('lookup.noTrackChosen'));
   };
 
   const request = (): TagEditRequest | null => {
@@ -212,12 +282,24 @@ export function TagEditor({ trackIds }: { trackIds: number[] }) {
             <h2 className="ellipsis">{files ? title : t('common.loading')}</h2>
             {editable.length === 1 && <div className="muted small mono ellipsis">{editable[0].path}</div>}
           </div>
-          <button className="icon-btn" onClick={close} aria-label={t('common.close')} disabled={running}>
-            <CloseIcon />
-          </button>
+          <div className="row">
+            {canLookup && (
+              <button className="btn small" onClick={openLookup} disabled={running} title={t('lookup.openHintOne')}>
+                {t('lookup.open')}
+              </button>
+            )}
+            <button className="icon-btn" onClick={close} aria-label={t('common.close')} disabled={running}>
+              <CloseIcon />
+            </button>
+          </div>
         </div>
 
         <div className="modal-body">
+          {lookupNote && (
+            <div className="info-box small" role="status">
+              {lookupNote}
+            </div>
+          )}
           {loadError != null && <div className="error-box">{errorMessage(loadError)}</div>}
           {editing && !editing.editing && <div className="error-box">{t('errors.READ_ONLY')}</div>}
           {unreadable.length > 0 && (
@@ -329,6 +411,7 @@ export function TagEditor({ trackIds }: { trackIds: number[] }) {
           </div>
         </div>
       </div>
+      {lookupGroup && <LookupDialog groups={[lookupGroup]} sources={sources} onFill={fillFromLookup} onClose={() => setLookupGroup(null)} />}
     </div>
   );
 }

@@ -17,7 +17,7 @@ import { LookupError, LookupService, type CoverImage, type LookupSong } from './
 import { MBID, musicBrainz } from './musicbrainz.js';
 import { Scanner } from './scanner.js';
 import {
-  blankCount, getAlbum, getFilterKeys, searchTrackIds, getTrack, listTagKeys, numericRange, search, tagValues, type SearchRequest,
+  blankCount, getAlbum, getFilterKeys, searchTrackIds, SONG_SORT_KEYS, TAG_COLUMN_PREFIX, trackTagValues, getTrack, listTagKeys, numericRange, search, tagValues, type SearchRequest,
   type SortDir, type ValueSort,
 } from './search.js';
 
@@ -60,7 +60,16 @@ export interface UiSettings {
   accent: string;
   /** Online tag lookup (FR-56): off until the user turns it on. */
   onlineLookup: boolean;
+  /** Song list columns in order (BL-5): built-in ids or "tag:<key>"; width in pixels, or null for automatic. */
+  songColumns: { id: string; width: number | null }[];
+  /** Song order chosen by clicking a column header. */
+  songSort: { key: string; dir: SortDir };
+  /** Order of the Albums section on the search page. */
+  albumSort: 'artist' | 'album' | 'year' | 'recent';
 }
+
+export const DEFAULT_SONG_COLUMNS: UiSettings['songColumns'] = ['title', 'artist', 'album', 'year', 'time'].map((id) => ({ id, width: null }));
+const MAX_SONG_COLUMNS = 40;
 
 export const DEFAULT_EDITOR_FIELDS = ['TITLE', 'ALBUM', 'ARTIST', 'GENRE', 'DATE', 'TRACKNUMBER', 'MOOD', 'BPM'];
 
@@ -76,6 +85,9 @@ const DEFAULT_UI_SETTINGS: UiSettings = {
   accent: 'blue',
   customColors: null,
   onlineLookup: false,
+  songColumns: DEFAULT_SONG_COLUMNS,
+  songSort: { key: 'artist', dir: 'asc' },
+  albumSort: 'artist',
 };
 
 function getUiSettings(db: DB): UiSettings {
@@ -91,6 +103,18 @@ const MIME: Record<string, string> = {
 const SORT_BY = { enum: ['count', 'name'] } as const;
 const SORT_DIR = { enum: ['asc', 'desc'] } as const;
 const HEX_COLOR = { type: 'string', pattern: '^#[0-9a-fA-F]{6}$' } as const;
+// A song-list column: a built-in id, or "tag:" and any tag key.
+const SONG_COLUMN_ID = {
+  type: 'string',
+  maxLength: 204,
+  pattern: `^(${SONG_SORT_KEYS.join('|')}|${TAG_COLUMN_PREFIX}.+)$`,
+} as const;
+const SONG_SORT = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['key', 'dir'],
+  properties: { key: SONG_COLUMN_ID, dir: SORT_DIR },
+} as const;
 const SOURCE_ID = { type: 'string', pattern: '^[a-z0-9-]{1,40}$' } as const;
 // Release ids are kept to MusicBrainz ids for now; a new source with other ids widens this.
 const RELEASE_ID = { type: 'string', pattern: MBID.source } as const;
@@ -165,6 +189,7 @@ export function createApp(opts: AppOptions): { app: FastifyInstance; scanner: Sc
       q: { type: 'string', maxLength: 500 },
       types: { type: 'array', items: { enum: ['song', 'album'] } },
       sort: { enum: ['artist', 'title', 'album', 'year', 'recent'] },
+      songSort: SONG_SORT,
       limit: { type: 'integer', minimum: 1, maximum: 500 },
       offset: { type: 'integer', minimum: 0 },
       filters: {
@@ -186,6 +211,25 @@ export function createApp(opts: AppOptions): { app: FastifyInstance; scanner: Sc
     },
   } as const;
   app.post<{ Body: SearchRequest }>('/api/search', { schema: { body: searchBody } }, async (req) => search(db, req.body ?? {}));
+
+  // Values of any tags for the songs shown in the song list (tag columns, BL-5).
+  app.post<{ Body: { ids: number[]; keys: string[] } }>(
+    '/api/tracks/tag-values',
+    {
+      schema: {
+        body: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['ids', 'keys'],
+          properties: {
+            ids: { type: 'array', maxItems: 1000, items: { type: 'integer' } },
+            keys: { type: 'array', maxItems: MAX_SONG_COLUMNS, items: { type: 'string', minLength: 1, maxLength: 200 } },
+          },
+        },
+      },
+    },
+    async (req) => ({ values: trackTagValues(db, req.body.ids, req.body.keys) }),
+  );
 
   // Ids of every matching song (up to the edit limit), to open search results in the table editor.
   app.post<{ Body: SearchRequest }>('/api/search/ids', { schema: { body: searchBody } }, async (req) =>
@@ -296,6 +340,19 @@ export function createApp(opts: AppOptions): { app: FastifyInstance; scanner: Sc
             },
             accent: { type: 'string', pattern: '^(#[0-9a-fA-F]{6}|[a-z]{1,20})$' },
             onlineLookup: { type: 'boolean' },
+            songColumns: {
+              type: 'array',
+              minItems: 1,
+              maxItems: MAX_SONG_COLUMNS,
+              items: {
+                type: 'object',
+                additionalProperties: false,
+                required: ['id', 'width'],
+                properties: { id: SONG_COLUMN_ID, width: { type: ['integer', 'null'], minimum: 40, maximum: 2000 } },
+              },
+            },
+            songSort: SONG_SORT,
+            albumSort: { enum: ['artist', 'album', 'year', 'recent'] },
           },
         },
       },
@@ -570,7 +627,7 @@ export function createApp(opts: AppOptions): { app: FastifyInstance; scanner: Sc
     if (!getUiSettings(db).onlineLookup) throw new LookupError('LOOKUP_OFF', 'Online lookup is turned off in Settings');
   }
 
-  app.post<{ Body: { source: string; artist?: string; album?: string; trackCount: number } }>(
+  app.post<{ Body: { source: string; artist?: string; album?: string; title?: string; trackCount: number } }>(
     '/api/lookup/search',
     {
       schema: {
@@ -582,6 +639,7 @@ export function createApp(opts: AppOptions): { app: FastifyInstance; scanner: Sc
             source: SOURCE_ID,
             artist: { type: 'string', maxLength: 500 },
             album: { type: 'string', maxLength: 500 },
+            title: { type: 'string', maxLength: 500 },
             trackCount: { type: 'integer', minimum: 0, maximum: MAX_FILES_PER_EDIT },
           },
         },

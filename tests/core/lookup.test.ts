@@ -7,7 +7,7 @@ import { openDatabase, type DB } from '../../src/core/db.js';
 import type { EditService } from '../../src/core/edits.js';
 import { addFolder } from '../../src/core/library.js';
 import { LookupError, LookupService, matchTracks, titleSimilarity, type ReleaseTrack, type TagSource } from '../../src/core/lookup.js';
-import { musicBrainz, rankCandidates, searchQuery, toDetails } from '../../src/core/musicbrainz.js';
+import { musicBrainz, rankCandidates, releasesOfRecordings, searchQuery, toCandidate, toDetails } from '../../src/core/musicbrainz.js';
 import { createApp } from '../../src/core/server.js';
 import { readCoverData, readTags } from '../../src/core/tag-editor.js';
 import { TINY_PNG, writeSampleLibrary } from '../helpers/fixtures.js';
@@ -113,8 +113,54 @@ describe('MusicBrainz data', () => {
   });
 
   it('builds a search from album and artist, escaping quotes', () => {
-    expect(searchQuery({ album: 'Say "Hi"', artist: ' A\\B ', trackCount: 3 })).toBe('release:"Say \\"Hi\\"" AND artist:"A\\\\B"');
-    expect(searchQuery({ album: ' ', trackCount: 3 })).toBe('');
+    expect(searchQuery({ album: 'Say "Hi"', artist: ' A\\B ', trackCount: 3 })).toEqual({
+      kind: 'release', query: 'release:"Say \\"Hi\\"" AND artist:"A\\\\B"',
+    });
+    expect(searchQuery({ album: ' ', trackCount: 3 }).query).toBe('');
+    // A single song without an album is found by its title; with an album, the title is not sent.
+    expect(searchQuery({ title: 'Velvet Circuit', artist: 'Neon', trackCount: 1 })).toEqual({
+      kind: 'recording', query: 'recording:"Velvet Circuit" AND artist:"Neon"',
+    });
+    expect(searchQuery({ album: 'Night', title: 'Velvet Circuit', trackCount: 1 })).toEqual({ kind: 'release', query: 'release:"Night"' });
+  });
+
+  it('shows catalog numbers and the barcode, which tell editions apart', () => {
+    const c = toCandidate({
+      ...MB_RELEASE,
+      barcode: '0724384260927',
+      'label-info': [{ 'catalog-number': 'NODATA 02', label: { name: 'Parlophone' } }, { 'catalog-number': '[none]', label: null }],
+    });
+    expect(c).toMatchObject({ catalogNumber: 'NODATA 02', barcode: '0724384260927', label: 'Parlophone' });
+    expect(toCandidate({ ...MB_RELEASE, barcode: '' }).barcode).toBeUndefined();
+  });
+
+  it('lists each release of recording results once, with the recording artist when the release has none', () => {
+    const credit = [{ name: 'Neon Collective', artist: { id: 'a1', name: 'Neon Collective' } }];
+    const list = releasesOfRecordings([
+      { score: 100, 'artist-credit': credit, releases: [{ id: 'r1', title: 'Night', 'track-count': 9 }, { id: 'r2', title: 'Best Of', 'track-count': 20 }] },
+      { score: 80, releases: [{ id: 'r1', title: 'Night' }] },
+    ]);
+    expect(list.map((c) => [c.id, c.artist, c.score, c.trackCount])).toEqual([['r1', 'Neon Collective', 100, 9], ['r2', 'Neon Collective', 100, 20]]);
+
+    // The original studio album by the searched artist comes before compilations, live albums and others' releases.
+    const nc = credit;
+    const va = [{ name: 'Various Artists' }];
+    const ranked = releasesOfRecordings(
+      [
+        {
+          score: 100,
+          'artist-credit': nc,
+          releases: [
+            { id: 'comp', title: 'Chillout', date: '2002', 'artist-credit': va, 'release-group': { 'primary-type': 'Album', 'secondary-types': ['Compilation'] } },
+            { id: 'live', title: 'Live', date: '1999', 'release-group': { 'primary-type': 'Album', 'secondary-types': ['Live'] } },
+            { id: 'reissue', title: 'Night', date: '2009', status: 'Official', 'release-group': { 'primary-type': 'Album' } },
+            { id: 'original', title: 'Night', date: '1998', status: 'Official', 'release-group': { 'primary-type': 'Album', 'secondary-types': [] } },
+          ],
+        },
+      ],
+      'neon collective',
+    );
+    expect(ranked.map((c) => c.id)).toEqual(['original', 'reissue', 'live', 'comp']);
   });
 
   it('ranks by score, then by the closest track count', () => {

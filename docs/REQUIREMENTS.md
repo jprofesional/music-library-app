@@ -125,10 +125,12 @@ music library (mostly MP3).
 - **FR-55** **Look up online** in the table editor finds the album of the selected rows (or all rows) in MusicBrainz.
   Songs are grouped by album and album artist (by folder when they have no album), and each album is looked up in
   turn. The search starts from the album and artist in the table and can be changed. Results show title, artist,
-  year, country, format, track count, label and disambiguation; releases with the same number of tracks as the songs
-  come first and are highlighted.
+  year, country, format, track count, label, catalog numbers, barcode and disambiguation; releases with the same
+  number of tracks as the songs come first and are highlighted. The single-song tag editor has the same **Look up
+  online** button: the chosen values fill its fields as unsaved changes (each can be undone), and a song without an
+  album can be searched by its title, which lists the releases it appears on.
 - **FR-56** Online lookup is off by default. The first use explains what is sent (the searched album and artist
-  names and the chosen release id, nothing else) and offers to turn it on; Settings has the same switch. While it is
+  names, or a single song's title, and the chosen release id, nothing else) and offers to turn it on; Settings has the same switch. While it is
   off, the core refuses every lookup. MusicBrainz is asked at most once per second, and the app identifies itself by
   name, version and project page only.
 - **FR-57** After a release is picked, each song is paired with a track: by disc and track number, then by title and
@@ -161,6 +163,26 @@ music library (mostly MP3).
   sections), Settings shows a warning.
 - **FR-64** A **Restore default** button sets the scheme back to Follow the system and the accent to Blue. The Custom
   colors are kept for later.
+
+### 2.8 Song list (from backlog BL-5)
+- **FR-65** The song list's columns can be chosen: Title, Artist, Album, Album Artist, Track #, Disc #, Year, Genre,
+  Time, File name, Folder, Format, Bitrate and Date added, plus **any tag** found in the library (Mood, BPM, Label,
+  custom tags...). The default is Title, Artist, Album, Year, Time.
+- **FR-66** Columns are arranged in the list itself: drag a header to move its column, drag a header's edge to resize
+  it (double-click the edge for automatic width), and right-click a header (or use the ⋯ button) for the column
+  menu: show or hide columns, move them with buttons (keyboard-friendly), add any tag as a column, and **Reset to
+  default**.
+- **FR-67** Clicking a header sorts by that column, clicking again reverses it. Blanks always go last. Numbers and
+  dates sort as numbers (Date added starts newest first); text ignores case; a tag with several values sorts by its
+  first. On the search page this replaces the "Sort by" menu for songs; the Albums section keeps a small sort menu
+  of its own (Artist, Album, Year, Recently added).
+- **FR-68** One layout is used everywhere (search page, album pages, playlists), and the layout and both sorts are
+  remembered. Album pages leave out the Album column. Album pages and playlists sort in the page, and a third click
+  goes back to their own order; a playlist can only be reordered in its own order.
+- **FR-69** Each song records when it was added to the library ("Date added"). Songs already in the library when this
+  was introduced get the date their library folder was added. Sorting stays fast with a million songs (NFR-4): built-in
+  columns well under 300 ms, any tag in a few milliseconds through indexes (text values longer than 120 characters,
+  such as lyrics, sort with the blanks).
 
 ## 3. Non-functional requirements
 

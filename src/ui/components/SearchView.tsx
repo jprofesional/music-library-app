@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { api, type ResultType, type SearchResponse, type SortKey, type TagFilter, type TagKey } from '../api';
+import { api, type AlbumSortKey, type ResultType, type SearchResponse, type TagFilter, type TagKey } from '../api';
 import { useApp } from '../app-context';
 import { errorMessage } from '../i18n/errors';
 import { useNumberFormat } from '../i18n/format';
@@ -12,17 +12,19 @@ import { AddQueueIcon, PlayIcon, SearchIcon, TableIcon } from './icons';
 import { SongTable } from './SongTable';
 
 const PAGE = 60;
-const SORT_KEYS: SortKey[] = ['artist', 'album', 'title', 'year', 'recent'];
+const ALBUM_SORTS: AlbumSortKey[] = ['artist', 'album', 'year', 'recent'];
 
 export function SearchView() {
-  const { libraryVersion, go, editing, openTable, notify } = useApp();
+  const { libraryVersion, go, editing, openTable, notify, ui, saveUi } = useApp();
   const { t } = useTranslation();
   const nf = useNumberFormat();
   const player = usePlayer();
   const [q, setQ] = useState('');
   const [filters, setFilters] = useState<TagFilter[]>([]);
   const [types, setTypes] = useState<ResultType[]>(['album', 'song']);
-  const [sort, setSort] = useState<SortKey>('artist');
+  // Songs are sorted by clicking a column header (BL-5); albums have their own small menu. Both are remembered.
+  const songSort = ui.songSort;
+  const sort = ui.albumSort;
   const [res, setRes] = useState<SearchResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<unknown>(null);
@@ -42,7 +44,7 @@ export function SearchView() {
     setLoading(true);
     const timer = setTimeout(async () => {
       try {
-        const r = await api.search({ q, filters, types, sort, limit: PAGE });
+        const r = await api.search({ q, filters, types, sort, songSort, limit: PAGE });
         if (id === reqId.current) {
           setRes(r);
           setError(null);
@@ -54,11 +56,12 @@ export function SearchView() {
       }
     }, 200);
     return () => clearTimeout(timer);
-  }, [q, filters, types, sort, libraryVersion]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [q, filters, types, sort, songSort.key, songSort.dir, libraryVersion]);
 
   const loadMore = async (type: ResultType) => {
     const offset = type === 'song' ? (res?.songs?.items.length ?? 0) : (res?.albums?.items.length ?? 0);
-    const more = await api.search({ q, filters, types: [type], sort, limit: PAGE, offset });
+    const more = await api.search({ q, filters, types: [type], sort, songSort, limit: PAGE, offset });
     setRes((r) =>
       r && type === 'song'
         ? { ...r, songs: { total: more.songs!.total, items: [...r.songs!.items, ...more.songs!.items] } }
@@ -66,11 +69,11 @@ export function SearchView() {
     );
   };
 
-  const allMatchingSongs = async () => (await api.search({ q, filters, types: ['song'], sort, limit: 500 })).songs!.items;
+  const allMatchingSongs = async () => (await api.search({ q, filters, types: ['song'], songSort, limit: 500 })).songs!.items;
   // Opens every matching song (up to the edit limit) in the table editor.
   const editAllInTable = async () => {
     try {
-      const { ids, total } = await api.searchIds({ q, filters, sort });
+      const { ids, total } = await api.searchIds({ q, filters, songSort });
       if (total > ids.length) notify(t('tableEditor.tooMany', { count: ids.length, total }));
       if (ids.length) openTable(ids);
     } catch (e) {
@@ -94,16 +97,6 @@ export function SearchView() {
           />
           {loading && <span className="spinner" aria-label={t('search.searching')} />}
         </div>
-        <label className="sort">
-          {t('search.sortBy')}
-          <select value={sort} onChange={(e) => setSort(e.target.value as SortKey)}>
-            {SORT_KEYS.map((key) => (
-              <option key={key} value={key}>
-                {t(`search.sort.${key}`)}
-              </option>
-            ))}
-          </select>
-        </label>
       </div>
       <FilterBar tagKeys={tagKeys} filterKeys={filterKeys} filters={filters} onFilters={setFilters} types={types} onTypes={setTypes} />
 
@@ -125,6 +118,16 @@ export function SearchView() {
                 <h2>
                   {t('search.albums')} <span className="count">{nf(res.albums.total)}</span>
                 </h2>
+                <label className="sort">
+                  {t('search.sortBy')}
+                  <select value={sort} onChange={(e) => saveUi({ albumSort: e.target.value as AlbumSortKey })}>
+                    {ALBUM_SORTS.map((key) => (
+                      <option key={key} value={key}>
+                        {t(`search.sort.${key}`)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
               </div>
               {res.albums.items.length ? <AlbumGrid albums={res.albums.items} /> : <div className="muted pad">{t('search.noAlbums')}</div>}
               {res.albums.items.length < res.albums.total && (
@@ -156,7 +159,11 @@ export function SearchView() {
                   </div>
                 )}
               </div>
-              {res.songs.items.length ? <SongTable tracks={res.songs.items} /> : <div className="muted pad">{t('search.noSongs')}</div>}
+              {res.songs.items.length ? (
+                <SongTable tracks={res.songs.items} sort={songSort} onSort={(s) => saveUi({ songSort: s })} />
+              ) : (
+                <div className="muted pad">{t('search.noSongs')}</div>
+              )}
               {res.songs.items.length < res.songs.total && (
                 <button className="btn more" onClick={() => loadMore('song')}>
                   {t('search.moreSongs')}

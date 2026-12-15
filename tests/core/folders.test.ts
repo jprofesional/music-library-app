@@ -122,7 +122,7 @@ describe('folder filter in search', () => {
 });
 
 describe('upgrading an existing library', () => {
-  it('fills the folder table and adds the folder filter to saved filters', () => {
+  it('fills the folder table, adds the folder filter to saved filters and dates the songs', () => {
     const file = join(dir, 'lib.db');
     let old = openDatabase(file);
     addFolder(old, music);
@@ -134,7 +134,8 @@ describe('upgrading an existing library', () => {
     // Turn it back into a version 2 database, as left by the previous release.
     old.exec(`
       DROP TRIGGER dirs_track_insert; DROP TRIGGER dirs_track_delete; DROP TRIGGER dirs_track_move;
-      DROP TABLE dirs; DROP INDEX tracks_dir; ALTER TABLE tracks DROP COLUMN dir; PRAGMA user_version = 2;
+      DROP TABLE dirs; DROP INDEX tracks_dir; ALTER TABLE tracks DROP COLUMN dir; ALTER TABLE tracks DROP COLUMN added_at;
+      UPDATE folders SET added_at = '2026-01-02 03:04:05'; PRAGMA user_version = 2;
     `);
     setSetting(old, 'filterKeys', ['genre', 'year']);
     old.close();
@@ -142,6 +143,8 @@ describe('upgrading an existing library', () => {
     old = openDatabase(file);
     expect(getSetting(old, 'filterKeys', [])).toEqual(['@folder', 'genre', 'year']);
     expect(listFolderChildren(old, music).map((f) => [f.name, f.songs])).toEqual([['A', 1]]);
+    // Version 4: songs already in the library count as added when their folder was added.
+    expect(old.prepare('SELECT added_at FROM tracks').get()).toEqual({ added_at: Date.UTC(2026, 0, 2, 3, 4, 5) / 1000 });
     old.close();
   });
 });

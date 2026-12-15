@@ -35,9 +35,9 @@ export class TrackIndexer {
   constructor(db: DB) {
     this.insertTrack = db.prepare(`
       INSERT INTO tracks(folder_id, path, rel_path, filename, size, mtime, format, duration, bitrate, title, artist,
-        album, album_artist, album_id, track_no, disc_no, year, genre, scan_id, error)
+        album, album_artist, album_id, track_no, disc_no, year, genre, scan_id, error, added_at)
       VALUES ($folder_id, $path, $rel_path, $filename, $size, $mtime, $format, $duration, $bitrate, $title, $artist,
-        $album, $album_artist, $album_id, $track_no, $disc_no, $year, $genre, $scan_id, $error)
+        $album, $album_artist, $album_id, $track_no, $disc_no, $year, $genre, $scan_id, $error, unixepoch())
       RETURNING id`);
     this.updateTrack = db.prepare(`
       UPDATE tracks SET folder_id=$folder_id, path=$path, rel_path=$rel_path, filename=$filename, size=$size,

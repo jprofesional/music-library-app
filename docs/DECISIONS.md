@@ -117,3 +117,22 @@
 - **Tag names:** MusicBrainz ids use TagLib's names (`MUSICBRAINZ_TRACKID` for the recording id, `MUSICBRAINZ_ALBUMID`,
   `MUSICBRAINZ_RELEASETRACKID`...), which TagLib writes the way Picard does (UFID and TXXX frames in MP3). The year is
   written as the year only; the disc number only for multi-disc releases.
+
+## ADR-9 (2026-12-15): Song list columns: one layout, sorted on the server, tags through indexes
+- **One layout everywhere**, stored with the UI settings (`songColumns`, `songSort`, `albumSort`). Columns are
+  built-in ids or `tag:<key>` for any tag; widths are pixels or automatic.
+- **Where sorting happens:** the search page pages through results, so the core sorts (`songSort` in the search
+  request, also used by Play all and Edit all in table). Album pages and playlists hold all their songs, so they sort
+  in the page with the same rules (blanks last, numbers as numbers, first value of a tag).
+- **Sorting by a tag:** a song's value is its first value of that tag: the number for numeric tags (`tag_keys.numeric`),
+  else the text ignoring case. For the whole library the core reads an index in order (`tags_key_num`, and the new
+  `tags_key_text` on short text values) instead of working out every song's value: about 10 ms instead of 1.2 s on a
+  million songs. Filtered or searched lists use a per-song value, which is fast on smaller sets. Both give the same
+  order, which a test checks. Text values over 120 characters (lyrics, long comments) are left out of the index to
+  keep it small, and sort with the blanks.
+- **Tag values to show** come from `POST /api/tracks/tag-values` for the songs on screen, so the search request and
+  the album and playlist calls stay unchanged.
+- **Date added:** schema version 4 adds `tracks.added_at` (set when a song is first scanned); songs already in the
+  library take their folder's date. "Recently added" still exists, as the Date added column and in the albums menu.
+- **Moving columns** uses mouse events (as in the table editor) rather than HTML drag and drop, so a click without
+  movement still sorts and the drag works the same in every browser engine.

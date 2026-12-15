@@ -12,6 +12,8 @@ import type { FieldMap } from './tag-editor.js';
 export interface LookupQuery {
   artist?: string;
   album?: string;
+  /** Song title: used only when there is no album, to find the releases a single song appears on. */
+  title?: string;
   /** Number of songs being looked up together (results with the same track count come first). */
   trackCount: number;
 }
@@ -27,6 +29,9 @@ export interface ReleaseCandidate {
   /** E.g. "CD", "2×CD", "Digital Media". */
   format?: string;
   label?: string;
+  /** Catalog numbers and barcode, which tell apart editions that otherwise look the same. */
+  catalogNumber?: string;
+  barcode?: string;
   trackCount: number;
   /** Extra text that sets this release apart, e.g. "deluxe edition". */
   disambiguation?: string;

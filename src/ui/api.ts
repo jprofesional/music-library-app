@@ -18,6 +18,8 @@ export interface Track {
   duration: number | null;
   format: string | null;
   bitrate: number | null;
+  /** Unix time (seconds) the song was added to the library. */
+  added_at?: number | null;
 }
 
 export interface Album {
@@ -63,10 +65,27 @@ export interface SearchRequest {
   q?: string;
   filters?: TagFilter[];
   types?: ResultType[];
+  /** Album order (and song order when songSort is not given). */
   sort?: SortKey;
+  /** Song order by column (BL-5). */
+  songSort?: SongSort;
   limit?: number;
   offset?: number;
 }
+
+/** Song list column (BL-5): a built-in id or "tag:<key>". */
+export interface SongColumn {
+  id: string;
+  /** Pixels, or null for automatic. */
+  width: number | null;
+}
+
+export interface SongSort {
+  key: string;
+  dir: SortDir;
+}
+
+export type AlbumSortKey = 'artist' | 'album' | 'year' | 'recent';
 
 export interface SearchResponse {
   songs?: { total: number; items: Track[] };
@@ -151,6 +170,8 @@ export interface ReleaseCandidate {
   country?: string;
   format?: string;
   label?: string;
+  catalogNumber?: string;
+  barcode?: string;
   trackCount: number;
   disambiguation?: string;
   score?: number;
@@ -247,7 +268,15 @@ export interface UiSettings {
   customColors: CustomColors | null;
   /** Online tag lookup (FR-56), off until the user turns it on. */
   onlineLookup: boolean;
+  /** Song list columns, in order (BL-5). */
+  songColumns: SongColumn[];
+  /** Song order chosen by clicking a column header. */
+  songSort: SongSort;
+  /** Order of the Albums section on the search page. */
+  albumSort: AlbumSortKey;
 }
+
+export const DEFAULT_SONG_COLUMNS: SongColumn[] = ['title', 'artist', 'album', 'year', 'time'].map((id) => ({ id, width: null }));
 
 export type ValueSort = 'count' | 'name';
 export type SortDir = 'asc' | 'desc';
@@ -267,6 +296,9 @@ export const DEFAULT_UI_SETTINGS: UiSettings = {
   accent: 'blue',
   customColors: null,
   onlineLookup: false,
+  songColumns: DEFAULT_SONG_COLUMNS,
+  songSort: { key: 'artist', dir: 'asc' },
+  albumSort: 'artist',
 };
 
 /** What the desktop app can do about updates. */
@@ -319,6 +351,9 @@ export const api = {
   /** Ids of every matching song, up to the edit limit. */
   searchIds: (req: SearchRequest) => request<{ ids: number[]; total: number }>('POST', '/api/search/ids', req),
   tags: () => request<{ keys: TagKey[]; filterKeys: string[] }>('GET', '/api/tags'),
+  /** Values of tag columns for the listed songs: values[trackId][key]. */
+  trackTagValues: (ids: number[], keys: string[]) =>
+    request<{ values: Record<number, Record<string, string[]>> }>('POST', '/api/tracks/tag-values', { ids, keys }),
   tagValues: (key: string, prefix: string, sort: ValueSort, dir: SortDir) =>
     request<{ values: { value: string; count: number }[]; blank: number; range: { min: number | null; max: number | null } }>(
       'GET',
@@ -351,7 +386,7 @@ export const api = {
   saveTags: (req: TagEditRequest) => request<EditStatus>('POST', '/api/edit/tags', req),
   /** Table editor: different values per song, one undoable batch. */
   saveTable: (items: TableSaveItem[]) => request<EditStatus>('POST', '/api/edit/table', { items }),
-  lookupSearch: (source: string, query: { artist?: string; album?: string; trackCount: number }) =>
+  lookupSearch: (source: string, query: { artist?: string; album?: string; title?: string; trackCount: number }) =>
     request<{ releases: ReleaseCandidate[] }>('POST', '/api/lookup/search', { source, ...query }),
   lookupRelease: (source: string, releaseId: string, songs: { trackId: number; title?: string; track?: number | null; disc?: number | null }[]) =>
     request<{ release: ReleaseDetails; match: Record<number, number | null> }>('POST', '/api/lookup/release', { source, releaseId, songs }),
