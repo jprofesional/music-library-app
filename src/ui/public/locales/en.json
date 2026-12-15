@@ -152,6 +152,60 @@
     "changed_one": "{{cells, number}} cells changed in {{count, number}} song",
     "changed_other": "{{cells, number}} cells changed in {{count, number}} songs"
   },
+  "lookup": {
+    "open": "Look up online",
+    "openHint": "Find the album in an online database and suggest tags for the selected rows (or all rows)",
+    "title": "Look up tags online",
+    "albums_one": "{{count, number}} album · {{songs}} songs",
+    "albums_other": "{{count, number}} albums · {{songs}} songs",
+    "albumList": "Albums to look up",
+    "noAlbum": "No album name",
+    "filled": "suggestions added",
+    "album": "Album",
+    "artist": "Artist",
+    "source": "Source",
+    "search": "Search",
+    "searching": "Searching {{source}}…",
+    "loadingRelease": "Loading the release…",
+    "waiting": "Waiting for the other album’s request to finish…",
+    "needNames": "These songs have no album or artist yet. Type what you know and search.",
+    "results": "Releases found",
+    "noResults": "Nothing found. Try fewer or different words.",
+    "tracks_one": "{{count, number}} track",
+    "tracks_other": "{{count, number}} tracks",
+    "coverAlt": "Front cover of the release",
+    "openAt": "Open at {{source}}",
+    "useCover_one": "Use this cover for the song",
+    "useCover_other": "Use this cover for these {{count, number}} songs",
+    "matchHint": "{{matched}} of {{count, number}} songs matched to a track. Check the pairs and fix any that are wrong; songs without a track get no suggestions.",
+    "song": "Song",
+    "track": "Track",
+    "trackFor": "Track for {{song}}",
+    "noTrack": "— No track —",
+    "back": "Back to results",
+    "fill": "Fill in suggestions",
+    "reviewTitle": "Suggestions to review",
+    "reviewCount_one": "{{count, number}} suggested value to review",
+    "reviewCount_other": "{{count, number}} suggested values to review",
+    "acceptSelected": "Accept selected",
+    "acceptSelectedHint": "Select cells, rows or a column header first",
+    "rejectSelected": "Reject selected",
+    "acceptAll": "Accept all",
+    "rejectAll": "Reject all",
+    "suggestedValue": "Suggested: {{value}} · Now: {{current}}",
+    "coverPending_one": "New cover for {{count, number}} song",
+    "coverPending_other": "New cover for {{count, number}} songs",
+    "coverRemove": "Don't save the cover",
+    "newCover": "New cover, saved with the other changes",
+    "notice": {
+      "intro": "Online lookup asks {{source}} for the album these songs belong to. Before turning it on:",
+      "sent": "What is sent: the album and artist names you search for, and the id of the release you pick. Song titles and track numbers are used on your computer only, to match songs to tracks.",
+      "notSent": "Nothing else leaves your computer: no file names, folders or other information about your library.",
+      "review": "Nothing is written by the lookup. Suggestions appear in the table to accept or reject, and only Save changes your files.",
+      "settings": "You can turn it off again in Settings. More about the source:",
+      "turnOn": "Turn on and continue"
+    }
+  },
   "album": {
     "label": "Album",
     "matchCount_one": "{{count, number}} of {{total, number}} song matches",
@@ -318,6 +372,12 @@
       "remove": "Remove {{field}}",
       "reset": "Restore defaults",
       "empty": "No tags selected: the first tab will only show the cover."
+    },
+    "lookup": {
+      "title": "Online tag lookup",
+      "description": "Find albums in MusicBrainz from the table editor and fill in titles, track numbers, artists, year, label, genre and covers. Only the album and artist names you search for, and the id of the release you pick, are sent. Off until you turn it on.",
+      "enable": "Allow online lookups",
+      "sources": "Sources:"
     }
   },
   "selection": {
@@ -451,7 +511,12 @@
     "INVALID_PATTERN_NO_FIELDS": "Add at least one field, e.g. {title}.",
     "INVALID_PATTERN_UNMATCHED_BRACE": "A “{” or “}” is missing.",
     "INVALID_PATTERN_DOT_FOLDER": "Folders named “.” or “..” are not allowed.",
-    "INVALID_PATTERN_OUTSIDE": "The new names would leave the library folder."
+    "INVALID_PATTERN_OUTSIDE": "The new names would leave the library folder.",
+    "LOOKUP_OFF": "Online lookup is turned off. Turn it on in Settings.",
+    "LOOKUP_UNAVAILABLE": "The online database could not be reached. Check your internet connection and try again in a moment.",
+    "LOOKUP_NOT_FOUND": "The online database doesn't have this release (any more).",
+    "LOOKUP_FAILED": "The online database sent an answer the app couldn't use. Try again later.",
+    "LOOKUP_UNKNOWN_SOURCE": "This online source is not available."
   },
   "tagLabels": {
     "custom": "{{name}} (custom)",
@@ -529,7 +594,13 @@
     "composersort": "Composer (sort)",
     "gapless": "Gapless",
     "podcast": "Podcast",
-    "playcounter": "Play Count"
+    "playcounter": "Play Count",
+    "musicbrainz_trackid": "MusicBrainz Recording ID",
+    "musicbrainz_releasetrackid": "MusicBrainz Track ID",
+    "musicbrainz_artistid": "MusicBrainz Artist ID",
+    "musicbrainz_albumid": "MusicBrainz Release ID",
+    "musicbrainz_albumartistid": "MusicBrainz Album Artist ID",
+    "musicbrainz_releasegroupid": "MusicBrainz Release Group ID"
   },
   "id3": {
     "AENC": "Audio encryption",

@@ -1,4 +1,4 @@
-// Settings for filter value sorting and for the tag editor's first tab.
+// Settings for filter value sorting, the tag editor's first tab and online tag lookup.
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { DEFAULT_EDITOR_FIELDS, type SortDir, type ValueSort } from '../api';
@@ -128,6 +128,35 @@ export function EditorFieldsSettings() {
           {t('settings.editorFields.reset')}
         </button>
       )}
+    </section>
+  );
+}
+
+/** Turns online tag lookup on or off (FR-56). Off by default: nothing is sent until the user allows it. */
+export function OnlineLookupSettings() {
+  const { t } = useTranslation();
+  const { ui, saveUi, editing } = useApp();
+  const sources = editing?.sources ?? [];
+  if (!sources.length) return null;
+  return (
+    <section className="card">
+      <h2>{t('settings.lookup.title')}</h2>
+      <p className="muted">{t('settings.lookup.description')}</p>
+      <label className="check-row">
+        <input type="checkbox" checked={ui.onlineLookup} onChange={(e) => saveUi({ onlineLookup: e.target.checked })} />
+        {t('settings.lookup.enable')}
+      </label>
+      <p className="muted small">
+        {t('settings.lookup.sources')}{' '}
+        {sources.map((s, i) => (
+          <span key={s.id}>
+            {i > 0 && ', '}
+            <a href={s.homepage} target="_blank" rel="noreferrer">
+              {s.name}
+            </a>
+          </span>
+        ))}
+      </p>
     </section>
   );
 }

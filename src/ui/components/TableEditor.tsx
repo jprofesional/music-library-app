@@ -9,12 +9,17 @@ import { errorMessage } from '../i18n/errors';
 import { fieldLabel, KNOWN_FIELDS } from '../i18n/fieldLabel';
 import { useNumberFormat } from '../i18n/format';
 import {
+  countSuggestions, dropSuggestions, groupRows, leadingNumber, mergeSuggestions, suggestedFields, suggestionsFor, takeSuggestions,
+  type Suggestions,
+} from '../lookup-model';
+import {
   applyChanges, autoNumber, cellText, changesFor, countEditedRows, fillDown, findReplace, isEdited, moveColumn, normRange, parseTsv,
-  pasteTargets, saveItems, toTsv, type CellChange, type Edits, type TableRow,
+  pasteTargets, saveItems, toTsv, type CellChange, type Edits, type PendingCovers, type TableRow,
 } from '../table-model';
 import { LONG_FIELDS } from '../values';
 import { EditErrors, ProgressBar, useEditDoneToast } from './edit-common';
 import { CloseIcon, EditIcon, PlusIcon, UndoIcon } from './icons';
+import { LookupDialog, type LookupDialogGroup, type LookupFill } from './LookupDialog';
 
 const ROW_H = 30;
 const HEAD_H = 34;
@@ -26,11 +31,21 @@ const OVERSCAN = 10;
 const CHUNK = 16;
 const IN_FLIGHT = 3;
 const FIELD_NAME = /^[A-Z0-9_.:-](?:[A-Z0-9 _.:-]{0,62}[A-Z0-9_.:-])?$/;
+// Columns added for lookup suggestions come in this order; other fields go after them.
+const LOOKUP_FIELD_ORDER = [
+  'TITLE', 'ARTIST', 'ALBUM', 'ALBUMARTIST', 'DATE', 'TRACKNUMBER', 'DISCNUMBER', 'GENRE', 'LABEL', 'MUSICBRAINZ_TRACKID',
+  'MUSICBRAINZ_RELEASETRACKID', 'MUSICBRAINZ_ARTISTID', 'MUSICBRAINZ_ALBUMID', 'MUSICBRAINZ_ALBUMARTISTID', 'MUSICBRAINZ_RELEASEGROUPID',
+];
+const fieldRank = (f: string) => {
+  const i = LOOKUP_FIELD_ORDER.indexOf(f);
+  return i < 0 ? LOOKUP_FIELD_ORDER.length : i;
+};
 
 interface Row extends TableRow {
   path: string;
   name: string;
   errorCode?: string;
+  hasCover: boolean;
 }
 
 type Cell = { r: number; c: number };
@@ -51,6 +66,7 @@ async function readRows(ids: number[], onProgress?: (done: number) => void): Pro
         errorCode: f.error?.code,
         path: f.path,
         name: f.path.split(/[\\/]/).pop() ?? f.path,
+        hasCover: !!f.cover,
       }));
       done += files.length;
       onProgress?.(done);
@@ -84,6 +100,10 @@ export function TableEditor({ trackIds }: { trackIds: number[] }) {
   const [status, setStatus] = useState<EditStatus | null>(null);
   const [finished, setFinished] = useState<EditStatus | null>(null);
   const [saveError, setSaveError] = useState<unknown>(null);
+  // Online lookup (FR-55 to FR-59): suggested values to review, and covers chosen to be saved.
+  const [suggestions, setSuggestions] = useState<Suggestions>({});
+  const [covers, setCovers] = useState<PendingCovers>({});
+  const [lookupGroups, setLookupGroups] = useState<LookupDialogGroup[] | null>(null);
   const gridRef = useRef<HTMLDivElement>(null);
   // Keeps the keyboard focus: typing (including accents and dead keys) arrives here as text and starts an edit.
   const captureRef = useRef<HTMLTextAreaElement>(null);
@@ -112,6 +132,10 @@ export function TableEditor({ trackIds }: { trackIds: number[] }) {
   const sel = normRange(anchor, active);
   const editedRows = countEditedRows(edits);
   const editedCells = useMemo(() => Object.values(edits).reduce((n, f) => n + Object.keys(f).length, 0), [edits]);
+  const suggestionCount = useMemo(() => countSuggestions(suggestions), [suggestions]);
+  const coverCount = Object.keys(covers).length;
+  const songsToSave = useMemo(() => new Set([...Object.keys(edits), ...Object.keys(covers)]).size, [edits, covers]);
+  const hasChanges = editedCells > 0 || coverCount > 0;
 
   // --- Changing cells ----------------------------------------------------------------------------
   const commit = useCallback((changes: CellChange[]) => {
@@ -121,7 +145,13 @@ export function TableEditor({ trackIds }: { trackIds: number[] }) {
     setRedoStack([]);
   }, []);
 
-  const setCells = (cells: { row: number; field: string; text: string }[]) => rows && commit(changesFor(edits, rows, cells));
+  const setCells = (cells: { row: number; field: string; text: string }[]) => {
+    if (!rows) return;
+    const changes = changesFor(edits, rows, cells);
+    commit(changes);
+    // A value typed, pasted or filled by hand replaces the cell's suggestion.
+    setSuggestions((s) => dropSuggestions(s, cells.map((c) => ({ trackId: rows[c.row]?.trackId, field: c.field }))));
+  };
 
   const undo = () => {
     const last = undoStack[undoStack.length - 1];
@@ -206,7 +236,7 @@ export function TableEditor({ trackIds }: { trackIds: number[] }) {
 
   const close = () => {
     if (running) return;
-    if (editedCells && !confirm(t('tableEditor.discard'))) return;
+    if ((hasChanges || suggestionCount) && !confirm(t('tableEditor.discard'))) return;
     openTable(null);
   };
 
@@ -329,10 +359,10 @@ export function TableEditor({ trackIds }: { trackIds: number[] }) {
 
   // --- Saving ------------------------------------------------------------------------------------
   const save = async () => {
-    if (!rows || !editedCells) return;
+    if (!rows || !hasChanges) return;
     setSaveError(null);
     setFinished(null);
-    const items = saveItems(edits);
+    const items = saveItems(edits, covers);
     try {
       const final = await runEditJob(() => api.saveTable(items), setStatus);
       bumpLibrary();
@@ -341,6 +371,7 @@ export function TableEditor({ trackIds }: { trackIds: number[] }) {
       const byId = new Map(fresh.map((r) => [r.trackId, r]));
       setRows((rs) => rs?.map((r) => byId.get(r.trackId) ?? r) ?? rs);
       setEdits({});
+      setCovers({});
       setUndoStack([]);
       setRedoStack([]);
       if (final.failed) setFinished(final);
@@ -353,6 +384,53 @@ export function TableEditor({ trackIds }: { trackIds: number[] }) {
       focusGrid();
     }
   };
+
+  // --- Online lookup -----------------------------------------------------------------------------
+  const sources = editing?.sources ?? [];
+  const openLookup = () => {
+    if (!rows) return;
+    const groups = groupRows(edits, rows, targetRows()).map((g) => ({
+      ...g,
+      songs: g.rows.map((r) => ({
+        trackId: rows[r].trackId,
+        name: rows[r].name,
+        title: cellText(edits, rows[r], 'TITLE'),
+        track: leadingNumber(cellText(edits, rows[r], 'TRACKNUMBER')),
+        disc: leadingNumber(cellText(edits, rows[r], 'DISCNUMBER')),
+        hasCover: rows[r].hasCover,
+      })),
+    }));
+    if (groups.length) setLookupGroups(groups);
+  };
+
+  const fillFromLookup = (group: LookupDialogGroup, fill: LookupFill) => {
+    if (!rows) return;
+    const groupRowsList = group.rows.map((r) => rows[r]);
+    const next = suggestionsFor(edits, groupRowsList, fill.release, fill.match);
+    setSuggestions((s) => mergeSuggestions(s, next));
+    const missing = suggestedFields(next).filter((f) => !columns.includes(f) && !LONG_FIELDS.has(f));
+    if (missing.length) setColumns((cols) => [...cols, ...missing.sort((a, b) => fieldRank(a) - fieldRank(b))]);
+    setCovers((c) => {
+      const out = { ...c };
+      for (const row of groupRowsList) {
+        if (fill.useCover) out[row.trackId] = { source: fill.source, releaseId: fill.release.id };
+        else delete out[row.trackId];
+      }
+      return out;
+    });
+  };
+
+  /** Accepts (writes into the cells as edits) or rejects the suggestions of the selected cells, or of all cells. */
+  const review = (accept: boolean, all: boolean) => {
+    if (!rows) return;
+    const { taken, rest } = takeSuggestions(suggestions, rows, all ? null : selectedCells());
+    setSuggestions(rest);
+    if (accept && taken.length) commit(changesFor(edits, rows, taken));
+    focusGrid();
+  };
+  const selectionHasSuggestions = rows
+    ? selectedCells().some(({ row, field }) => suggestions[rows[row]?.trackId]?.[field] !== undefined)
+    : false;
 
   // --- Drawing -----------------------------------------------------------------------------------
   const first = Math.max(0, Math.floor(scroll.top / ROW_H) - OVERSCAN);
@@ -394,6 +472,14 @@ export function TableEditor({ trackIds }: { trackIds: number[] }) {
           <button className={`btn small ${panel === 'columns' ? 'on' : ''}`} onClick={() => setPanel(panel === 'columns' ? null : 'columns')} disabled={!rows}>
             {t('tableEditor.columns')}
           </button>
+          {sources.length > 0 && (
+            <>
+              <span className="te-sep" />
+              <button className="btn small" onClick={openLookup} disabled={!canEdit} title={t('lookup.openHint')}>
+                {t('lookup.open')}
+              </button>
+            </>
+          )}
         </div>
         <button className="icon-btn" onClick={close} aria-label={t('common.close')} disabled={running}>
           <CloseIcon />
@@ -506,6 +592,37 @@ export function TableEditor({ trackIds }: { trackIds: number[] }) {
           <EditErrors status={finished} />
         </div>
       )}
+      {(suggestionCount > 0 || coverCount > 0) && (
+        <div className="te-panel te-review" role="region" aria-label={t('lookup.reviewTitle')}>
+          {suggestionCount > 0 && (
+            <>
+              <span className="small">
+                <span className="te-suggest-key" aria-hidden="true" /> {t('lookup.reviewCount', { count: suggestionCount })}
+              </span>
+              <button className="btn small" onClick={() => review(true, false)} disabled={!selectionHasSuggestions} title={t('lookup.acceptSelectedHint')}>
+                {t('lookup.acceptSelected')}
+              </button>
+              <button className="btn small" onClick={() => review(false, false)} disabled={!selectionHasSuggestions}>
+                {t('lookup.rejectSelected')}
+              </button>
+              <button className="btn small primary" onClick={() => review(true, true)}>
+                {t('lookup.acceptAll')}
+              </button>
+              <button className="btn small" onClick={() => review(false, true)}>
+                {t('lookup.rejectAll')}
+              </button>
+            </>
+          )}
+          {coverCount > 0 && (
+            <span className="small row te-review-cover">
+              {t('lookup.coverPending', { count: coverCount })}
+              <button className="link-btn" onClick={() => setCovers({})}>
+                {t('lookup.coverRemove')}
+              </button>
+            </span>
+          )}
+        </div>
+      )}
 
       {!rows ? (
         <div className="te-loading">
@@ -609,6 +726,9 @@ export function TableEditor({ trackIds }: { trackIds: number[] }) {
                         : row.path
                     }>
                     <span className="ellipsis">{row.name}</span>
+                    {covers[row.trackId] && (
+                      <img className="te-newcover" src={api.lookupCoverUrl(covers[row.trackId])} alt="" title={t('lookup.newCover')} />
+                    )}
                     {editing?.editing && !row.error && (
                       <button
                         className="icon-btn te-open"
@@ -624,13 +744,20 @@ export function TableEditor({ trackIds }: { trackIds: number[] }) {
                     const inSel = rowSel && c >= sel.c1 && c <= sel.c2;
                     const isActive = active.r === r && active.c === c;
                     const changed = isEdited(edits, row, f);
-                    const text = cellText(edits, row, f);
+                    const suggested = suggestions[row.trackId]?.[f];
+                    const text = suggested ?? cellText(edits, row, f);
                     return (
                       <div
                         key={f}
                         data-cell={`${r}:${c}`}
-                        className={`te-cell ${inSel ? 'sel' : ''} ${isActive ? 'active' : ''} ${changed ? 'changed' : ''}`}
-                        title={changed ? t('tableEditor.wasValue', { value: cellText({}, row, f) || '–' }) : undefined}
+                        className={`te-cell ${inSel ? 'sel' : ''} ${isActive ? 'active' : ''} ${changed ? 'changed' : ''} ${suggested !== undefined ? 'suggested' : ''}`}
+                        title={
+                          suggested !== undefined
+                            ? t('lookup.suggestedValue', { value: suggested, current: cellText(edits, row, f) || '–' })
+                            : changed
+                              ? t('tableEditor.wasValue', { value: cellText({}, row, f) || '–' })
+                              : undefined
+                        }
                         onMouseDown={(e) => {
                           if (isActive && editor) return;
                           e.preventDefault();
@@ -683,18 +810,36 @@ export function TableEditor({ trackIds }: { trackIds: number[] }) {
         <ProgressBar status={status} />
         {!status && (
           <span className="muted small">
-            {rows ? (editedCells ? t('tableEditor.changed', { cells: editedCells, count: editedRows }) : t('tableEditor.hint')) : ''}
+            {rows
+              ? editedCells
+                ? t('tableEditor.changed', { cells: editedCells, count: editedRows })
+                : coverCount
+                  ? t('lookup.coverPending', { count: coverCount })
+                  : t('tableEditor.hint')
+              : ''}
           </span>
         )}
         <div className="row">
           <button className="btn" onClick={close} disabled={running}>
-            {editedCells ? t('common.cancel') : t('common.close')}
+            {hasChanges ? t('common.cancel') : t('common.close')}
           </button>
-          <button className="btn primary" onClick={save} disabled={!editedCells || !canEdit}>
-            {editedRows ? t('editor.saveMany', { count: editedRows }) : t('common.save')}
+          <button className="btn primary" onClick={save} disabled={!hasChanges || !canEdit}>
+            {songsToSave ? t('editor.saveMany', { count: songsToSave }) : t('common.save')}
           </button>
         </div>
       </div>
+
+      {lookupGroups && (
+        <LookupDialog
+          groups={lookupGroups}
+          sources={sources}
+          onFill={fillFromLookup}
+          onClose={() => {
+            setLookupGroups(null);
+            focusGrid();
+          }}
+        />
+      )}
     </div>
   );
 }

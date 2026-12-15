@@ -43,6 +43,7 @@ const { app, scanner } = createApp({
   },
   logger: env.MLA_LOG === '1',
   readOnly: env.MLA_READ_ONLY === '1',
+  version: env.MLA_APP_VERSION ?? 'dev',
 });
 
 await app.listen({ host, port });

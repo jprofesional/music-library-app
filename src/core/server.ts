@@ -13,7 +13,8 @@ import {
   reorderPlaylist,
 } from './playlists.js';
 import { EditRequestError, EditService, MAX_FILES_PER_EDIT } from './edits.js';
-import { listSources } from './lookup.js';
+import { LookupError, LookupService, type CoverImage, type LookupSong } from './lookup.js';
+import { MBID, musicBrainz } from './musicbrainz.js';
 import { Scanner } from './scanner.js';
 import {
   blankCount, getAlbum, getFilterKeys, searchTrackIds, getTrack, listTagKeys, numericRange, search, tagValues, type SearchRequest,
@@ -31,6 +32,10 @@ export interface AppOptions {
   logger?: boolean;
   /** Turns metadata editing off (FR-48), e.g. for read-only shared folders. */
   readOnly?: boolean;
+  /** App version, sent to online tag sources to identify the app. */
+  version?: string;
+  /** Online tag sources (FR-55). Default: MusicBrainz. Tests pass their own. */
+  lookup?: LookupService;
 }
 
 export interface UiSettings {
@@ -53,6 +58,8 @@ export interface UiSettings {
   customColors: { background: string; sections: string; borders: string } | null;
   /** Accent color (FR-61): a preset name or a "#rrggbb" color. */
   accent: string;
+  /** Online tag lookup (FR-56): off until the user turns it on. */
+  onlineLookup: boolean;
 }
 
 export const DEFAULT_EDITOR_FIELDS = ['TITLE', 'ALBUM', 'ARTIST', 'GENRE', 'DATE', 'TRACKNUMBER', 'MOOD', 'BPM'];
@@ -68,6 +75,7 @@ const DEFAULT_UI_SETTINGS: UiSettings = {
   colorScheme: 'system',
   accent: 'blue',
   customColors: null,
+  onlineLookup: false,
 };
 
 function getUiSettings(db: DB): UiSettings {
@@ -83,12 +91,19 @@ const MIME: Record<string, string> = {
 const SORT_BY = { enum: ['count', 'name'] } as const;
 const SORT_DIR = { enum: ['asc', 'desc'] } as const;
 const HEX_COLOR = { type: 'string', pattern: '^#[0-9a-fA-F]{6}$' } as const;
+const SOURCE_ID = { type: 'string', pattern: '^[a-z0-9-]{1,40}$' } as const;
+// Release ids are kept to MusicBrainz ids for now; a new source with other ids widens this.
+const RELEASE_ID = { type: 'string', pattern: MBID.source } as const;
+const LOOKUP_ERROR_STATUS: Record<LookupError['code'], number> = {
+  LOOKUP_OFF: 403, LOOKUP_UNKNOWN_SOURCE: 400, LOOKUP_NOT_FOUND: 404, LOOKUP_UNAVAILABLE: 503, LOOKUP_FAILED: 502,
+};
 const idParam = { type: 'object', properties: { id: { type: 'integer' } }, required: ['id'] } as const;
 
 export function createApp(opts: AppOptions): { app: FastifyInstance; scanner: Scanner; edits: EditService } {
   const { db } = opts;
   const scanner = new Scanner(db);
   const edits = new EditService(db, scanner, { readOnly: opts.readOnly });
+  const lookup = opts.lookup ?? new LookupService([musicBrainz({ version: opts.version ?? 'dev' })]);
   const app = Fastify({ logger: opts.logger ?? false });
 
   // --- Security: local-only access for the desktop app -------------------------------------------
@@ -280,6 +295,7 @@ export function createApp(opts: AppOptions): { app: FastifyInstance; scanner: Sc
               properties: { background: HEX_COLOR, sections: HEX_COLOR, borders: HEX_COLOR },
             },
             accent: { type: 'string', pattern: '^(#[0-9a-fA-F]{6}|[a-z]{1,20})$' },
+            onlineLookup: { type: 'boolean' },
           },
         },
       },
@@ -406,13 +422,14 @@ export function createApp(opts: AppOptions): { app: FastifyInstance; scanner: Sc
     if (err instanceof EditRequestError) {
       return reply.code(EDIT_ERROR_STATUS[err.code]).send({ code: err.code, error: err.message, reason: err.reason });
     }
+    if (err instanceof LookupError) return reply.code(LOOKUP_ERROR_STATUS[err.code]).send({ code: err.code, error: err.message });
     return reply.send(err);
   });
 
   const FIELD = '^[A-Z0-9_.:-](?:[A-Z0-9 _.:-]{0,62}[A-Z0-9_.:-])?$';
   const trackIdsSchema = { type: 'array', items: { type: 'integer' }, minItems: 1, maxItems: MAX_FILES_PER_EDIT } as const;
 
-  app.get('/api/edit/capabilities', async () => ({ editing: !edits.readOnly, maxFiles: MAX_FILES_PER_EDIT, sources: listSources() }));
+  app.get('/api/edit/capabilities', async () => ({ editing: !edits.readOnly, maxFiles: MAX_FILES_PER_EDIT, sources: edits.readOnly ? [] : lookup.list() }));
 
   app.post<{ Body: { trackIds: number[] } }>(
     '/api/edit/read',
@@ -421,7 +438,9 @@ export function createApp(opts: AppOptions): { app: FastifyInstance; scanner: Sc
   );
 
   // Table editor: different changes per song, saved as one batch.
-  app.post<{ Body: { items: { trackId: number; set?: Record<string, string[]>; remove?: string[] }[] } }>(
+  app.post<{
+    Body: { items: { trackId: number; set?: Record<string, string[]>; remove?: string[]; cover?: { source: string; releaseId: string } }[] };
+  }>(
     '/api/edit/table',
     {
       bodyLimit: 50 * 1024 * 1024,
@@ -447,6 +466,13 @@ export function createApp(opts: AppOptions): { app: FastifyInstance; scanner: Sc
                     additionalProperties: { type: 'array', maxItems: 100, items: { type: 'string', maxLength: 20000 } },
                   },
                   remove: { type: 'array', maxItems: 500, items: { type: 'string', pattern: FIELD } },
+                  // A cover found by an online lookup (FR-58), downloaded by the core.
+                  cover: {
+                    type: 'object',
+                    additionalProperties: false,
+                    required: ['source', 'releaseId'],
+                    properties: { source: SOURCE_ID, releaseId: RELEASE_ID },
+                  },
                 },
               },
             },
@@ -454,7 +480,23 @@ export function createApp(opts: AppOptions): { app: FastifyInstance; scanner: Sc
         },
       },
     },
-    async (req) => edits.startTableEdit(req.body.items.map(({ trackId, set, remove }) => ({ trackId, changes: { set, remove } }))),
+    async (req) => {
+      const covers = new Map<string, CoverImage>();
+      for (const { cover } of req.body.items) {
+        const key = cover && `${cover.source}:${cover.releaseId}`;
+        if (!cover || !key || covers.has(key)) continue;
+        checkLookupOn();
+        const image = await lookup.cover(cover.source, cover.releaseId);
+        if (!image) throw new LookupError('LOOKUP_NOT_FOUND', 'The release has no cover');
+        covers.set(key, image);
+      }
+      return edits.startTableEdit(
+        req.body.items.map(({ trackId, set, remove, cover }) => {
+          const image = cover && covers.get(`${cover.source}:${cover.releaseId}`);
+          return { trackId, changes: { set, remove, cover: image ? { action: 'replace' as const, ...image } : undefined } };
+        }),
+      );
+    },
   );
 
   app.post<{
@@ -520,6 +562,99 @@ export function createApp(opts: AppOptions): { app: FastifyInstance; scanner: Sc
   app.get('/api/edit/history', async () => edits.history());
   app.post<{ Params: { id: number } }>('/api/edit/history/:id/undo', { schema: { params: idParam } }, async (req) =>
     edits.startUndo(req.params.id),
+  );
+
+  // --- Online tag lookup (FR-55 to FR-59) -------------------------------------------------------
+  // Every lookup is refused unless the user turned it on, so nothing is sent anywhere by default.
+  function checkLookupOn() {
+    if (!getUiSettings(db).onlineLookup) throw new LookupError('LOOKUP_OFF', 'Online lookup is turned off in Settings');
+  }
+
+  app.post<{ Body: { source: string; artist?: string; album?: string; trackCount: number } }>(
+    '/api/lookup/search',
+    {
+      schema: {
+        body: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['source', 'trackCount'],
+          properties: {
+            source: SOURCE_ID,
+            artist: { type: 'string', maxLength: 500 },
+            album: { type: 'string', maxLength: 500 },
+            trackCount: { type: 'integer', minimum: 0, maximum: MAX_FILES_PER_EDIT },
+          },
+        },
+      },
+    },
+    async (req) => {
+      checkLookupOn();
+      const { source, ...query } = req.body;
+      return { releases: await lookup.search(source, query) };
+    },
+  );
+
+  app.post<{ Body: { source: string; releaseId: string; songs: { trackId: number; title?: string; track?: number | null; disc?: number | null }[] } }>(
+    '/api/lookup/release',
+    {
+      schema: {
+        body: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['source', 'releaseId', 'songs'],
+          properties: {
+            source: SOURCE_ID,
+            releaseId: RELEASE_ID,
+            songs: {
+              type: 'array',
+              maxItems: MAX_FILES_PER_EDIT,
+              items: {
+                type: 'object',
+                additionalProperties: false,
+                required: ['trackId'],
+                properties: {
+                  trackId: { type: 'integer' },
+                  title: { type: 'string', maxLength: 2000 },
+                  track: { type: ['integer', 'null'] },
+                  disc: { type: ['integer', 'null'] },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+    async (req) => {
+      checkLookupOn();
+      // Song lengths come from the library; titles and numbers from the table, which may hold unsaved edits.
+      const durations = new Map<number, number | null>();
+      const ids = req.body.songs.map((s) => s.trackId);
+      for (let i = 0; i < ids.length; i += 500) {
+        const part = ids.slice(i, i + 500);
+        const rows = db.prepare(`SELECT id, duration FROM tracks WHERE id IN (${part.map(() => '?').join(',')})`).all(...part) as {
+          id: number;
+          duration: number | null;
+        }[];
+        for (const r of rows) durations.set(r.id, r.duration);
+      }
+      const songs: LookupSong[] = req.body.songs.map((s) => ({ ...s, duration: durations.get(s.trackId) ?? null }));
+      return lookup.release(req.body.source, req.body.releaseId, songs);
+    },
+  );
+
+  app.get<{ Params: { source: string; releaseId: string } }>(
+    '/api/lookup/cover/:source/:releaseId',
+    {
+      schema: {
+        params: { type: 'object', required: ['source', 'releaseId'], properties: { source: SOURCE_ID, releaseId: RELEASE_ID } },
+      },
+    },
+    async (req, reply) => {
+      checkLookupOn();
+      const cover = await lookup.cover(req.params.source, req.params.releaseId);
+      if (!cover) return reply.code(404).send({ code: 'NOT_FOUND', error: 'No cover' });
+      return reply.type(cover.mime).header('Cache-Control', 'private, max-age=3600').send(Buffer.from(cover.data));
+    },
   );
 
   // --- UI ----------------------------------------------------------------------------------------

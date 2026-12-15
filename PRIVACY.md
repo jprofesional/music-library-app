@@ -1,6 +1,6 @@
 # Privacy Policy
 
-**Effective date:** 11 December 2026
+**Effective date:** 15 December 2026
 
 Music Library is a free, open-source desktop app for searching and playing your own music files. It is built so that
 your library stays on your computer.
@@ -12,6 +12,8 @@ your library stays on your computer.
 - **No accounts, sign-in, advertising or tracking.**
 - **We collect no personal data.** The project has no server that could receive it.
 - The only network connection the app makes on its own is the **update check** with GitHub, described below.
+- **Online tag lookup** connects to MusicBrainz and the Cover Art Archive, but only after you turn it on and only
+  when you search. It is off by default.
 
 ## What the app stores, and where
 
@@ -59,9 +61,33 @@ When the installed app starts, it asks GitHub whether a newer version has been p
   The Music Library project does not see or keep these requests. GitHub may show the project's maintainers download
   counts, which are totals only.
 - **How to turn it off:** in **Settings → Updates**, untick "Check for updates automatically". The app then makes no
-  network connection at all, and an update it already downloaded is not installed. You can download new versions yourself
+  update check, and an update it already downloaded is not installed. You can download new versions yourself
   from the releases page. Administrators can also turn updates off for good by starting the app with the environment
   variable `MLA_DISABLE_UPDATES=1`.
+
+### Online tag lookup (off until you turn it on)
+
+The table editor can look up an album in [MusicBrainz](https://musicbrainz.org), a free, open music database, and
+suggest tags and a cover for your songs. It is **off by default**. The first time you use it, the app explains what is
+sent and asks you to turn it on; you can also turn it on or off in **Settings → Online tag lookup**. While it is off,
+the app refuses every lookup and sends nothing.
+
+- **When:** only when you search or pick a result in the lookup window. Nothing runs in the background.
+- **What is sent to MusicBrainz** (`musicbrainz.org`): the album and artist names in the search boxes (filled in from
+  your tags, and you can change them before searching) and the id of the release you pick. The request names the app and its version, with a link to the project page
+  (`MusicLibraryApp/<version> ( https://github.com/jprofesional/music-library-app )`), as MusicBrainz asks of every
+  program. Like any web request, it reveals your IP address.
+- **What is sent to the Cover Art Archive** (`coverartarchive.org`, whose images are stored at the Internet Archive,
+  `archive.org`): the id of the release you picked, to download its front cover. The same app name is sent.
+- **What is not sent:** song titles, track numbers, lengths, file names, folders or anything else about your library.
+  Songs are matched to the release's tracks on your computer.
+- **Who receives it:** the [MetaBrainz Foundation](https://metabrainz.org), which runs MusicBrainz and, with the
+  Internet Archive, the Cover Art Archive. They process the requests under the
+  [MetaBrainz privacy policy](https://metabrainz.org/privacy) and the
+  [Internet Archive privacy policy](https://archive.org/about/terms.php). The Music Library project does not see or keep
+  them.
+- **What happens with the answers:** the results are shown in the table as suggestions. Nothing is written to your
+  files until you accept the suggestions and save. Covers are kept in memory only, for the next few lookups.
 
 ### Nothing else
 
@@ -83,7 +109,8 @@ service's own privacy policy.
 ## Testing in Docker
 
 The Docker setup is for developers testing the app. It runs the same engine without the desktop window and without
-the update check, and it keeps its database in a Docker volume on the machine that runs it.
+the update check, and it keeps its database in a Docker volume on the machine that runs it. Online tag lookup works the
+same way there: off until it is turned on in Settings.
 
 ## Code signing
 

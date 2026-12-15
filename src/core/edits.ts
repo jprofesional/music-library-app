@@ -301,7 +301,8 @@ export class EditService {
   startTableEdit(items: { trackId: number; changes: TagChanges }[]): EditStatus {
     const byId = new Map(items.map((i) => [i.trackId, i.changes]));
     const rows = this.tracks([...byId.keys()]);
-    return this.runTagJob(rows.map((row) => ({ row, changes: byId.get(row.id)! })));
+    const cover = items.some((i) => i.changes.cover) ? 'replace' : undefined;
+    return this.runTagJob(rows.map((row) => ({ row, changes: byId.get(row.id)! })), cover);
   }
 
   private runTagJob(jobs: { row: TrackRow; changes: TagChanges }[], cover?: NonNullable<TagChanges['cover']>['action']): EditStatus {
