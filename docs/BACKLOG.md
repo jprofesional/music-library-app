@@ -17,6 +17,7 @@ Features to discuss and possibly add. An item here is an idea, not a commitment.
 | [BL-6](#bl-6-filter-by-folder-or-location) | Filter by folder or location | accepted (FR-18) | – |
 | [BL-7](#bl-7-keep-moved-or-renamed-files-in-playlists) | Keep moved or renamed files in playlists | idea (low priority) | – |
 | [BL-8](#bl-8-color-scheme-setting) | Color scheme setting | discussing (FR-60 to FR-64 built, to test) | – |
+| [BL-9](#bl-9-settings-sections-in-the-sidebar) | Settings sections in the sidebar | idea | – |
 
 ---
 
@@ -207,3 +208,21 @@ colors, or keep them automatic.
 - **Switching:** applied at once, without restarting, like the language switch.
 - **Scope:** the whole window, including the native title bar and menus where the system allows it.
 - **Accessibility:** a high-contrast option, and text contrast checked in every scheme.
+
+## BL-9: Settings sections in the sidebar
+
+**Status:** idea · **Added:** 2026-12-15
+
+The Settings page keeps growing (Language, Appearance, Library folders, Scanning, Updates, Search filters, Tag editor),
+and reaching a section means scrolling through the others. In the left menu, below **Settings**, list the Settings
+sections so any of them can be reached with one click. The list is shown only while the Settings view is open; in the
+other views the menu stays as it is today.
+
+**Questions to discuss:**
+- **Behaviour:** clicking a section scrolls to it on the same page, or shows only that section (one page per section)?
+- **Current section:** should the list highlight the section in view while scrolling?
+- **Order and names:** the same order and titles as on the page? Sections that don't apply (e.g. Updates outside the
+  desktop app, Tag editor when editing is off) would be left out of the list too.
+- **Keyboard and screen readers:** the list as a sub-navigation of Settings, reachable with Tab and announced as such.
+- **Small windows:** what happens when the sidebar is collapsed or the window is narrow?
+
