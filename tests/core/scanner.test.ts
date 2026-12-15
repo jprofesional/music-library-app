@@ -1,11 +1,25 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { mkdtempSync, rmSync, unlinkSync, utimesSync, renameSync } from 'node:fs';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { mkdtempSync, rmSync, statSync, unlinkSync, utimesSync, renameSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openDatabase, type DB } from '../../src/core/db.js';
 import { addFolder } from '../../src/core/library.js';
 import { Scanner } from '../../src/core/scanner.js';
 import { writeSampleLibrary, writeSong } from '../helpers/fixtures.js';
+
+// Files whose read fails as if the disk or cloud storage didn't answer. (Removing read permission doesn't work for
+// this on Windows, so the failure is simulated.)
+const failingReads = new Set<string>();
+vi.mock('../../src/core/metadata.js', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../../src/core/metadata.js')>();
+  return {
+    ...original,
+    readMetadata: async (path: string) => {
+      if (failingReads.has(path)) throw Object.assign(new Error('read timed out'), { code: 'ETIMEDOUT' });
+      return original.readMetadata(path);
+    },
+  };
+});
 
 let dir: string;
 let db: DB;
@@ -90,8 +104,45 @@ describe('Scanner', () => {
     expect(status).toMatchObject({ added: 1, updated: 1, unchanged: 4, removed: 1 });
     expect(db.prepare("SELECT count(*) AS n FROM albums WHERE name = 'Raíces'").get()).toEqual({ n: 0 });
 
+    // A full rescan re-reads every file but only counts the ones whose tags really changed.
     status = await scanner.start(true);
-    expect(status).toMatchObject({ added: 0, updated: 6, unchanged: 0, removed: 0 });
+    expect(status).toMatchObject({ added: 0, updated: 0, unchanged: 6, removed: 0 });
+  });
+
+  it('full rescan finds tag changes that kept the file date and size', async () => {
+    const scanner = new Scanner(db);
+    await scanner.start();
+    const file = join(dir, 'music', 'Unsorted/untagged_track_42.mp3');
+    writeSong(join(dir, 'music'), { file: 'Unsorted/untagged_track_42.mp3', tags: { title: 'Now Tagged' } });
+    // As if the tagger had kept the file's date and size: the library already has the new ones.
+    const now = statSync(file);
+    db.prepare('UPDATE tracks SET size = ?, mtime = ? WHERE path = ?').run(now.size, Math.floor(now.mtimeMs), file);
+
+    expect(await scanner.start()).toMatchObject({ updated: 0, unchanged: 6 });
+    expect(await scanner.start(true)).toMatchObject({ updated: 1, unchanged: 5 });
+    expect(db.prepare('SELECT title FROM tracks WHERE path = ?').get(file)).toEqual({ title: 'Now Tagged' });
+  });
+
+  it("keeps a song's tags when its file can't be read during a scan (e.g. cloud storage not answering)", async () => {
+    const scanner = new Scanner(db);
+    await scanner.start();
+    const file = join(dir, 'music', 'Compilations/Synthwave Nights Vol. 2/01_velvet_circuit.mp3');
+    const tagsBefore = tagsOf('Velvet Circuit');
+    failingReads.add(file);
+    try {
+      const status = await scanner.start(true);
+      expect(status.errors.map((e) => e.code)).toEqual(['READ_FAILED']);
+      expect(status).toMatchObject({ updated: 0, removed: 0 });
+    } finally {
+      failingReads.clear();
+    }
+    expect(db.prepare('SELECT title, album, error FROM tracks WHERE path = ?').get(file)).toEqual({
+      title: 'Velvet Circuit',
+      album: 'Synthwave Nights Vol. 2',
+      error: null,
+    });
+    expect(tagsOf('Velvet Circuit')).toEqual(tagsBefore);
+    expect(db.prepare("SELECT track_count FROM albums WHERE name = 'Synthwave Nights Vol. 2'").get()).toEqual({ track_count: 2 });
   });
 
   it('keeps tracks of a missing folder (e.g. unplugged drive) instead of deleting them', async () => {

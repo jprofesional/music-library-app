@@ -7,8 +7,9 @@ import { AlbumIcon, PlaylistAddIcon, PlusIcon } from './icons';
 
 /** Album cover from the embedded picture of a track, with a placeholder when there is none. */
 export function Cover({ trackId, size = 48, className = '' }: { trackId: number | null; size?: number; className?: string }) {
+  const { libraryVersion } = useApp();
   const [failed, setFailed] = useState(false);
-  useEffect(() => setFailed(false), [trackId]);
+  useEffect(() => setFailed(false), [trackId, libraryVersion]);
   const style = { width: size, height: size };
   if (trackId == null || failed) {
     return (
@@ -17,7 +18,7 @@ export function Cover({ trackId, size = 48, className = '' }: { trackId: number 
       </div>
     );
   }
-  return <img className={`cover ${className}`} style={style} src={api.coverUrl(trackId)} alt="" loading="lazy" onError={() => setFailed(true)} />;
+  return <img className={`cover ${className}`} style={style} src={api.coverUrl(trackId, libraryVersion)} alt="" loading="lazy" onError={() => setFailed(true)} />;
 }
 
 /** A button that opens a small floating panel; closes on outside click or Escape. */

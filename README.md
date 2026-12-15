@@ -8,6 +8,9 @@ metadata tag the files contain, including custom ID3 `TXXX` frames, comments and
 - **Scan library**: incremental (only new/changed files are re-read) or full rescan. Unplugged drives are skipped, not
   wiped.
 - **Playback**: play, pause, stop, previous/next, seek, volume, play queue, playlists.
+- **Tag editing**: edit one song or many at once (MP3, FLAC, Ogg/Opus, M4A, WAV, AIFF, WMA), including custom fields
+  and cover art; rename files from their tags (e.g. `{albumartist}/{album}/{track:2} - {title}`). Every change can be
+  undone from Settings → Edit history.
 - **Cloud folders**: add the local folder of Google Drive for desktop / OneDrive (Linux: rclone).
 - **Languages**: English and Spanish, switchable live in Settings (defaults to the system language). Adding a language
   is one JSON file, see [docs/TRANSLATING.md](docs/TRANSLATING.md).
@@ -57,7 +60,7 @@ No native modules: SQLite comes with Node/Electron.
 
 ## Development
 
-Requires Node 24+.
+Requires Node 24.23 or newer (the tag editor's TagLib engine needs it; Electron 45 includes it).
 
 ```bash
 npm install
@@ -80,7 +83,8 @@ npm run fixtures                                     # or use your own folder:
 MUSIC_DIR=/path/to/music docker compose up --build   # http://localhost:4610
 ```
 
-The music folder is mounted read-only. The database lives in a named volume (`app-data`).
+The music folder is mounted read-only, so tag editing is turned off (`MLA_READ_ONLY=1`); to test editing on a copy of
+your music, see [docker-compose.yml](docker-compose.yml). The database lives in a named volume (`app-data`).
 
 ## Installers and releases
 
@@ -109,6 +113,20 @@ macOS runners are scarce, so CI skips macOS. macOS is tested and built by the Re
 Windows releases are signed through SignPath once it is set up, see [docs/CODE_SIGNING.md](docs/CODE_SIGNING.md).
 macOS signing (later): add the certificate secrets listed in [.github/workflows/release.yml](.github/workflows/release.yml).
 
+## Configuration (core server environment variables)
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `MLA_DB` | `data/library.db` | SQLite database file |
+| `MLA_HOST` / `MLA_PORT` | `127.0.0.1` / `4610` | Listen address (`0` = random port) |
+| `MLA_MUSIC_DIRS` | – | Comma-separated folders added at startup |
+| `MLA_SCAN_ON_START` | – | `1` = incremental scan at startup |
+| `MLA_TOKEN` | – | Require this token on `/api` requests |
+| `MLA_LOCAL_ONLY` | – | `1` = only accept `127.0.0.1`/`localhost` Host headers |
+| `MLA_UI_DIR` | `dist/ui` | Built UI directory |
+| `MLA_LOG` | – | `1` = request logging |
+| `MLA_READ_ONLY` | – | `1` = tag editing and renaming are off (music files are never changed) |
+
 ## Code signing policy
 
 Free code signing for Windows provided by [SignPath.io](https://about.signpath.io), certificate by
@@ -132,4 +150,5 @@ is the update check with GitHub Releases, which you can turn off in Settings →
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). Third-party components keep their own licenses; the tag editor's TagLib engine is LGPL, see
+[docs/THIRD_PARTY_NOTICES.md](docs/THIRD_PARTY_NOTICES.md).

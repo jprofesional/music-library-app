@@ -14,7 +14,10 @@ music library (mostly MP3).
 - **FR-2** A **Scan library** button updates the index from those folders (new, changed
   and deleted files).
   - **[proposed]** Scans are incremental by default, based on file size and modification
-    time. A "full rescan" option re-reads every file.
+    time. A "full rescan" option re-reads every file; it reports as updated only the songs whose tags
+    actually changed.
+  - A song already in the library whose file can't be read during a scan (cloud storage not answering, no
+    permission) keeps its tags; the file is listed as an error and tried again on the next scan.
   - **[proposed]** The UI shows scan progress (files processed, errors) and the user can
     keep using the app during a scan.
 - **FR-3** The scan reads the file name/path and **every** metadata tag in the file. For
@@ -44,6 +47,12 @@ music library (mostly MP3).
 - **[proposed] FR-14** Filter behaviour by value type:
   - Text tags offer "contains" and pick from known values.
   - Numeric tags (year, BPM, track number) offer ranges.
+- **FR-16** The values in a filter can be sorted by count (number of songs) or by name, ascending or descending.
+  For numeric tags (year, BPM…) "name" sorts by value. Each filter remembers the order picked in it. Settings
+  sets the default: by count, with count descending and name ascending unless changed.
+- **FR-17** Every filter has a **Blank** option (translated) for songs that don't have that tag, with its song
+  count. It is always first, whatever the sort order, and hides while typing in the filter's search box unless
+  it is selected. It can be combined with other values of the same filter.
 - **[proposed] FR-15** An album is identified by its Album and Album Artist tags. If Album
   Artist is missing, the Artist tag is used instead.
 
@@ -62,6 +71,48 @@ music library (mostly MP3).
 - **FR-33** Settings → Updates has a "Check for updates automatically" option (on by default). When off, the app
   makes no update check and does not install an update it already downloaded. It applies immediately: turning it on
   checks right away. The setting is shown only in the desktop app.
+
+### 2.5 Metadata editing (from backlog BL-2)
+- **FR-40** Edit the tags of one song or of many songs at once (a selection, or a whole album). Fields that differ
+  between the selected songs show as "several values" and are left as they are unless the user changes them.
+- **FR-41** Formats: MP3 (ID3v2), FLAC, Ogg Vorbis/Opus, M4A/MP4, WAV, AIFF and WMA.
+- **FR-42** Every field can be edited, not only the common ones: custom fields (ID3 `TXXX`, any Vorbis comment, MP4
+  freeform items) can be changed, removed or added. Fields with several values (e.g. two artists) are supported.
+- **FR-40a** The editor has two tabs. The first shows the cover and the tags chosen in Settings → Tag editor, in
+  that order (default: Title, Album, Artist, Genre, Year, Track #, Mood, BPM). The second shows every other known
+  tag (filled or empty), custom tags found in the files, and a box to add a new custom tag.
+- **FR-43** Cover art: add, replace or remove the embedded front cover.
+- **FR-44** Rename and move files from their tags with a pattern such as
+  `{albumartist}/{album}/{track:2} - {title}`, inside the song's library folder. A preview shows every new name and
+  any problem (name already taken, missing tag) before anything is renamed. Songs keep their place in playlists.
+- **FR-45** Undo: every save or rename is recorded with the previous values, so it can be undone from the edit history
+  (Settings). A song changed again afterwards is not overwritten by an undo; it is reported instead. Saving changes to
+  several songs asks for confirmation first.
+- **FR-46** The library updates right after a save: search, filters and albums show the new values without a scan.
+- **FR-47** Edits never run at the same time as a scan. A file is saved through a temporary copy, so an interrupted
+  save never leaves a half-written file.
+- **FR-48** Editing can be turned off for a whole installation (`MLA_READ_ONLY=1`), e.g. for read-only shared
+  folders. The Docker test setup is read-only by default.
+- **FR-49** Prepared for later: suggestions from online databases (e.g. MusicBrainz) can be added as "tag sources"
+  that fill in the editor for the user to review. None is included yet, so the app still makes no network
+  connection for editing. Lookups will fill in the table editor (FR-50) as unsaved edits to review.
+
+### 2.6 Table editor (from backlog BL-4)
+- **FR-50** "Edit in table" opens songs as rows and tags as columns: from a selection, an album, or all search
+  results (up to 5,000 songs). The columns start as the tag editor's first-tab tags (FR-40a) and can be changed;
+  long texts (comments, lyrics) and the cover stay in the tag editor, which opens from any row.
+- **FR-51** Cells are edited like a spreadsheet: click or use the arrow keys to move, type or double-click to edit,
+  Enter/Tab to confirm, Shift to select ranges, Delete to empty cells. Changed cells are highlighted and show the
+  previous value on hover.
+- **FR-52** Nothing is written until **Save**. One save is one entry in the edit history and can be undone in one
+  step (FR-45). Unsaved changes have their own undo/redo, and closing with unsaved changes asks first. Because every
+  change is visible in the table and can be undone, saving does not ask for confirmation.
+- **FR-53** Bulk helpers: copy and paste blocks of cells as tab-separated text (works with spreadsheet apps), fill
+  down, find and replace (in the selected cells or the whole table; match case; whole cell), and track numbering in
+  table order, optionally starting again for each album.
+- **FR-54** Values are read from the files, not from the library index, so the table shows exactly what will be
+  saved. Only the visible rows are drawn, so thousands of songs stay responsive. When the files change outside the
+  table (an undo, the tag editor, a scan), the rows are read again and unsaved edits are kept.
 
 ## 3. Non-functional requirements
 
@@ -88,7 +139,8 @@ music library (mostly MP3).
     cloud-synced folders.
   - NAS or shared-server deployments are not the main target for now, but the design
     should not rule them out.
-- **NFR-5** Read-only towards music files. The app never modifies, moves or deletes them.
+- **NFR-5** Music files are changed only when the user saves an edit or renames files (FR-40 to FR-48). Scanning
+  and playback never modify them, and the app never deletes music files.
 - **NFR-6** Source code in git, ready to be pushed to GitHub or similar later.
 - **[proposed] NFR-7** Single user, no login required for now. Designed so that
   authentication can be added later.
@@ -100,7 +152,6 @@ music library (mostly MP3).
 
 Some of these are under discussion in [BACKLOG.md](BACKLOG.md).
 
-- Tag editing (confirmed: handled by other tools)
 - Transcoding
 - Multi-user / sharing
 - Mobile apps

@@ -68,6 +68,24 @@ describe('search', () => {
     ]);
   });
 
+  it('matches songs without a tag with "blank", alone or with values', async () => {
+    const all = titles(await find({ types: ['song'], limit: 100 }));
+    const withGenre = titles(await find({ types: ['song'], filters: [{ key: 'genre', values: ['Indie Folk', 'Synthwave', 'Flamenco'] }] }));
+    const blank = titles(await find({ types: ['song'], filters: [{ key: 'genre', blank: true }] }));
+    expect(blank.length).toBeGreaterThan(0);
+    expect([...blank, ...withGenre].sort()).toEqual(all);
+    expect(titles(await find({ types: ['song'], filters: [{ key: 'genre', blank: true, values: ['Flamenco'] }] }))).toEqual(
+      [...blank, 'Canción del Río'].sort(),
+    );
+  });
+
+  it('lists the ids of every matching song, in the search order', async () => {
+    const res = (await app.inject({ method: 'POST', url: '/api/search/ids', payload: { filters: [{ key: 'genre', values: ['Synthwave'] }], sort: 'title' } })).json();
+    expect(res.total).toBe(2);
+    const songs = (await find({ types: ['song'], filters: [{ key: 'genre', values: ['Synthwave'] }], sort: 'title' })).songs.items;
+    expect(res.ids).toEqual(songs.map((s: { id: number }) => s.id));
+  });
+
   it('returns albums, songs or both', async () => {
     const both = await find({ q: 'synthwave' });
     expect(both.songs.total).toBe(2);
@@ -111,6 +129,20 @@ describe('tags and settings', () => {
     expect(filtered.values).toEqual([{ value: 'Synthwave', count: 2 }]);
     const bpm = (await app.inject({ url: '/api/tags/bpm/values' })).json();
     expect(bpm.range).toEqual({ min: 76, max: 118 });
+  });
+
+  it('sorts tag values by count or name, either way, and counts songs without the tag', async () => {
+    const values = async (q: string) => (await app.inject({ url: `/api/tags/genre/values?${q}` })).json();
+    const names = (r: { values: { value: string }[] }) => r.values.map((v) => v.value);
+    expect(names(await values('sort=count&dir=asc'))).toEqual(['Flamenco', 'Indie Folk', 'Synthwave']);
+    expect(names(await values('sort=name&dir=asc'))).toEqual(['Flamenco', 'Indie Folk', 'Synthwave']);
+    expect(names(await values('sort=name&dir=desc'))).toEqual(['Synthwave', 'Indie Folk', 'Flamenco']);
+    const total = (await find({ types: ['song'] })).songs.total;
+    expect((await values('')).blank).toBe(total - 5);
+    // Numeric tags sort by value, not as text.
+    const bpm = (await (await app.inject({ url: '/api/tags/bpm/values?sort=name&dir=asc' })).json()).values.map((v: { value: string }) => Number(v.value));
+    expect(bpm).toEqual([...bpm].sort((a, b) => a - b));
+    expect((await app.inject({ url: '/api/tags/genre/values?sort=random' })).statusCode).toBe(400);
   });
 
   it('saves the filter keys', async () => {
@@ -186,13 +218,19 @@ describe('security options', () => {
   });
 });
 
+const LIST_DEFAULTS = {
+  filterSort: { by: 'count', countDir: 'desc', nameDir: 'asc' },
+  filterSortByKey: {},
+  editorFields: ['TITLE', 'ALBUM', 'ARTIST', 'GENRE', 'DATE', 'TRACKNUMBER', 'MOOD', 'BPM'],
+};
+
 describe('UI settings', () => {
   it('defaults to the system language and stores changes', async () => {
-    expect((await app.inject({ url: '/api/settings/ui' })).json()).toEqual({ language: 'system', volume: 1, autoUpdate: true });
+    expect((await app.inject({ url: '/api/settings/ui' })).json()).toEqual({ language: 'system', volume: 1, autoUpdate: true, renamePattern: '{albumartist}/{album}/{track:2} - {title}', ...LIST_DEFAULTS });
     const res = await app.inject({ method: 'PUT', url: '/api/settings/ui', payload: { language: 'es' } });
-    expect(res.json()).toEqual({ language: 'es', volume: 1, autoUpdate: true });
+    expect(res.json()).toEqual({ language: 'es', volume: 1, autoUpdate: true, renamePattern: '{albumartist}/{album}/{track:2} - {title}', ...LIST_DEFAULTS });
     await app.inject({ method: 'PUT', url: '/api/settings/ui', payload: { volume: 0.4 } });
-    expect((await app.inject({ url: '/api/settings/ui' })).json()).toEqual({ language: 'es', volume: 0.4, autoUpdate: true });
+    expect((await app.inject({ url: '/api/settings/ui' })).json()).toEqual({ language: 'es', volume: 0.4, autoUpdate: true, renamePattern: '{albumartist}/{album}/{track:2} - {title}', ...LIST_DEFAULTS });
   });
 
   it('stores the automatic updates setting', async () => {
@@ -203,7 +241,24 @@ describe('UI settings', () => {
     expect((await app.inject({ url: '/api/settings/ui' })).json()).toMatchObject({ autoUpdate: true });
   });
 
+  it('stores filter sorting and the tag editor fields', async () => {
+    const patch = {
+      filterSort: { by: 'name', countDir: 'asc', nameDir: 'desc' },
+      filterSortByKey: { genre: { by: 'name', dir: 'asc' }, 'TXXX:SOURCE': { by: 'count', dir: 'desc' } },
+      editorFields: ['TITLE', 'ALBUMARTIST', 'MY CUSTOM'],
+    };
+    expect((await app.inject({ method: 'PUT', url: '/api/settings/ui', payload: patch })).json()).toMatchObject(patch);
+    expect((await app.inject({ url: '/api/settings/ui' })).json()).toMatchObject(patch);
+    await app.inject({ method: 'PUT', url: '/api/settings/ui', payload: LIST_DEFAULTS });
+  });
+
   it('rejects invalid values', async () => {
+    const put = (payload: object) => app.inject({ method: 'PUT', url: '/api/settings/ui', payload });
+    expect((await put({ filterSort: { by: 'name', countDir: 'up', nameDir: 'asc' } })).statusCode).toBe(400);
+    expect((await put({ filterSort: { by: 'name' } })).statusCode).toBe(400);
+    expect((await put({ filterSortByKey: { genre: { by: 'size', dir: 'asc' } } })).statusCode).toBe(400);
+    expect((await put({ editorFields: ['title'] })).statusCode).toBe(400);
+    expect((await put({ editorFields: ['TITLE', 'TITLE'] })).statusCode).toBe(400);
     expect((await app.inject({ method: 'PUT', url: '/api/settings/ui', payload: { language: '../etc' } })).statusCode).toBe(400);
     expect((await app.inject({ method: 'PUT', url: '/api/settings/ui', payload: { volume: 3 } })).statusCode).toBe(400);
     expect((await app.inject({ method: 'PUT', url: '/api/settings/ui', payload: { autoUpdate: 'maybe' } })).statusCode).toBe(400);

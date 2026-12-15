@@ -76,3 +76,43 @@ export function writeSong(root: string, song: FixtureSong): string {
 export function writeSampleLibrary(root: string, songs = SAMPLE_SONGS): string[] {
   return songs.map((s) => writeSong(root, s));
 }
+
+/** A minimal valid FLAC file: STREAMINFO (mono, 16-bit, 44.1 kHz, 0 samples) and no audio frames. */
+export function emptyFlac(): Buffer {
+  const info = Buffer.alloc(34);
+  info.writeUInt16BE(4096, 0); // min block size
+  info.writeUInt16BE(4096, 2); // max block size
+  // bytes 4-9: min/max frame size (unknown = 0)
+  // sample rate (20 bits) = 44100, channels-1 (3 bits) = 0, bits-1 (5 bits) = 15, total samples (36 bits) = 0
+  const packed = (BigInt(44100) << 44n) | (0n << 41n) | (15n << 36n);
+  info.writeBigUInt64BE(packed, 10);
+  // bytes 18-33: MD5 of the audio (zeros)
+  const header = Buffer.from([0x80, 0x00, 0x00, 34]); // last block, type 0 (STREAMINFO), length 34
+  return Buffer.concat([Buffer.from('fLaC'), header, info]);
+}
+
+/** A tiny PCM WAV file: 0.1 s of silence, mono, 16-bit, 8 kHz. */
+export function silentWav(): Buffer {
+  const data = Buffer.alloc(1600);
+  const h = Buffer.alloc(44);
+  h.write('RIFF', 0);
+  h.writeUInt32LE(36 + data.length, 4);
+  h.write('WAVE', 8);
+  h.write('fmt ', 12);
+  h.writeUInt32LE(16, 16);
+  h.writeUInt16LE(1, 20); // PCM
+  h.writeUInt16LE(1, 22); // mono
+  h.writeUInt32LE(8000, 24);
+  h.writeUInt32LE(16000, 28);
+  h.writeUInt16LE(2, 32);
+  h.writeUInt16LE(16, 34);
+  h.write('data', 36);
+  h.writeUInt32LE(data.length, 40);
+  return Buffer.concat([h, data]);
+}
+
+/** A 1×1 PNG, for cover art tests. */
+export const TINY_PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+  'base64',
+);

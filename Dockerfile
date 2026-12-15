@@ -18,7 +18,8 @@ ENV MLA_DB=/data/library.db \
     MLA_HOST=0.0.0.0 \
     MLA_PORT=4610 \
     MLA_MUSIC_DIRS=/music \
-    MLA_SCAN_ON_START=1
+    MLA_SCAN_ON_START=1 \
+    UV_THREADPOOL_SIZE=16
 VOLUME /data
 EXPOSE 4610
 USER node

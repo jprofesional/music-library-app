@@ -12,6 +12,7 @@
 //   MLA_LOCAL_ONLY  if "1", reject requests whose Host header is not 127.0.0.1/localhost
 //   MLA_MUSIC_DIRS  comma-separated folders added to the library at startup
 //   MLA_SCAN_ON_START  if "1", run an incremental scan at startup
+//   MLA_READ_ONLY   if "1", metadata editing is turned off (music files are never changed)
 import { fileURLToPath } from 'node:url';
 import { dirname, join, resolve } from 'node:path';
 import { existsSync } from 'node:fs';
@@ -41,6 +42,7 @@ const { app, scanner } = createApp({
     return allowedHosts;
   },
   logger: env.MLA_LOG === '1',
+  readOnly: env.MLA_READ_ONLY === '1',
 });
 
 await app.listen({ host, port });

@@ -8,10 +8,12 @@ import { useNumberFormat } from '../i18n/format';
 import { LANGUAGES, type LanguagePreference } from '../i18n/languages';
 import { tagLabel } from '../i18n/tagLabel';
 import { FolderIcon, PlusIcon, TrashIcon } from './icons';
+import { EditHistory } from './EditHistory';
+import { EditorFieldsSettings, FilterSortSettings } from './SettingsExtras';
 import { useScan } from './ScanButton';
 
 export function SettingsView() {
-  const { libraryVersion, bumpLibrary, notify, languagePreference, setLanguagePreference } = useApp();
+  const { libraryVersion, bumpLibrary, notify, languagePreference, setLanguagePreference, editing } = useApp();
   const { t, i18n } = useTranslation();
   const nf = useNumberFormat();
   const scan = useScan();
@@ -195,6 +197,15 @@ export function SettingsView() {
         )}
       </section>
 
+      {editing?.editing && <EditorFieldsSettings />}
+      {editing?.editing && <EditHistory />}
+      {editing && !editing.editing && (
+        <section className="card">
+          <h2>{t('history.title')}</h2>
+          <p className="muted">{t('history.disabled')}</p>
+        </section>
+      )}
+
       {desktop && updates && (
         <section className="card">
           <h2>{t('settings.updates.title')}</h2>
@@ -255,6 +266,7 @@ export function SettingsView() {
             })}
           </p>
         )}
+        <FilterSortSettings />
       </section>
     </div>
   );

@@ -15,7 +15,7 @@
   "type": "module",
   "main": "dist/electron/main.js",
   "engines": {
-    "node": ">=22.13"
+    "node": ">=24.23"
   },
   "scripts": {
     "dev": "node scripts/dev.mjs",
@@ -27,6 +27,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
     "test:watch": "vitest",
+    "check:electron-taglib": "node scripts/check-electron-taglib.mjs",
     "fixtures": "tsx scripts/make-fixtures.ts",
     "icon": "electron scripts/render-icon.mjs"
   },
@@ -34,7 +35,8 @@
     "@fastify/static": "^11.0.0",
     "electron-updater": "^6.8.11",
     "fastify": "^5.12.8",
-    "music-metadata": "^13.2.2"
+    "music-metadata": "^13.2.2",
+    "taglib-wasm": "^2.7.2"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",

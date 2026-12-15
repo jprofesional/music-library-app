@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { api, type ResultType, type TagFilter, type TagKey } from '../api';
+import { api, type ResultType, type SortDir, type TagFilter, type TagKey, type ValueSort } from '../api';
+import { useApp } from '../app-context';
 import { useNumberFormat } from '../i18n/format';
 import { tagLabel } from '../i18n/tagLabel';
 import { Popover } from './common';
@@ -29,9 +30,10 @@ export function FilterBar({ tagKeys, filterKeys, filters, onFilters, types, onTy
   /** Short text for an active filter: "Rock, Pop +2", "1990–1999", "≥ 120". */
   const summary = (f: TagFilter | undefined): string | null => {
     if (!f) return null;
-    if (f.values?.length) {
-      const first = f.values.slice(0, 2).join(', ');
-      return f.values.length > 2 ? `${first} ${t('filters.moreCount', { count: f.values.length - 2 })}` : first;
+    const picked = [...(f.blank ? [t('filters.blank')] : []), ...(f.values ?? [])];
+    if (picked.length) {
+      const first = picked.slice(0, 2).join(', ');
+      return picked.length > 2 ? `${first} ${t('filters.moreCount', { count: picked.length - 2 })}` : first;
     }
     if (f.min != null || f.max != null) {
       if (f.min != null && f.max != null) return f.min === f.max ? nf(f.min) : `${nf(f.min)}–${nf(f.max)}`;
@@ -108,29 +110,44 @@ function FilterEditor({
 }) {
   const { t, i18n } = useTranslation();
   const nf = useNumberFormat();
+  const { ui, saveUi } = useApp();
   const [prefix, setPrefix] = useState('');
   const [values, setValues] = useState<{ value: string; count: number }[]>([]);
+  const [blankCount, setBlankCount] = useState(0);
+  // This filter's own sort if the user picked one, else the default from Settings.
+  const sort = ui.filterSortByKey[tag.key] ?? {
+    by: ui.filterSort.by,
+    dir: ui.filterSort.by === 'count' ? ui.filterSort.countDir : ui.filterSort.nameDir,
+  };
+  const setSort = (by: ValueSort, dir: SortDir) => saveUi({ filterSortByKey: { ...ui.filterSortByKey, [tag.key]: { by, dir } } });
+  const pickSortBy = (by: ValueSort) => by !== sort.by && setSort(by, by === 'count' ? ui.filterSort.countDir : ui.filterSort.nameDir);
   const [range, setRange] = useState<{ min: number | null; max: number | null }>({ min: null, max: null });
   const [min, setMin] = useState(value?.min?.toString() ?? '');
   const [max, setMax] = useState(value?.max?.toString() ?? '');
   const selected = new Set(value?.values ?? []);
+  const blankOn = !!value?.blank;
 
   useEffect(() => {
     const timer = setTimeout(() => {
-      void api.tagValues(tag.key, prefix).then((r) => {
+      void api.tagValues(tag.key, prefix, sort.by, sort.dir).then((r) => {
         setValues(r.values);
+        setBlankCount(r.blank);
         setRange(r.range);
       });
     }, 150);
     return () => clearTimeout(timer);
-  }, [tag.key, prefix]);
+  }, [tag.key, prefix, sort.by, sort.dir]);
 
+  const update = (vals: Set<string>, blank: boolean) =>
+    onChange(vals.size || blank ? { key: tag.key, ...(vals.size ? { values: [...vals] } : {}), ...(blank ? { blank } : {}) } : null);
   const toggle = (v: string) => {
     const next = new Set(selected);
     if (next.has(v)) next.delete(v);
     else next.add(v);
-    onChange(next.size ? { key: tag.key, values: [...next] } : null);
+    update(next, blankOn);
   };
+  // "Blank" is always first. It hides while searching (search matches real values) unless it is selected.
+  const showBlank = blankCount > 0 && (!prefix || blankOn);
 
   return (
     <div className="filter-editor">
@@ -166,6 +183,22 @@ function FilterEditor({
           </button>
         </form>
       )}
+      <div className="sort-row">
+        <div className="segmented small" role="group" aria-label={t('filters.sortBy')}>
+          {(['count', 'name'] as ValueSort[]).map((by) => (
+            <button key={by} className={sort.by === by ? 'on' : ''} aria-pressed={sort.by === by} onClick={() => pickSortBy(by)}>
+              {by === 'count' ? t('filters.sortCount') : tag.numeric ? t('filters.sortValue') : t('filters.sortName')}
+            </button>
+          ))}
+        </div>
+        <button
+          className="btn small"
+          onClick={() => setSort(sort.by, sort.dir === 'asc' ? 'desc' : 'asc')}
+          title={t('filters.toggleDir')}
+        >
+          {t(`filters.dir.${sort.by}_${sort.dir}${sort.by === 'name' && tag.numeric ? '_num' : ''}` as 'filters.dir.count_asc')}
+        </button>
+      </div>
       <input
         className="filter-search"
         placeholder={t('filters.find', { label: label.toLocaleLowerCase(i18n.language) })}
@@ -174,6 +207,15 @@ function FilterEditor({
         autoFocus
       />
       <div className="value-list">
+        {showBlank && (
+          <label className="value-item blank-item">
+            <input type="checkbox" checked={blankOn} onChange={() => update(selected, !blankOn)} />
+            <span className="ellipsis">
+              <i>{t('filters.blank')}</i>
+            </span>
+            <span className="muted small">{nf(blankCount)}</span>
+          </label>
+        )}
         {values.map((v) => (
           <label key={v.value} className="value-item">
             <input type="checkbox" checked={selected.has(v.value)} onChange={() => toggle(v.value)} />
@@ -183,7 +225,7 @@ function FilterEditor({
             <span className="muted small">{nf(v.count)}</span>
           </label>
         ))}
-        {!values.length && <div className="muted small pad">{t('filters.noValues')}</div>}
+        {!values.length && !showBlank && <div className="muted small pad">{t('filters.noValues')}</div>}
       </div>
       <div className="editor-foot">
         <button className="link-btn" onClick={() => (onChange(null), setMin(''), setMax(''))}>

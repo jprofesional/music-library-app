@@ -10,6 +10,10 @@ services:
     volumes:
       - ${MUSIC_DIR:-./sample-music}:/music:ro
       - app-data:/data
+    environment:
+      # The music folder is mounted read-only, so tag editing is off. To test editing on a copy of your music,
+      # remove ":ro" above and set this to "0".
+      MLA_READ_ONLY: "1"
     restart: unless-stopped
 
 volumes:

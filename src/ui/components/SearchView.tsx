@@ -8,14 +8,14 @@ import { usePlayer } from '../player';
 import { AlbumGrid } from './AlbumGrid';
 import { Empty } from './common';
 import { FilterBar } from './FilterBar';
-import { AddQueueIcon, PlayIcon, SearchIcon } from './icons';
+import { AddQueueIcon, PlayIcon, SearchIcon, TableIcon } from './icons';
 import { SongTable } from './SongTable';
 
 const PAGE = 60;
 const SORT_KEYS: SortKey[] = ['artist', 'album', 'title', 'year', 'recent'];
 
 export function SearchView() {
-  const { libraryVersion, go } = useApp();
+  const { libraryVersion, go, editing, openTable, notify } = useApp();
   const { t } = useTranslation();
   const nf = useNumberFormat();
   const player = usePlayer();
@@ -67,6 +67,16 @@ export function SearchView() {
   };
 
   const allMatchingSongs = async () => (await api.search({ q, filters, types: ['song'], sort, limit: 500 })).songs!.items;
+  // Opens every matching song (up to the edit limit) in the table editor.
+  const editAllInTable = async () => {
+    try {
+      const { ids, total } = await api.searchIds({ q, filters, sort });
+      if (total > ids.length) notify(t('tableEditor.tooMany', { count: ids.length, total }));
+      if (ids.length) openTable(ids);
+    } catch (e) {
+      notify(errorMessage(e));
+    }
+  };
   const libraryEmpty = !tagKeys.length && !q && !filters.length && res?.songs?.total === 0;
 
   return (
@@ -138,6 +148,11 @@ export function SearchView() {
                     <button className="btn" onClick={async () => player.enqueue(await allMatchingSongs())}>
                       <AddQueueIcon /> {t('search.addAllToQueue')}
                     </button>
+                    {editing?.editing && (
+                      <button className="btn" onClick={editAllInTable}>
+                        <TableIcon /> {t('tableEditor.openAll')}
+                      </button>
+                    )}
                   </div>
                 )}
               </div>

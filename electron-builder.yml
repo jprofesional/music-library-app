@@ -13,6 +13,11 @@ files:
 # The core server serves the UI as plain files, so keep it outside the asar archive.
 asarUnpack:
   - dist/ui/**
+  # TagLib (LGPL-2.1-or-later) ships as a separate, replaceable file next to its license (docs/THIRD_PARTY_NOTICES.md).
+  - node_modules/taglib-wasm/dist/*.wasm
+  - node_modules/taglib-wasm/LICENSE
+  - node_modules/taglib-wasm/NOTICE
+  - node_modules/taglib-wasm/legal/**
 mac:
   category: public.app-category.music
   target:

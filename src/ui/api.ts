@@ -32,6 +32,8 @@ export interface Album {
 export interface TagFilter {
   key: string;
   values?: string[];
+  /** Also match songs without this tag. */
+  blank?: boolean;
   min?: number;
   max?: number;
 }
@@ -96,13 +98,97 @@ export interface Playlist {
 
 export type PlaylistItem = Track & { item_id: number };
 
+// --- Metadata editing (fields use TagLib names: TITLE, ARTIST, ALBUMARTIST, custom names…) ---
+export type FieldMap = Record<string, string[]>;
+
+export interface EditableFile {
+  trackId: number;
+  path: string;
+  title: string | null;
+  format: string | null;
+  fields: FieldMap;
+  cover: { mime: string; size: number } | null;
+  error?: { code: string; message: string };
+}
+
+export interface EditCapabilities {
+  editing: boolean;
+  maxFiles: number;
+  /** Online tag sources (FR-49); empty for now. */
+  sources: { id: string; name: string; homepage: string }[];
+}
+
+export interface TagEditRequest {
+  trackIds: number[];
+  set?: FieldMap;
+  remove?: string[];
+  cover?: { action: 'replace'; mime: string; data: string } | { action: 'remove' };
+}
+
+export type EditKind = 'tags' | 'rename' | 'undo';
+
+export interface EditStatus {
+  state: 'idle' | 'running';
+  kind: EditKind | null;
+  total: number;
+  done: number;
+  failed: number;
+  errors: { trackId: number | null; path: string; code: string; message: string }[];
+  batchId: number | null;
+  startedAt: string | null;
+  finishedAt: string | null;
+}
+
+export interface EditBatch {
+  id: number;
+  kind: 'tags' | 'rename';
+  summary: { fields?: string[]; cover?: 'replace' | 'remove'; pattern?: string; titles: string[] };
+  file_count: number;
+  created_at: string;
+  undone_at: string | null;
+}
+
+export type RenameStatus = 'ok' | 'unchanged' | 'missing' | 'exists' | 'duplicate';
+
+export interface RenamePreviewItem {
+  trackId: number;
+  from: string;
+  to: string | null;
+  status: RenameStatus;
+  missing?: string[];
+}
+
 export interface UiSettings {
   /** Language code ("en", "es", …) or "system". */
   language: string;
   volume: number;
   /** Desktop app: check for new versions at startup. */
   autoUpdate: boolean;
+  /** Last pattern used to rename files from tags. */
+  renamePattern: string;
+  /** Default sort of filter values (Settings). */
+  filterSort: { by: ValueSort; countDir: SortDir; nameDir: SortDir };
+  /** Sort picked inside each filter, by tag key. */
+  filterSortByKey: Record<string, { by: ValueSort; dir: SortDir }>;
+  /** Tags on the tag editor's first tab, in order. */
+  editorFields: string[];
 }
+
+export type ValueSort = 'count' | 'name';
+export type SortDir = 'asc' | 'desc';
+
+export const DEFAULT_EDITOR_FIELDS = ['TITLE', 'ALBUM', 'ARTIST', 'GENRE', 'DATE', 'TRACKNUMBER', 'MOOD', 'BPM'];
+
+/** Used when the settings can't be loaded (same values as the server's defaults). */
+export const DEFAULT_UI_SETTINGS: UiSettings = {
+  language: 'system',
+  volume: 1,
+  autoUpdate: true,
+  renamePattern: '{albumartist}/{album}/{track:2} - {title}',
+  filterSort: { by: 'count', countDir: 'desc', nameDir: 'asc' },
+  filterSortByKey: {},
+  editorFields: DEFAULT_EDITOR_FIELDS,
+};
 
 /** What the desktop app can do about updates. */
 export interface UpdatesInfo {
@@ -118,6 +204,8 @@ export class ApiError extends Error {
     message: string,
     readonly code: string | undefined,
     readonly status: number,
+    /** More detail for some codes (e.g. INVALID_PATTERN: which problem). */
+    readonly reason?: string,
   ) {
     super(message);
   }
@@ -140,7 +228,7 @@ async function request<T>(method: string, url: string, body?: unknown): Promise<
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({ error: res.statusText }));
-    throw new ApiError(err.error ?? err.message ?? res.statusText, err.code, res.status);
+    throw new ApiError(err.error ?? err.message ?? res.statusText, err.code, res.status, err.reason);
   }
   return res.json() as Promise<T>;
 }
@@ -149,11 +237,13 @@ const withToken = (url: string) => (token ? `${url}?token=${encodeURIComponent(t
 
 export const api = {
   search: (req: SearchRequest) => request<SearchResponse>('POST', '/api/search', req),
+  /** Ids of every matching song, up to the edit limit. */
+  searchIds: (req: SearchRequest) => request<{ ids: number[]; total: number }>('POST', '/api/search/ids', req),
   tags: () => request<{ keys: TagKey[]; filterKeys: string[] }>('GET', '/api/tags'),
-  tagValues: (key: string, prefix = '') =>
-    request<{ values: { value: string; count: number }[]; range: { min: number | null; max: number | null } }>(
+  tagValues: (key: string, prefix: string, sort: ValueSort, dir: SortDir) =>
+    request<{ values: { value: string; count: number }[]; blank: number; range: { min: number | null; max: number | null } }>(
       'GET',
-      `/api/tags/${encodeURIComponent(key)}/values?prefix=${encodeURIComponent(prefix)}&limit=200`,
+      `/api/tags/${encodeURIComponent(key)}/values?prefix=${encodeURIComponent(prefix)}&limit=200&sort=${sort}&dir=${dir}`,
     ),
   setFilterKeys: (filterKeys: string[]) => request<{ filterKeys: string[] }>('PUT', '/api/settings/filters', { filterKeys }),
   track: (id: number) => request<Track & { tags: { key: string; label: string; value: string }[] }>('GET', `/api/tracks/${id}`),
@@ -173,8 +263,23 @@ export const api = {
   addToPlaylist: (id: number, trackIds: number[]) => request<{ added: number }>('POST', `/api/playlists/${id}/items`, { trackIds }),
   reorderPlaylist: (id: number, itemIds: number[]) => request<{ ok: true }>('PUT', `/api/playlists/${id}/items`, { itemIds }),
   removeFromPlaylist: (id: number, itemId: number) => request<{ ok: true }>('DELETE', `/api/playlists/${id}/items/${itemId}`),
+  editCapabilities: () => request<EditCapabilities>('GET', '/api/edit/capabilities'),
+  readForEdit: (trackIds: number[]) => request<{ files: EditableFile[] }>('POST', '/api/edit/read', { trackIds }),
+  saveTags: (req: TagEditRequest) => request<EditStatus>('POST', '/api/edit/tags', req),
+  /** Table editor: different values per song, one undoable batch. */
+  saveTable: (items: { trackId: number; set: FieldMap }[]) => request<EditStatus>('POST', '/api/edit/table', { items }),
+  renamePreview: (trackIds: number[], pattern: string) =>
+    request<{ items: RenamePreviewItem[] }>('POST', '/api/edit/rename/preview', { trackIds, pattern }),
+  rename: (trackIds: number[], pattern: string) => request<EditStatus>('POST', '/api/edit/rename', { trackIds, pattern }),
+  editStatus: () => request<EditStatus>('GET', '/api/edit/status'),
+  editHistory: () => request<EditBatch[]>('GET', '/api/edit/history'),
+  undoEdit: (batchId: number) => request<EditStatus>('POST', `/api/edit/history/${batchId}/undo`, {}),
   streamUrl: (id: number) => withToken(`/api/tracks/${id}/stream`),
-  coverUrl: (trackId: number) => withToken(`/api/tracks/${trackId}/cover`),
+  /** `version` changes the URL after an edit, so the browser does not show a cached old cover. */
+  coverUrl: (trackId: number, version = 0) => {
+    const url = withToken(`/api/tracks/${trackId}/cover`);
+    return version ? `${url}${url.includes('?') ? '&' : '?'}v=${version}` : url;
+  },
 };
 
 /** Bridge exposed by the Electron preload script (absent when running in a normal browser). */
