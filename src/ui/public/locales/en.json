@@ -109,7 +109,38 @@
     "album": "Album",
     "year": "Year",
     "time": "Time",
-    "play": "Play {{title}}"
+    "play": "Play {{title}}",
+    "columns": {
+      "title": "Title",
+      "artist": "Artist",
+      "album": "Album",
+      "albumartist": "Album Artist",
+      "track": "Track #",
+      "disc": "Disc #",
+      "year": "Year",
+      "genre": "Genre",
+      "time": "Time",
+      "filename": "File name",
+      "folder": "Folder",
+      "format": "Format",
+      "bitrate": "Bitrate",
+      "added": "Date added"
+    },
+    "kbps": "{{value}} kbps",
+    "sortHint": "Click to sort, click again to reverse. Drag to move the column; right-click for more columns.",
+    "resizeHint": "Drag to resize; double-click for automatic width",
+    "menu": {
+      "open": "Columns",
+      "title": "Song list columns",
+      "shown": "Shown",
+      "more": "More columns",
+      "moveLeft": "Move {{column}} left",
+      "moveRight": "Move {{column}} right",
+      "addTag": "Add any tag as a column…",
+      "add": "Add",
+      "reset": "Reset to default columns",
+      "ownOrder": "Back to the list's own order"
+    }
   },
   "tableEditor": {
     "open": "Edit in table",

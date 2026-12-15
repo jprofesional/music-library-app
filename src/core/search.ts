@@ -23,9 +23,17 @@ export interface SearchRequest {
   q?: string;
   filters?: TagFilter[];
   types?: ResultType[];
+  /** Album order, and the song order when `songSort` is not given. */
   sort?: 'artist' | 'title' | 'album' | 'year' | 'recent';
+  /** Song order (BL-5): a song-list column, built in (see SONG_SORTS) or "tag:<key>" for any tag. */
+  songSort?: SongSort;
   limit?: number;
   offset?: number;
+}
+
+export interface SongSort {
+  key: string;
+  dir: SortDir;
 }
 
 export interface TrackRow {
@@ -45,6 +53,8 @@ export interface TrackRow {
   duration: number | null;
   format: string | null;
   bitrate: number | null;
+  /** Unix time (seconds) the song was added to the library. */
+  added_at: number | null;
 }
 
 export interface AlbumRow {
@@ -63,7 +73,7 @@ export interface SearchResponse {
 }
 
 const TRACK_COLUMNS = `t.id, t.path, t.rel_path, t.filename, t.title, t.artist, t.album, t.album_artist, t.album_id,
-  t.track_no, t.disc_no, t.year, t.genre, t.duration, t.format, t.bitrate`;
+  t.track_no, t.disc_no, t.year, t.genre, t.duration, t.format, t.bitrate, t.added_at`;
 
 /**
  * Turns user text into an FTS5 query: every word must match, as a prefix, anywhere in the file name,
@@ -127,6 +137,59 @@ const ALBUM_ORDER: Record<NonNullable<SearchRequest['sort']>, string> = {
   recent: 'a.id DESC',
 };
 
+// Song order by column (BL-5). `value` is sorted in the chosen direction with blanks last; `then` breaks ties in a
+// fixed, natural order (album order) so equal values stay grouped sensibly.
+const NATURAL = "t.album COLLATE NOCASE, t.disc_no, t.track_no, t.filename COLLATE NOCASE";
+const SONG_SORTS: Record<string, { value: string; then: string }> = {
+  title: { value: 'coalesce(t.title, t.filename) COLLATE NOCASE', then: 't.artist COLLATE NOCASE' },
+  artist: { value: 't.artist COLLATE NOCASE', then: NATURAL },
+  album: { value: 't.album COLLATE NOCASE', then: 't.disc_no, t.track_no, t.filename COLLATE NOCASE' },
+  albumartist: { value: 'coalesce(t.album_artist, t.artist) COLLATE NOCASE', then: NATURAL },
+  track: { value: 't.track_no', then: NATURAL },
+  disc: { value: 't.disc_no', then: NATURAL },
+  year: { value: 't.year', then: `t.artist COLLATE NOCASE, ${NATURAL}` },
+  genre: { value: 't.genre COLLATE NOCASE', then: `t.artist COLLATE NOCASE, ${NATURAL}` },
+  time: { value: 't.duration', then: NATURAL },
+  filename: { value: 't.filename COLLATE NOCASE', then: 't.rel_path' },
+  folder: { value: 'substr(t.rel_path, 1, length(t.rel_path) - length(t.filename)) COLLATE NOCASE', then: 't.filename COLLATE NOCASE' },
+  format: { value: 't.format', then: NATURAL },
+  bitrate: { value: 't.bitrate', then: NATURAL },
+  added: { value: 't.added_at', then: 't.id' },
+};
+export const SONG_SORT_KEYS = Object.keys(SONG_SORTS);
+export const TAG_COLUMN_PREFIX = 'tag:';
+
+/** Longest text value that sorting by a tag uses (see the tags_key_text index); longer ones sort with the blanks. */
+export const TAG_SORT_MAX_LENGTH = 120;
+
+/**
+ * How songs are sorted by a tag (BL-5). A song sorts by its first value of the tag: by number for numeric tags
+ * (BPM, rating...), else by text (case ignored, up to TAG_SORT_MAX_LENGTH characters). Songs without such a value
+ * come last; ties keep library order. `cond` picks the usable values, `value` is what is compared.
+ */
+function tagSort(db: DB, key: string) {
+  const numeric = !!(db.prepare('SELECT numeric FROM tag_keys WHERE key = ?').get(key) as { numeric: number } | undefined)?.numeric;
+  const first = 'NOT EXISTS (SELECT 1 FROM tags h WHERE h.track_id = g.track_id AND h.key = g.key AND h.rowid < g.rowid)';
+  return numeric
+    ? { numeric, value: 'g.num', cond: `g.num IS NOT NULL AND ${first}` }
+    : { numeric, value: 'g.value COLLATE NOCASE', cond: `length(g.value) <= ${TAG_SORT_MAX_LENGTH} AND ${first}` };
+}
+
+/** ORDER BY for songs, with its parameters (a tag key for tag columns). */
+function songOrder(db: DB, req: SearchRequest): { sql: string; params: SQLInputValue[] } {
+  const s = req.songSort;
+  if (!s) return { sql: SONG_ORDER[req.sort ?? 'artist'], params: [] };
+  const dir = s.dir === 'desc' ? 'DESC' : 'ASC';
+  if (s.key.startsWith(TAG_COLUMN_PREFIX)) {
+    const key = s.key.slice(TAG_COLUMN_PREFIX.length);
+    const ts = tagSort(db, key);
+    const value = `(SELECT ${ts.value} FROM tags g WHERE g.track_id = t.id AND g.key = ? AND ${ts.cond})`;
+    return { sql: `${value} IS NULL, ${value} ${ts.numeric ? '' : 'COLLATE NOCASE '}${dir}, t.id ${dir}`, params: [key, key] };
+  }
+  const col = SONG_SORTS[s.key] ?? SONG_SORTS.artist;
+  return { sql: `${col.value} IS NULL, ${col.value} ${dir}, ${col.then}`, params: [] };
+}
+
 export function search(db: DB, req: SearchRequest): SearchResponse {
   const types = req.types?.length ? req.types : (['song', 'album'] as ResultType[]);
   const limit = Math.min(Math.max(req.limit ?? 50, 1), 500);
@@ -137,9 +200,16 @@ export function search(db: DB, req: SearchRequest): SearchResponse {
 
   if (types.includes('song')) {
     const total = (db.prepare(`SELECT count(*) AS n FROM tracks t WHERE ${where}`).get(...params) as { n: number }).n;
-    const items = db
-      .prepare(`SELECT ${TRACK_COLUMNS} FROM tracks t WHERE ${where} ORDER BY ${SONG_ORDER[sort]} LIMIT ? OFFSET ?`)
-      .all(...params, limit, offset) as unknown as TrackRow[];
+    const tagKey = req.songSort?.key.startsWith(TAG_COLUMN_PREFIX) ? req.songSort.key.slice(TAG_COLUMN_PREFIX.length) : null;
+    let items: TrackRow[];
+    if (tagKey && where === '1') {
+      items = songsByTag(db, tagKey, req.songSort!.dir, limit, offset);
+    } else {
+      const order = songOrder(db, req);
+      items = db
+        .prepare(`SELECT ${TRACK_COLUMNS} FROM tracks t WHERE ${where} ORDER BY ${order.sql} LIMIT ? OFFSET ?`)
+        .all(...params, ...order.params, limit, offset) as unknown as TrackRow[];
+    }
     res.songs = { total, items };
   }
 
@@ -158,12 +228,41 @@ export function search(db: DB, req: SearchRequest): SearchResponse {
   return res;
 }
 
+/**
+ * The whole library sorted by a tag, read in index order instead of computing every song's value (1 million songs:
+ * well under a second instead of over one). Same order as songOrder(): songs with a usable value first, then the rest.
+ */
+function songsByTag(db: DB, key: string, dir: SortDir, limit: number, offset: number): TrackRow[] {
+  const ts = tagSort(db, key);
+  const d = dir === 'desc' ? 'DESC' : 'ASC';
+  const tagged = db
+    .prepare(
+      `SELECT ${TRACK_COLUMNS} FROM tags g JOIN tracks t ON t.id = g.track_id WHERE g.key = ? AND ${ts.cond}
+       ORDER BY ${ts.value} ${d}, g.track_id ${d} LIMIT ? OFFSET ?`,
+    )
+    .all(key, limit, offset) as unknown as TrackRow[];
+  if (tagged.length === limit) return tagged;
+  // Past the songs with a value: the others, in library order. Their offset needs the number of songs with a value.
+  const withValue = tagged.length
+    ? offset + tagged.length
+    : (db.prepare(`SELECT count(*) AS n FROM tags g WHERE g.key = ? AND ${ts.cond}`).get(key) as { n: number }).n;
+  const rest = db
+    .prepare(
+      `SELECT ${TRACK_COLUMNS} FROM tracks t
+       WHERE NOT EXISTS (SELECT 1 FROM tags g WHERE g.track_id = t.id AND g.key = ? AND ${ts.cond})
+       ORDER BY t.id ${d} LIMIT ? OFFSET ?`,
+    )
+    .all(key, limit - tagged.length, Math.max(0, offset - withValue)) as unknown as TrackRow[];
+  return [...tagged, ...rest];
+}
+
 /** Ids of all matching songs, in the search's order, up to `max` (e.g. to open them in the table editor). */
 export function searchTrackIds(db: DB, req: SearchRequest, max: number): { ids: number[]; total: number } {
   const { sql: where, params } = matchClause(req);
   const total = (db.prepare(`SELECT count(*) AS n FROM tracks t WHERE ${where}`).get(...params) as { n: number }).n;
+  const order = songOrder(db, req);
   const ids = (
-    db.prepare(`SELECT t.id FROM tracks t WHERE ${where} ORDER BY ${SONG_ORDER[req.sort ?? 'artist']} LIMIT ?`).all(...params, max) as {
+    db.prepare(`SELECT t.id FROM tracks t WHERE ${where} ORDER BY ${order.sql} LIMIT ?`).all(...params, ...order.params, max) as {
       id: number;
     }[]
   ).map((r) => r.id);
@@ -254,4 +353,18 @@ export function getAlbum(db: DB, id: number): (AlbumRow & { tracks: TrackRow[] }
     .prepare(`SELECT ${TRACK_COLUMNS} FROM tracks t WHERE t.album_id = ? ORDER BY t.disc_no, t.track_no, t.filename`)
     .all(id) as unknown as TrackRow[];
   return { ...album, tracks };
+}
+
+/** Values of the given tags for the given songs, for tag columns in the song list: values[trackId][key]. */
+export function trackTagValues(db: DB, ids: number[], keys: string[]): Record<number, Record<string, string[]>> {
+  const out: Record<number, Record<string, string[]>> = {};
+  if (!ids.length || !keys.length) return out;
+  const rows = db
+    .prepare(
+      `SELECT track_id, key, value FROM tags WHERE track_id IN (${ids.map(() => '?').join(',')})
+       AND key IN (${keys.map(() => '?').join(',')}) ORDER BY track_id, rowid`,
+    )
+    .all(...ids, ...keys) as { track_id: number; key: string; value: string }[];
+  for (const r of rows) ((out[r.track_id] ??= {})[r.key] ??= []).push(r.value);
+  return out;
 }

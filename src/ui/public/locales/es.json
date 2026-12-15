@@ -110,7 +110,38 @@
     "album": "Álbum",
     "year": "Año",
     "time": "Duración",
-    "play": "Reproducir {{title}}"
+    "play": "Reproducir {{title}}",
+    "columns": {
+      "title": "Título",
+      "artist": "Artista",
+      "album": "Álbum",
+      "albumartist": "Artista del álbum",
+      "track": "N.º de pista",
+      "disc": "N.º de disco",
+      "year": "Año",
+      "genre": "Género",
+      "time": "Duración",
+      "filename": "Nombre de archivo",
+      "folder": "Carpeta",
+      "format": "Formato",
+      "bitrate": "Tasa de bits",
+      "added": "Fecha de alta"
+    },
+    "kbps": "{{value}} kbps",
+    "sortHint": "Haz clic para ordenar y otra vez para invertir. Arrastra para mover la columna; clic derecho para más columnas.",
+    "resizeHint": "Arrastra para cambiar el ancho; doble clic para ancho automático",
+    "menu": {
+      "open": "Columnas",
+      "title": "Columnas de la lista de canciones",
+      "shown": "Visibles",
+      "more": "Más columnas",
+      "moveLeft": "Mover {{column}} a la izquierda",
+      "moveRight": "Mover {{column}} a la derecha",
+      "addTag": "Añadir cualquier etiqueta como columna…",
+      "add": "Añadir",
+      "reset": "Volver a las columnas predeterminadas",
+      "ownOrder": "Volver al orden propio de la lista"
+    }
   },
   "tableEditor": {
     "open": "Editar en tabla",

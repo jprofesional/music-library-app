@@ -7,7 +7,7 @@ export type DB = DatabaseSync;
 /** Reserved filter key of the folder filter (FR-18). Tag keys never use it. */
 export const FOLDER_FILTER_KEY = '@folder';
 
-const SCHEMA_VERSION = 3;
+const SCHEMA_VERSION = 4;
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS folders (
@@ -148,6 +148,16 @@ CREATE TRIGGER IF NOT EXISTS dirs_track_move AFTER UPDATE OF path, filename ON t
 END;
 `;
 
+// Version 4 (BL-5): when each song was added to the library ("Date added" column; songs already in the library get
+// the date their library folder was added, which is when they were first scanned), and an index for sorting by tags.
+const SCHEMA_V4 = `
+ALTER TABLE tracks ADD COLUMN added_at INTEGER;
+UPDATE tracks SET added_at = (SELECT unixepoch(f.added_at) FROM folders f WHERE f.id = tracks.folder_id);
+-- Sorting the song list by a text tag reads this index in order (numeric tags use tags_key_num). Long values such as
+-- lyrics are left out to keep it small; they sort with the blanks.
+CREATE INDEX IF NOT EXISTS tags_key_text ON tags(key, value COLLATE NOCASE, track_id) WHERE length(value) <= 120;
+`;
+
 export function openDatabase(path: string): DB {
   if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true });
   const db = new DatabaseSync(path);
@@ -167,6 +177,7 @@ export function openDatabase(path: string): DB {
         if (saved && !saved.includes(FOLDER_FILTER_KEY)) setSetting(db, 'filterKeys', [FOLDER_FILTER_KEY, ...saved]);
       });
     }
+    if (user_version < 4) transaction(db, () => db.exec(SCHEMA_V4));
     db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
   }
   return db;
