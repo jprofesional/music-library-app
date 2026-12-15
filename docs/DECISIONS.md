@@ -77,3 +77,21 @@
 - **In the filter list:** the folder filter uses the reserved key `@folder` among the tag filters, so it can be
   ordered and hidden in Settings and is saved with the other filters. Real tags almost never use that name; one that did would not be offered as a filter.
 
+## ADR-7 (2026-12-15): Color schemes with CSS variables
+- **Schemes are sets of CSS variables** (background, panels, lines, text, secondary text, error colors, shadows) chosen
+  by a `data-scheme` attribute on the page. With no attribute ("Follow the system") the CSS picks Light or Dark with the
+  `prefers-color-scheme` media query, so the right colors show before any script runs.
+- **Accent colors are computed, not hand-written per scheme:** the chosen color (preset or picker) is adjusted in
+  lightness until it reaches 4.5:1 contrast as text on the scheme's background, and the text on accent-filled buttons
+  is black or white, whichever contrasts more. Any color the user picks stays readable.
+- **Custom scheme:** the user picks three colors (background, sections, borders); the rest is derived: text is
+  near-white or near-black, whichever reads better on both background and sections; secondary text is the text color
+  mixed toward the background only as far as 4.5:1 contrast allows; input and hover shades are the section color
+  mixed slightly toward the text. Picking text colors directly was left out so the scheme can't become unreadable.
+- **Desktop app:** before opening the window, the main process reads the setting from the core and sets Electron's
+  `nativeTheme.themeSource` (system, light or dark) and the window's background color, so the title bar, menus,
+  system dialogs and the first frame match. The UI tells the main process when the setting changes.
+- **High contrast with "Follow the system":** the system's "increase contrast" setting (`prefers-contrast: more`)
+  picks the high-contrast variant. Windows' forced colors mode is left to the browser engine, which replaces the
+  colors itself.
+

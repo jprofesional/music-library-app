@@ -1,3 +1,4 @@
+import type { ColorScheme, CustomColors } from './theme';
 // Thin client for the core server API.
 
 export interface Track {
@@ -189,6 +190,12 @@ export interface UiSettings {
   filterSortByKey: Record<string, { by: ValueSort; dir: SortDir }>;
   /** Tags on the tag editor's first tab, in order. */
   editorFields: string[];
+  /** Color scheme (FR-60). */
+  colorScheme: ColorScheme;
+  /** Accent color: a preset name or "#rrggbb" (FR-61). */
+  accent: string;
+  /** Colors of the Custom scheme (FR-63), null until it is first chosen. */
+  customColors: CustomColors | null;
 }
 
 export type ValueSort = 'count' | 'name';
@@ -205,6 +212,9 @@ export const DEFAULT_UI_SETTINGS: UiSettings = {
   filterSort: { by: 'count', countDir: 'desc', nameDir: 'asc' },
   filterSortByKey: {},
   editorFields: DEFAULT_EDITOR_FIELDS,
+  colorScheme: 'system',
+  accent: 'blue',
+  customColors: null,
 };
 
 /** What the desktop app can do about updates. */
@@ -311,6 +321,8 @@ export const desktop = (
       setLanguage(language: string): void;
       updatesInfo(): Promise<UpdatesInfo>;
       setAutoUpdate(enabled: boolean): void;
+      /** Native parts (title bar, menus, dialogs) follow the color scheme; `background` is the window color. */
+      setColorScheme?(source: 'system' | 'light' | 'dark', background: string): void;
       platform: string;
     };
   }

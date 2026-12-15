@@ -224,6 +224,44 @@
       "description": "Language of the app. Changes apply immediately.",
       "system": "System default ({{language}})"
     },
+    "appearance": {
+      "title": "Appearance",
+      "description": "Colors of the app. Changes apply at once.",
+      "scheme": "Color scheme",
+      "schemes": {
+        "system": "Follow the system",
+        "light": "Light",
+        "dark": "Dark",
+        "hc-dark": "High contrast dark",
+        "hc-light": "High contrast light",
+        "custom": "Custom"
+      },
+      "accent": "Accent color",
+      "accents": {
+        "blue": "Blue",
+        "green": "Green",
+        "purple": "Purple",
+        "orange": "Orange",
+        "pink": "Pink",
+        "teal": "Teal",
+        "custom": "Custom color"
+      },
+      "readable": "The accent is made lighter or darker where needed so text stays easy to read in every scheme.",
+      "preview": "Preview",
+      "sampleButton": "Button",
+      "sampleLink": "Link",
+      "custom": {
+        "background": "Background",
+        "sections": "Sections (sidebar, cards, panels, menus)",
+        "borders": "Borders",
+        "startFrom": "Start from:",
+        "textAuto": "Text colors are chosen automatically so they stay readable on these colors.",
+        "unreadable": "No text color is easy to read on both the background and the sections. Pick colors that are both light or both dark."
+      },
+      "sampleMuted": "Secondary text",
+      "restore": "Restore default",
+      "restoreHint": "Follow the system, with the blue accent. Your custom colors are kept."
+    },
     "folders": {
       "title": "Library folders",
       "description": "Folders are scanned recursively. To include Google Drive or OneDrive, add the folder their desktop app syncs to your computer (keep it available offline for best results).",
