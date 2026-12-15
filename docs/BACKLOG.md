@@ -14,7 +14,7 @@ Features to discuss and possibly add. An item here is an idea, not a commitment.
 | [BL-3](#bl-3-playlist-sharing-with-other-users) | Playlist sharing with other users | idea | BL-1 |
 | [BL-4](#bl-4-bulk-tag-editing-in-a-table-with-online-lookup) | Bulk tag editing in a table, with online lookup | accepted (FR-50 to FR-54; lookup pending) | BL-2 |
 | [BL-5](#bl-5-customizable-song-list) | Customizable song list | idea | – |
-| [BL-6](#bl-6-filter-by-folder-or-location) | Filter by folder or location | idea | – |
+| [BL-6](#bl-6-filter-by-folder-or-location) | Filter by folder or location | accepted (FR-18) | – |
 | [BL-7](#bl-7-keep-moved-or-renamed-files-in-playlists) | Keep moved or renamed files in playlists | idea (low priority) | – |
 | [BL-8](#bl-8-color-scheme-setting) | Color scheme setting | idea | – |
 
@@ -148,7 +148,11 @@ wide, and possibly sorting by clicking a column header. Separate from BL-4: this
 
 ## BL-6: Filter by folder or location
 
-**Status:** idea · **Added:** 2026-12-14
+**Status:** accepted, see FR-18 in the requirements and ADR-6 · **Added:** 2026-12-14 · **Decided:** 2026-12-15
+
+Decisions: a folder tree with the library folders at the top, plus a search box that finds folders at any depth;
+several folders can be picked (OR-ed); an "Include subfolders" option, on by default; song counts per folder; the
+filter can be hidden or moved in Settings like the tag filters, and is shown first by default.
 
 A new filter next to the tag filters that narrows the results to songs inside a chosen folder (and its subfolders), or
 to one location: a library folder, for example a local disk versus a Google Drive folder. Like the tag filters, it

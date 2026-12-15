@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { api, type ResultType, type SortDir, type TagFilter, type TagKey, type ValueSort } from '../api';
+import { api, FOLDER_FILTER_KEY, type ResultType, type SortDir, type TagFilter, type TagKey, type ValueSort } from '../api';
 import { useApp } from '../app-context';
 import { useNumberFormat } from '../i18n/format';
 import { tagLabel } from '../i18n/tagLabel';
 import { Popover } from './common';
+import { folderName, FolderFilterEditor } from './FolderFilter';
 import { CloseIcon, DownIcon } from './icons';
 
 interface Props {
@@ -20,6 +21,8 @@ export function FilterBar({ tagKeys, filterKeys, filters, onFilters, types, onTy
   const { t } = useTranslation();
   const nf = useNumberFormat();
   const byKey = new Map(tagKeys.map((k) => [k.key, k]));
+  // The folder filter is not a tag, but sits among the tag filters (FR-18).
+  byKey.set(FOLDER_FILTER_KEY, { key: FOLDER_FILTER_KEY, label: tagLabel(FOLDER_FILTER_KEY), trackCount: 0, numeric: false });
   const shown = filterKeys.map((k) => byKey.get(k)).filter((k): k is TagKey => !!k);
   const setFilter = (key: string, f: TagFilter | null) => onFilters([...filters.filter((x) => x.key !== key), ...(f ? [f] : [])]);
   const toggleType = (type: ResultType) => {
@@ -30,7 +33,8 @@ export function FilterBar({ tagKeys, filterKeys, filters, onFilters, types, onTy
   /** Short text for an active filter: "Rock, Pop +2", "1990–1999", "≥ 120". */
   const summary = (f: TagFilter | undefined): string | null => {
     if (!f) return null;
-    const picked = [...(f.blank ? [t('filters.blank')] : []), ...(f.values ?? [])];
+    const names = f.key === FOLDER_FILTER_KEY ? (f.values ?? []).map(folderName) : (f.values ?? []);
+    const picked = [...(f.blank ? [t('filters.blank')] : []), ...names];
     if (picked.length) {
       const first = picked.slice(0, 2).join(', ');
       return picked.length > 2 ? `${first} ${t('filters.moreCount', { count: picked.length - 2 })}` : first;
@@ -81,7 +85,13 @@ export function FilterBar({ tagKeys, filterKeys, filters, onFilters, types, onTy
                 </button>
               }
             >
-              {(close) => <FilterEditor tag={k} label={label} value={active} onChange={(f) => setFilter(k.key, f)} close={close} />}
+              {(close) =>
+                k.key === FOLDER_FILTER_KEY ? (
+                  <FolderFilterEditor label={label} value={active} onChange={(f) => setFilter(k.key, f)} close={close} />
+                ) : (
+                  <FilterEditor tag={k} label={label} value={active} onChange={(f) => setFilter(k.key, f)} close={close} />
+                )
+              }
             </Popover>
           );
         })}

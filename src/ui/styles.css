@@ -151,6 +151,16 @@ input:focus, select:focus { border-color: var(--accent); }
 .value-item:hover { background: var(--bg-hover); }
 .range-row { display: flex; gap: 6px; align-items: center; padding: 4px; flex-wrap: wrap; }
 .range-row input { width: 92px; }
+/* Folder filter (FR-18): a tree with an expand arrow per folder. */
+.folder-editor { width: 340px; }
+.folder-editor > .check-row { padding: 2px 8px 6px; }
+.folder-row { display: grid; grid-template-columns: 20px 1fr; align-items: center; }
+.folder-twisty { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; padding: 0;
+  border: 0; border-radius: 4px; background: none; color: var(--muted); cursor: pointer; }
+.folder-twisty:hover { background: var(--bg-hover); color: var(--text); }
+.folder-twisty svg { transform: rotate(-90deg); transition: transform 0.12s; }
+.folder-twisty.open svg { transform: none; }
+.folder-row .zero { opacity: 0.5; }
 .editor-foot { display: flex; justify-content: space-between; padding: 6px 4px 2px; border-top: 1px solid var(--line); margin-top: 4px; }
 
 section { margin-top: 22px; }

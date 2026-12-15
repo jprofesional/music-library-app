@@ -4,7 +4,10 @@ import { dirname } from 'node:path';
 
 export type DB = DatabaseSync;
 
-const SCHEMA_VERSION = 2;
+/** Reserved filter key of the folder filter (FR-18). Tag keys never use it. */
+export const FOLDER_FILTER_KEY = '@folder';
+
+const SCHEMA_VERSION = 3;
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS folders (
@@ -119,6 +122,32 @@ CREATE TABLE IF NOT EXISTS edit_items (
 CREATE INDEX IF NOT EXISTS edit_items_batch ON edit_items(batch_id);
 `;
 
+// Version 3: folder filter (FR-18, ADR-6). Every track gets its folder as a generated column, and `dirs` lists the
+// folders that directly hold songs with their counts, kept up to date by triggers on every insert, delete and move.
+const SCHEMA_V3 = `
+ALTER TABLE tracks ADD COLUMN dir TEXT GENERATED ALWAYS AS (substr(path, 1, length(path) - length(filename) - 1)) VIRTUAL;
+CREATE INDEX IF NOT EXISTS tracks_dir ON tracks(dir);
+
+CREATE TABLE IF NOT EXISTS dirs (
+  path TEXT PRIMARY KEY,             -- folder path, without a trailing separator
+  tracks INTEGER NOT NULL            -- songs directly in this folder (not in subfolders)
+) WITHOUT ROWID;
+INSERT INTO dirs(path, tracks) SELECT dir, count(*) FROM tracks GROUP BY dir;
+
+CREATE TRIGGER IF NOT EXISTS dirs_track_insert AFTER INSERT ON tracks BEGIN
+  INSERT INTO dirs(path, tracks) VALUES (NEW.dir, 1) ON CONFLICT(path) DO UPDATE SET tracks = tracks + 1;
+END;
+CREATE TRIGGER IF NOT EXISTS dirs_track_delete AFTER DELETE ON tracks BEGIN
+  UPDATE dirs SET tracks = tracks - 1 WHERE path = OLD.dir;
+  DELETE FROM dirs WHERE path = OLD.dir AND tracks <= 0;
+END;
+CREATE TRIGGER IF NOT EXISTS dirs_track_move AFTER UPDATE OF path, filename ON tracks WHEN OLD.dir IS NOT NEW.dir BEGIN
+  UPDATE dirs SET tracks = tracks - 1 WHERE path = OLD.dir;
+  DELETE FROM dirs WHERE path = OLD.dir AND tracks <= 0;
+  INSERT INTO dirs(path, tracks) VALUES (NEW.dir, 1) ON CONFLICT(path) DO UPDATE SET tracks = tracks + 1;
+END;
+`;
+
 export function openDatabase(path: string): DB {
   if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true });
   const db = new DatabaseSync(path);
@@ -130,6 +159,14 @@ export function openDatabase(path: string): DB {
   if (user_version < SCHEMA_VERSION) {
     if (user_version < 1) db.exec(SCHEMA);
     if (user_version < 2) db.exec(SCHEMA_V2);
+    if (user_version < 3) {
+      transaction(db, () => {
+        db.exec(SCHEMA_V3);
+        // The folder filter is shown first, also for people who already picked their own filters.
+        const saved = getSetting<string[] | null>(db, 'filterKeys', null);
+        if (saved && !saved.includes(FOLDER_FILTER_KEY)) setSetting(db, 'filterKeys', [FOLDER_FILTER_KEY, ...saved]);
+      });
+    }
     db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
   }
   return db;

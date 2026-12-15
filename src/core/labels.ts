@@ -87,6 +87,7 @@ const ID3_FRAMES: Record<string, string> = {
 };
 
 export function tagLabel(key: string): string {
+  if (key === '@folder') return 'Folder';
   if (COMMON[key]) return COMMON[key];
   const [frame, desc] = splitNative(key);
   if (frame === 'TXXX' && desc) return `${desc} (custom)`;
@@ -102,4 +103,4 @@ function splitNative(key: string): [string, string | undefined] {
 }
 
 /** Tags shown as filters until the user picks their own. */
-export const DEFAULT_FILTER_KEYS = ['artist', 'albumartist', 'album', 'genre', 'year', 'composer', 'label', 'mood', 'bpm', 'key'];
+export const DEFAULT_FILTER_KEYS = ['@folder', 'artist', 'albumartist', 'album', 'genre', 'year', 'composer', 'label', 'mood', 'bpm', 'key'];

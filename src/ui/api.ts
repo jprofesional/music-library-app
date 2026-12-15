@@ -34,8 +34,25 @@ export interface TagFilter {
   values?: string[];
   /** Also match songs without this tag. */
   blank?: boolean;
+  /** Folder filter only: include songs in subfolders (default true). */
+  subfolders?: boolean;
   min?: number;
   max?: number;
+}
+
+/** Filter key of the folder filter (FR-18); its values are folder paths. */
+export const FOLDER_FILTER_KEY = '@folder';
+
+export interface FolderNode {
+  path: string;
+  name: string;
+  /** Path below its library folder, shown in search results. */
+  rel: string;
+  /** Songs in the folder and its subfolders. */
+  songs: number;
+  /** Songs directly in the folder. */
+  own: number;
+  hasChildren: boolean;
 }
 
 export type ResultType = 'song' | 'album';
@@ -245,6 +262,10 @@ export const api = {
       'GET',
       `/api/tags/${encodeURIComponent(key)}/values?prefix=${encodeURIComponent(prefix)}&limit=200&sort=${sort}&dir=${dir}`,
     ),
+  /** The library folders, or the folders inside `parent`. */
+  folderTree: (parent?: string) =>
+    request<{ folders: FolderNode[] }>('GET', `/api/folder-tree${parent === undefined ? '' : `?parent=${encodeURIComponent(parent)}`}`),
+  findFolders: (q: string) => request<{ folders: FolderNode[] }>('GET', `/api/folder-tree?q=${encodeURIComponent(q)}`),
   setFilterKeys: (filterKeys: string[]) => request<{ filterKeys: string[] }>('PUT', '/api/settings/filters', { filterKeys }),
   track: (id: number) => request<Track & { tags: { key: string; label: string; value: string }[] }>('GET', `/api/tracks/${id}`),
   album: (id: number) => request<Album & { tracks: Track[] }>('GET', `/api/albums/${id}`),

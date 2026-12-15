@@ -1,7 +1,8 @@
 import type { SQLInputValue } from 'node:sqlite';
 import type { DB } from './db.js';
 import { DEFAULT_FILTER_KEYS, tagLabel } from './labels.js';
-import { getSetting } from './db.js';
+import { FOLDER_FILTER_KEY, getSetting } from './db.js';
+import { folderClause } from './folders.js';
 
 export type ResultType = 'song' | 'album';
 
@@ -11,6 +12,8 @@ export interface TagFilter {
   values?: string[];
   /** Also match songs that don't have this tag at all ("Blank"), OR-ed with values. */
   blank?: boolean;
+  /** Folder filter only (key "@folder", values = folder paths): include songs in subfolders. Default true. */
+  subfolders?: boolean;
   /** Numeric range (inclusive), for numeric tags such as year or BPM. */
   min?: number;
   max?: number;
@@ -82,6 +85,14 @@ function matchClause(req: SearchRequest): { sql: string; params: SQLInputValue[]
     params.push(fts);
   }
   for (const f of req.filters ?? []) {
+    if (f.key === FOLDER_FILTER_KEY) {
+      if (f.values?.length) {
+        const folder = folderClause(f.values, f.subfolders !== false);
+        parts.push(folder.sql);
+        params.push(...folder.params);
+      }
+      continue;
+    }
     const any: string[] = [];
     if (f.values?.length) {
       any.push(`t.id IN (SELECT track_id FROM tags WHERE key = ? AND value IN (${f.values.map(() => '?').join(',')}))`);
@@ -168,7 +179,7 @@ export interface TagKeyInfo {
 
 /** All tag keys found in the library. */
 export function listTagKeys(db: DB): TagKeyInfo[] {
-  const rows = db.prepare('SELECT key, track_count, numeric FROM tag_keys ORDER BY track_count DESC, key').all() as {
+  const rows = db.prepare('SELECT key, track_count, numeric FROM tag_keys WHERE key <> ? ORDER BY track_count DESC, key').all(FOLDER_FILTER_KEY) as {
     key: string;
     track_count: number;
     numeric: number;
