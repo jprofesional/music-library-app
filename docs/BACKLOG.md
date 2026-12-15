@@ -16,6 +16,7 @@ Features to discuss and possibly add. An item here is an idea, not a commitment.
 | [BL-5](#bl-5-customizable-song-list) | Customizable song list | idea | – |
 | [BL-6](#bl-6-filter-by-folder-or-location) | Filter by folder or location | idea | – |
 | [BL-7](#bl-7-keep-moved-or-renamed-files-in-playlists) | Keep moved or renamed files in playlists | idea (low priority) | – |
+| [BL-8](#bl-8-color-scheme-setting) | Color scheme setting | idea | – |
 
 ---
 
@@ -181,3 +182,15 @@ size and tags, or same audio fingerprint) and keep the old song's identity, upda
   costs a full read of the file?
 - **Moves between library folders:** should a file moved from one library folder to another also keep its identity?
 - **Ambiguity:** what to do when several removed files match one added file (e.g. duplicates)?
+
+## BL-8: Color scheme setting
+
+**Status:** idea · **Added:** 2026-12-15
+
+A section in Settings to choose the app's color scheme. Today the app has a single dark theme.
+
+**Questions to discuss:**
+- **Choices:** Dark, Light and "Follow the system" (the default), or also extra themes or an accent color?
+- **Switching:** applied at once, without restarting, like the language switch.
+- **Scope:** the whole window, including the native title bar and menus where the system allows it.
+- **Accessibility:** a high-contrast option, and text contrast checked in every scheme.
