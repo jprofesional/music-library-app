@@ -204,13 +204,23 @@ export function autoNumber(
 
 export interface TableSaveItem {
   trackId: number;
-  set: Record<string, string[]>;
+  set?: Record<string, string[]>;
+  /** A cover found by an online lookup, saved as the song's front cover. */
+  cover?: { source: string; releaseId: string };
 }
 
-/** One save item per edited song. An empty cell removes the field. */
-export function saveItems(edits: Edits): TableSaveItem[] {
-  return Object.entries(edits).map(([id, fields]) => ({
-    trackId: Number(id),
-    set: Object.fromEntries(Object.entries(fields).map(([field, text]) => [field, splitValues(text, field)])),
-  }));
+/** Covers waiting to be saved, per song. */
+export type PendingCovers = Record<number, { source: string; releaseId: string }>;
+
+/** One save item per edited song (cells, a new cover or both). An empty cell removes the field. */
+export function saveItems(edits: Edits, covers: PendingCovers = {}): TableSaveItem[] {
+  const ids = [...new Set([...Object.keys(edits), ...Object.keys(covers)].map(Number))];
+  return ids.map((trackId) => {
+    const fields = edits[trackId];
+    return {
+      trackId,
+      ...(fields ? { set: Object.fromEntries(Object.entries(fields).map(([field, text]) => [field, splitValues(text, field)])) } : {}),
+      ...(covers[trackId] ? { cover: covers[trackId] } : {}),
+    };
+  });
 }

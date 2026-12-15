@@ -10,7 +10,7 @@ import { tagLabel } from '../i18n/tagLabel';
 import { AppearanceSettings } from './AppearanceSettings';
 import { FolderIcon, PlusIcon, TrashIcon } from './icons';
 import { EditHistory } from './EditHistory';
-import { EditorFieldsSettings, FilterSortSettings } from './SettingsExtras';
+import { EditorFieldsSettings, OnlineLookupSettings, FilterSortSettings } from './SettingsExtras';
 import { useScan } from './ScanButton';
 
 export function SettingsView() {
@@ -208,6 +208,7 @@ export function SettingsView() {
       </section>
 
       {editing?.editing && <EditorFieldsSettings />}
+      {editing?.editing && <OnlineLookupSettings />}
       {editing?.editing && <EditHistory />}
       {editing && !editing.editing && (
         <section className="card">

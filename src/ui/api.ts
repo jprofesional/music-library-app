@@ -132,8 +132,57 @@ export interface EditableFile {
 export interface EditCapabilities {
   editing: boolean;
   maxFiles: number;
-  /** Online tag sources (FR-49); empty for now. */
-  sources: { id: string; name: string; homepage: string }[];
+  /** Online tag sources (FR-55). */
+  sources: LookupSource[];
+}
+
+// --- Online tag lookup (FR-55 to FR-59) ---
+export interface LookupSource {
+  id: string;
+  name: string;
+  homepage: string;
+}
+
+export interface ReleaseCandidate {
+  id: string;
+  title: string;
+  artist: string;
+  date?: string;
+  country?: string;
+  format?: string;
+  label?: string;
+  trackCount: number;
+  disambiguation?: string;
+  score?: number;
+}
+
+export interface ReleaseTrack {
+  disc: number;
+  number: number;
+  title: string;
+  artist: string;
+  /** Seconds. */
+  length?: number;
+  fields: FieldMap;
+}
+
+export interface ReleaseDetails extends ReleaseCandidate {
+  url: string;
+  fields: FieldMap;
+  tracks: ReleaseTrack[];
+  hasCover: boolean;
+}
+
+/** A cover found by a lookup, saved by the core into the songs. */
+export interface LookupCover {
+  source: string;
+  releaseId: string;
+}
+
+export interface TableSaveItem {
+  trackId: number;
+  set?: FieldMap;
+  cover?: LookupCover;
 }
 
 export interface TagEditRequest {
@@ -196,6 +245,8 @@ export interface UiSettings {
   accent: string;
   /** Colors of the Custom scheme (FR-63), null until it is first chosen. */
   customColors: CustomColors | null;
+  /** Online tag lookup (FR-56), off until the user turns it on. */
+  onlineLookup: boolean;
 }
 
 export type ValueSort = 'count' | 'name';
@@ -215,6 +266,7 @@ export const DEFAULT_UI_SETTINGS: UiSettings = {
   colorScheme: 'system',
   accent: 'blue',
   customColors: null,
+  onlineLookup: false,
 };
 
 /** What the desktop app can do about updates. */
@@ -298,7 +350,12 @@ export const api = {
   readForEdit: (trackIds: number[]) => request<{ files: EditableFile[] }>('POST', '/api/edit/read', { trackIds }),
   saveTags: (req: TagEditRequest) => request<EditStatus>('POST', '/api/edit/tags', req),
   /** Table editor: different values per song, one undoable batch. */
-  saveTable: (items: { trackId: number; set: FieldMap }[]) => request<EditStatus>('POST', '/api/edit/table', { items }),
+  saveTable: (items: TableSaveItem[]) => request<EditStatus>('POST', '/api/edit/table', { items }),
+  lookupSearch: (source: string, query: { artist?: string; album?: string; trackCount: number }) =>
+    request<{ releases: ReleaseCandidate[] }>('POST', '/api/lookup/search', { source, ...query }),
+  lookupRelease: (source: string, releaseId: string, songs: { trackId: number; title?: string; track?: number | null; disc?: number | null }[]) =>
+    request<{ release: ReleaseDetails; match: Record<number, number | null> }>('POST', '/api/lookup/release', { source, releaseId, songs }),
+  lookupCoverUrl: (cover: LookupCover) => withToken(`/api/lookup/cover/${cover.source}/${cover.releaseId}`),
   renamePreview: (trackIds: number[], pattern: string) =>
     request<{ items: RenamePreviewItem[] }>('POST', '/api/edit/rename/preview', { trackIds, pattern }),
   rename: (trackIds: number[], pattern: string) => request<EditStatus>('POST', '/api/edit/rename', { trackIds, pattern }),

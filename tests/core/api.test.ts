@@ -225,6 +225,7 @@ const LIST_DEFAULTS = {
   colorScheme: 'system',
   accent: 'blue',
   customColors: null,
+  onlineLookup: false,
 };
 
 describe('UI settings', () => {

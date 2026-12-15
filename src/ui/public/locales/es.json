@@ -156,6 +156,65 @@
     "changed_other": "{{cells, number}} celdas cambiadas en {{count, number}} canciones",
     "changed_many": "{{cells, number}} celdas cambiadas en {{count, number}} canciones"
   },
+  "lookup": {
+    "open": "Buscar en línea",
+    "openHint": "Busca el álbum en una base de datos en línea y sugiere etiquetas para las filas seleccionadas (o todas)",
+    "title": "Buscar etiquetas en línea",
+    "albums_one": "{{count, number}} álbum · {{songs}} canciones",
+    "albums_other": "{{count, number}} álbumes · {{songs}} canciones",
+    "albums_many": "{{count, number}} álbumes · {{songs}} canciones",
+    "albumList": "Álbumes a buscar",
+    "noAlbum": "Sin nombre de álbum",
+    "filled": "sugerencias añadidas",
+    "album": "Álbum",
+    "artist": "Artista",
+    "source": "Fuente",
+    "search": "Buscar",
+    "searching": "Buscando en {{source}}…",
+    "loadingRelease": "Cargando la edición…",
+    "waiting": "Esperando a que termine la petición del otro álbum…",
+    "needNames": "Estas canciones aún no tienen álbum ni artista. Escribe lo que sepas y busca.",
+    "results": "Ediciones encontradas",
+    "noResults": "No se encontró nada. Prueba con menos palabras o con otras.",
+    "tracks_one": "{{count, number}} pista",
+    "tracks_other": "{{count, number}} pistas",
+    "tracks_many": "{{count, number}} pistas",
+    "coverAlt": "Portada de la edición",
+    "openAt": "Abrir en {{source}}",
+    "useCover_one": "Usar esta portada para la canción",
+    "useCover_other": "Usar esta portada para estas {{count, number}} canciones",
+    "useCover_many": "Usar esta portada para estas {{count, number}} canciones",
+    "matchHint": "{{matched}} de {{count, number}} canciones emparejadas con una pista. Revisa las parejas y corrige las que estén mal; las canciones sin pista no reciben sugerencias.",
+    "song": "Canción",
+    "track": "Pista",
+    "trackFor": "Pista para {{song}}",
+    "noTrack": "— Sin pista —",
+    "back": "Volver a los resultados",
+    "fill": "Añadir sugerencias",
+    "reviewTitle": "Sugerencias por revisar",
+    "reviewCount_one": "{{count, number}} valor sugerido por revisar",
+    "reviewCount_other": "{{count, number}} valores sugeridos por revisar",
+    "reviewCount_many": "{{count, number}} valores sugeridos por revisar",
+    "acceptSelected": "Aceptar selección",
+    "acceptSelectedHint": "Selecciona antes celdas, filas o la cabecera de una columna",
+    "rejectSelected": "Rechazar selección",
+    "acceptAll": "Aceptar todo",
+    "rejectAll": "Rechazar todo",
+    "suggestedValue": "Sugerido: {{value}} · Ahora: {{current}}",
+    "coverPending_one": "Portada nueva para {{count, number}} canción",
+    "coverPending_other": "Portada nueva para {{count, number}} canciones",
+    "coverPending_many": "Portada nueva para {{count, number}} canciones",
+    "coverRemove": "No guardar la portada",
+    "newCover": "Portada nueva, se guarda con los demás cambios",
+    "notice": {
+      "intro": "La búsqueda en línea pregunta a {{source}} a qué álbum pertenecen estas canciones. Antes de activarla:",
+      "sent": "Qué se envía: los nombres de álbum y artista que buscas y el identificador de la edición que eliges. Los títulos y números de pista solo se usan en tu ordenador, para emparejar canciones y pistas.",
+      "notSent": "Nada más sale de tu ordenador: ni nombres de archivo, ni carpetas, ni otra información de tu biblioteca.",
+      "review": "La búsqueda no escribe nada. Las sugerencias aparecen en la tabla para aceptarlas o rechazarlas, y solo Guardar cambia tus archivos.",
+      "settings": "Puedes volver a desactivarla en Ajustes. Más sobre la fuente:",
+      "turnOn": "Activar y continuar"
+    }
+  },
   "album": {
     "label": "Álbum",
     "matchCount_one": "{{count, number}} de {{total, number}} canciones coincide",
@@ -327,6 +386,12 @@
       "remove": "Quitar {{field}}",
       "reset": "Restaurar valores predeterminados",
       "empty": "No hay etiquetas: la primera pestaña solo mostrará la portada."
+    },
+    "lookup": {
+      "title": "Búsqueda de etiquetas en línea",
+      "description": "Busca álbumes en MusicBrainz desde el editor en tabla y completa títulos, números de pista, artistas, año, sello, género y portadas. Solo se envían los nombres de álbum y artista que buscas y el identificador de la edición que eliges. Desactivada hasta que la actives.",
+      "enable": "Permitir búsquedas en línea",
+      "sources": "Fuentes:"
     }
   },
   "selection": {
@@ -473,7 +538,12 @@
     "INVALID_PATTERN_NO_FIELDS": "Añade al menos un campo, p. ej. {title}.",
     "INVALID_PATTERN_UNMATCHED_BRACE": "Falta una «{» o una «}».",
     "INVALID_PATTERN_DOT_FOLDER": "No se permiten carpetas llamadas «.» o «..».",
-    "INVALID_PATTERN_OUTSIDE": "Los nombres nuevos saldrían de la carpeta de la biblioteca."
+    "INVALID_PATTERN_OUTSIDE": "Los nombres nuevos saldrían de la carpeta de la biblioteca.",
+    "LOOKUP_OFF": "La búsqueda en línea está desactivada. Actívala en Ajustes.",
+    "LOOKUP_UNAVAILABLE": "No se pudo conectar con la base de datos en línea. Revisa tu conexión a internet y vuelve a intentarlo en un momento.",
+    "LOOKUP_NOT_FOUND": "La base de datos en línea no tiene (o ya no tiene) esta edición.",
+    "LOOKUP_FAILED": "La base de datos en línea envió una respuesta que la app no pudo usar. Inténtalo más tarde.",
+    "LOOKUP_UNKNOWN_SOURCE": "Esta fuente en línea no está disponible."
   },
   "tagLabels": {
     "custom": "{{name}} (personalizada)",
@@ -551,7 +621,13 @@
     "composersort": "Compositor (orden)",
     "gapless": "Sin pausas",
     "podcast": "Pódcast",
-    "playcounter": "Reproducciones"
+    "playcounter": "Reproducciones",
+    "musicbrainz_trackid": "ID de grabación de MusicBrainz",
+    "musicbrainz_releasetrackid": "ID de pista de MusicBrainz",
+    "musicbrainz_artistid": "ID de artista de MusicBrainz",
+    "musicbrainz_albumid": "ID de edición de MusicBrainz",
+    "musicbrainz_albumartistid": "ID de artista del álbum de MusicBrainz",
+    "musicbrainz_releasegroupid": "ID de grupo de ediciones de MusicBrainz"
   },
   "id3": {
     "AENC": "Cifrado de audio",

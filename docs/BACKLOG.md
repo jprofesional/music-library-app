@@ -12,7 +12,7 @@ Features to discuss and possibly add. An item here is an idea, not a commitment.
 | [BL-1](#bl-1-user-management-login-and-logout) | User management (login / logout) | idea | – |
 | [BL-2](#bl-2-metadata-editor-for-mp3-and-other-music-files) | Metadata editor for MP3 and other music files | accepted (FR-40 to FR-49) | – |
 | [BL-3](#bl-3-playlist-sharing-with-other-users) | Playlist sharing with other users | idea | BL-1 |
-| [BL-4](#bl-4-bulk-tag-editing-in-a-table-with-online-lookup) | Bulk tag editing in a table, with online lookup | accepted (FR-50 to FR-54; lookup pending) | BL-2 |
+| [BL-4](#bl-4-bulk-tag-editing-in-a-table-with-online-lookup) | Bulk tag editing in a table, with online lookup | accepted (FR-50 to FR-59; lookup to test) | BL-2 |
 | [BL-5](#bl-5-customizable-song-list) | Customizable song list | idea | – |
 | [BL-6](#bl-6-filter-by-folder-or-location) | Filter by folder or location | accepted (FR-18) | – |
 | [BL-7](#bl-7-keep-moved-or-renamed-files-in-playlists) | Keep moved or renamed files in playlists | idea (low priority) | – |
@@ -99,8 +99,8 @@ Users can share a playlist with other users, either read-only or so the others c
 
 ## BL-4: Bulk tag editing in a table, with online lookup
 
-**Status:** accepted, see FR-50 to FR-54 (steps 1 and 2 done on branch `feat/bulk-edit`; step 3, the online lookup, is
-pending) · **Added:** 2026-12-14 · **Depends on:** BL-2
+**Status:** accepted, see FR-50 to FR-59 (steps 1 and 2 done; step 3, the online lookup, built on branch
+`feat/tag-lookup`, to test) · **Added:** 2026-12-14 · **Depends on:** BL-2
 
 The tag editor (BL-2) works well for one song, or for giving many songs the same value. It doesn't help when every song
 needs its own value: fixing an album's track numbers, cleaning up dozens of titles, tidying a messy import. A
@@ -125,6 +125,23 @@ spreadsheet-style view shows the songs as rows and tags as columns, and values a
 
 **Order:** (1) table with cell editing, save and undo; (2) fill down, paste, find and replace, auto-number; (3) online
 lookup.
+
+**Online lookup, agreed 2026-12-15:**
+- **Sources:** MusicBrainz for tags and the Cover Art Archive for covers. Both are free and need no account or key.
+  MusicBrainz allows one request per second. The app identifies itself by name, version and GitHub page, never by
+  any personal detail. Sources plug in through the `TagSource` interface, so others (Discogs with a personal token,
+  fingerprinting with AcoustID) can be added later without changing the table.
+- **Off by default:** a switch in Settings turns it on. The first lookup shows a one-time notice of what is sent:
+  the artist, album and titles of the selected songs. `PRIVACY.md` is updated before release.
+- **Choosing the release:** results show title, artist, year, country, format and track count, so editions can be
+  told apart. Songs are matched to tracks by disc and track number, then by title and length. A wrong match can be
+  fixed before the values are filled in.
+- **Tags filled:** Title, Artist, Album, Album Artist, Year (the year only, not the full date), Track #, Disc #, and
+  Label and Genre when known. MusicBrainz IDs (release, recording, artist) are also suggested, so they can be
+  rejected per column like any other value.
+- **Covers:** the release's front cover is offered as a suggestion. The table learns to save covers for this.
+- **Several albums:** each album in the selection is looked up in turn, and all results go into the same review.
+- **Single songs:** a "Find tags online" button in the single-song tag editor comes later.
 
 **Questions still open:** keyboard shortcuts beyond the usual spreadsheet ones; whether to show the file's folder as a
 column; how values with several entries look in a cell (today they are joined with ";").

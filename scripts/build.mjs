@@ -1,7 +1,9 @@
 // Bundles the core server and the Electron main/preload scripts with esbuild.
 // The UI is built separately by Vite (see "build" in package.json).
 import { build } from 'esbuild';
-import { rmSync } from 'node:fs';
+import { readFileSync, rmSync } from 'node:fs';
+
+const { version } = JSON.parse(readFileSync('package.json', 'utf8'));
 
 rmSync('dist/core', { recursive: true, force: true });
 rmSync('dist/electron', { recursive: true, force: true });
@@ -14,6 +16,8 @@ await build({
   outfile: 'dist/core/server.js',
   format: 'esm',
   packages: 'external',
+  // The core names its version when it talks to online tag sources (User-Agent).
+  define: { 'process.env.MLA_APP_VERSION': JSON.stringify(version) },
 });
 
 await build({

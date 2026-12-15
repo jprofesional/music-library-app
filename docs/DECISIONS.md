@@ -60,8 +60,7 @@
 - **Rename:** patterns are resolved from the library's tag values. Names are made safe on every system (no
   `\ / : * ? " < > |`), stay inside the song's library folder, and conflicts block only the affected files. Tracks
   keep their ID, so playlists are unaffected.
-- **Online lookup later:** a `TagSource` interface (search → suggested fields) is defined in the core but has no
-  implementations, so nothing connects to the internet until a source is added and documented in the privacy policy.
+- **Online lookup:** sources implement a `TagSource` interface in the core; see ADR-8.
 
 ## ADR-6 (2026-12-15): Folder filter with a folder table kept up to date by the database
 - **Matching songs:** a folder is matched by its path. "Inside this folder, subfolders included" is a range on the
@@ -95,3 +94,26 @@
   picks the high-contrast variant. Windows' forced colors mode is left to the browser engine, which replaces the
   colors itself.
 
+## ADR-8 (2026-12-15): Online tag lookup through the core, MusicBrainz first
+- **The core talks to the sources, not the UI.** The UI asks the core (`/api/lookup/*`), and the core checks the
+  `onlineLookup` setting before every request. So the switch is enforced in one place, the page's content security
+  policy stays `'self'` only, and the desktop app, the browser and Docker behave the same.
+- **Sources are pluggable.** A `TagSource` has `searchReleases`, `getRelease` and optionally `getCover`, and returns tags
+  with TagLib names. MusicBrainz (`src/core/musicbrainz.ts`) is the only one today. A source that needs a key (Discogs)
+  would add a setting for it; the table and the review do not change. Release ids are limited to MusicBrainz ids in the
+  API schema until a source with other ids is added.
+- **MusicBrainz rules:** at most one request per second (a queue in the source), up to three retries after a
+  503 (MusicBrainz sheds search load at busy times) waiting as long as its `Retry-After` asks, and a
+  User-Agent with the app name, version and GitHub page, never anything about the user. The version comes from
+  `package.json` at build time.
+- **Matching runs on the user's computer:** the core pairs songs with tracks (disc and track number, then title
+  similarity and length), so only the searched names and the release id are sent. The UI lets the user change pairs.
+- **Suggestions are separate from edits.** The table keeps suggested values apart from unsaved edits, so they can be
+  accepted or rejected per cell, selection or all at once; accepting turns them into ordinary edits with undo, and the
+  save path is unchanged.
+- **Covers:** the core downloads the 500 px front cover from the Cover Art Archive once, keeps the last 20 in memory,
+  serves them to the UI for preview, and uses the same bytes when the table is saved. The table's save request names
+  the release instead of carrying the image.
+- **Tag names:** MusicBrainz ids use TagLib's names (`MUSICBRAINZ_TRACKID` for the recording id, `MUSICBRAINZ_ALBUMID`,
+  `MUSICBRAINZ_RELEASETRACKID`...), which TagLib writes the way Picard does (UFID and TXXX frames in MP3). The year is
+  written as the year only; the disc number only for multi-disc releases.

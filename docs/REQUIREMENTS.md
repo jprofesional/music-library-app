@@ -102,9 +102,9 @@ music library (mostly MP3).
   save never leaves a half-written file.
 - **FR-48** Editing can be turned off for a whole installation (`MLA_READ_ONLY=1`), e.g. for read-only shared
   folders. The Docker test setup is read-only by default.
-- **FR-49** Prepared for later: suggestions from online databases (e.g. MusicBrainz) can be added as "tag sources"
-  that fill in the editor for the user to review. None is included yet, so the app still makes no network
-  connection for editing. Lookups will fill in the table editor (FR-50) as unsaved edits to review.
+- **FR-49** Suggestions from online databases come from "tag sources" that fill in the table editor (FR-50) for the
+  user to review. MusicBrainz is the first (FR-55 to FR-59); others (e.g. Discogs) can be added without changing the
+  table.
 
 ### 2.6 Table editor (from backlog BL-4)
 - **FR-50** "Edit in table" opens songs as rows and tags as columns: from a selection, an album, or all search
@@ -122,6 +122,28 @@ music library (mostly MP3).
 - **FR-54** Values are read from the files, not from the library index, so the table shows exactly what will be
   saved. Only the visible rows are drawn, so thousands of songs stay responsive. When the files change outside the
   table (an undo, the tag editor, a scan), the rows are read again and unsaved edits are kept.
+- **FR-55** **Look up online** in the table editor finds the album of the selected rows (or all rows) in MusicBrainz.
+  Songs are grouped by album and album artist (by folder when they have no album), and each album is looked up in
+  turn. The search starts from the album and artist in the table and can be changed. Results show title, artist,
+  year, country, format, track count, label and disambiguation; releases with the same number of tracks as the songs
+  come first and are highlighted.
+- **FR-56** Online lookup is off by default. The first use explains what is sent (the searched album and artist
+  names and the chosen release id, nothing else) and offers to turn it on; Settings has the same switch. While it is
+  off, the core refuses every lookup. MusicBrainz is asked at most once per second, and the app identifies itself by
+  name, version and project page only.
+- **FR-57** After a release is picked, each song is paired with a track: by disc and track number, then by title and
+  length. The user can change any pair or leave a song without a track before filling in. Filling in shows the
+  values as **suggestions** in the table (dashed outline, the current value on hover): Title, Artist, Album, Album
+  Artist, Year (the year only), Track #, Disc # (only for multi-disc releases), Label, Genre, and the MusicBrainz ids
+  (recording, track, artist, release, album artist, release group). Missing columns are added. Values equal to the
+  cell are not suggested.
+- **FR-58** Suggestions are accepted or rejected for the selected cells (a cell, rows, a column), or all at once.
+  Accepted values become ordinary unsaved edits (undoable, saved with Save); typing into a cell replaces its
+  suggestion. The release's front cover (Cover Art Archive, 500 px) is offered too, pre-selected when none of the
+  songs has a cover; a chosen cover is shown next to the file name and saved with the other changes, in the same
+  undoable batch.
+- **FR-59** Network problems and busy servers show a clear message; a busy MusicBrainz is retried a few times, waiting as long as it asks. The lookup
+  writes nothing by itself: only the table's Save changes files.
 
 ### 2.7 Appearance (from backlog BL-8)
 - **FR-60** Settings has an **Appearance** section with the color scheme: **Follow the system** (the default),
@@ -157,7 +179,8 @@ music library (mostly MP3).
   macOS signing (Apple Developer account) can be added later.
 - **NFR-11** Privacy: no telemetry, analytics, crash reporting or data collection. All data
   stays on the user's computer. The only automatic network request is the update check
-  (NFR-10), which can be turned off (FR-33). See [PRIVACY.md](../PRIVACY.md).
+  (NFR-10), which can be turned off (FR-33). Online tag lookup (FR-55 to FR-59) connects only when the user has
+  turned it on and searches. See [PRIVACY.md](../PRIVACY.md).
 - **NFR-4** Scale: designed to grow to several million tracks (long-term up to ~10M),
   with search responses under ~300 ms. Early versions are tuned for hundreds of thousands
   of tracks.
