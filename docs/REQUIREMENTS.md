@@ -125,10 +125,12 @@ music library (mostly MP3).
 - **FR-55** **Look up online** in the table editor finds the album of the selected rows (or all rows) in MusicBrainz.
   Songs are grouped by album and album artist (by folder when they have no album), and each album is looked up in
   turn. The search starts from the album and artist in the table and can be changed. Results show title, artist,
-  year, country, format, track count, label and disambiguation; releases with the same number of tracks as the songs
-  come first and are highlighted.
+  year, country, format, track count, label, catalog numbers, barcode and disambiguation; releases with the same
+  number of tracks as the songs come first and are highlighted. The single-song tag editor has the same **Look up
+  online** button: the chosen values fill its fields as unsaved changes (each can be undone), and a song without an
+  album can be searched by its title, which lists the releases it appears on.
 - **FR-56** Online lookup is off by default. The first use explains what is sent (the searched album and artist
-  names and the chosen release id, nothing else) and offers to turn it on; Settings has the same switch. While it is
+  names, or a single song's title, and the chosen release id, nothing else) and offers to turn it on; Settings has the same switch. While it is
   off, the core refuses every lookup. MusicBrainz is asked at most once per second, and the app identifies itself by
   name, version and project page only.
 - **FR-57** After a release is picked, each song is paired with a track: by disc and track number, then by title and

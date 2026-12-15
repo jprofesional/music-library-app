@@ -570,7 +570,7 @@ export function createApp(opts: AppOptions): { app: FastifyInstance; scanner: Sc
     if (!getUiSettings(db).onlineLookup) throw new LookupError('LOOKUP_OFF', 'Online lookup is turned off in Settings');
   }
 
-  app.post<{ Body: { source: string; artist?: string; album?: string; trackCount: number } }>(
+  app.post<{ Body: { source: string; artist?: string; album?: string; title?: string; trackCount: number } }>(
     '/api/lookup/search',
     {
       schema: {
@@ -582,6 +582,7 @@ export function createApp(opts: AppOptions): { app: FastifyInstance; scanner: Sc
             source: SOURCE_ID,
             artist: { type: 'string', maxLength: 500 },
             album: { type: 'string', maxLength: 500 },
+            title: { type: 'string', maxLength: 500 },
             trackCount: { type: 'integer', minimum: 0, maximum: MAX_FILES_PER_EDIT },
           },
         },

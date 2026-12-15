@@ -151,6 +151,8 @@ export interface ReleaseCandidate {
   country?: string;
   format?: string;
   label?: string;
+  catalogNumber?: string;
+  barcode?: string;
   trackCount: number;
   disambiguation?: string;
   score?: number;
@@ -351,7 +353,7 @@ export const api = {
   saveTags: (req: TagEditRequest) => request<EditStatus>('POST', '/api/edit/tags', req),
   /** Table editor: different values per song, one undoable batch. */
   saveTable: (items: TableSaveItem[]) => request<EditStatus>('POST', '/api/edit/table', { items }),
-  lookupSearch: (source: string, query: { artist?: string; album?: string; trackCount: number }) =>
+  lookupSearch: (source: string, query: { artist?: string; album?: string; title?: string; trackCount: number }) =>
     request<{ releases: ReleaseCandidate[] }>('POST', '/api/lookup/search', { source, ...query }),
   lookupRelease: (source: string, releaseId: string, songs: { trackId: number; title?: string; track?: number | null; disc?: number | null }[]) =>
     request<{ release: ReleaseDetails; match: Record<number, number | null> }>('POST', '/api/lookup/release', { source, releaseId, songs }),

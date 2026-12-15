@@ -199,12 +199,21 @@
     "newCover": "New cover, saved with the other changes",
     "notice": {
       "intro": "Online lookup asks {{source}} for the album these songs belong to. Before turning it on:",
-      "sent": "What is sent: the album and artist names you search for, and the id of the release you pick. Song titles and track numbers are used on your computer only, to match songs to tracks.",
+      "sent": "What is sent: the names in the search boxes (album and artist, or the song title when a single song has no album), and the id of the release you pick. Track numbers and lengths are used on your computer only, to match songs to tracks.",
       "notSent": "Nothing else leaves your computer: no file names, folders or other information about your library.",
       "review": "Nothing is written by the lookup. Suggestions appear in the table to accept or reject, and only Save changes your files.",
       "settings": "You can turn it off again in Settings. More about the source:",
       "turnOn": "Turn on and continue"
-    }
+    },
+    "catalogNumber": "Cat. {{value}}",
+    "barcode": "Barcode {{value}}",
+    "songTitle": "Song title",
+    "songTitleHint": "Used when there is no album: finds the releases this song appears on",
+    "openHintOne": "Find this song's album in an online database and fill in its tags",
+    "coverFailed": "The cover could not be downloaded.",
+    "filledEditor_one": "{{count, number}} field filled in from the lookup. Check it, undo it if needed, then save.",
+    "filledEditor_other": "{{count, number}} fields filled in from the lookup. Check them, undo any you don't want, then save.",
+    "noTrackChosen": "No track was chosen for this song, so nothing was filled in."
   },
   "album": {
     "label": "Album",
@@ -375,7 +384,7 @@
     },
     "lookup": {
       "title": "Online tag lookup",
-      "description": "Find albums in MusicBrainz from the table editor and fill in titles, track numbers, artists, year, label, genre and covers. Only the album and artist names you search for, and the id of the release you pick, are sent. Off until you turn it on.",
+      "description": "Find albums in MusicBrainz from the table editor or the tag editor and fill in titles, track numbers, artists, year, label, genre and covers. Only the names you search for (album, artist, or a song title) and the id of the release you pick are sent. Off until you turn it on.",
       "enable": "Allow online lookups",
       "sources": "Sources:"
     }

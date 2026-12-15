@@ -208,12 +208,22 @@
     "newCover": "Portada nueva, se guarda con los demás cambios",
     "notice": {
       "intro": "La búsqueda en línea pregunta a {{source}} a qué álbum pertenecen estas canciones. Antes de activarla:",
-      "sent": "Qué se envía: los nombres de álbum y artista que buscas y el identificador de la edición que eliges. Los títulos y números de pista solo se usan en tu ordenador, para emparejar canciones y pistas.",
+      "sent": "Qué se envía: los nombres de los cuadros de búsqueda (álbum y artista, o el título de la canción cuando una sola canción no tiene álbum) y el identificador de la edición que eliges. Los números de pista y las duraciones solo se usan en tu ordenador, para emparejar canciones y pistas.",
       "notSent": "Nada más sale de tu ordenador: ni nombres de archivo, ni carpetas, ni otra información de tu biblioteca.",
       "review": "La búsqueda no escribe nada. Las sugerencias aparecen en la tabla para aceptarlas o rechazarlas, y solo Guardar cambia tus archivos.",
       "settings": "Puedes volver a desactivarla en Ajustes. Más sobre la fuente:",
       "turnOn": "Activar y continuar"
-    }
+    },
+    "catalogNumber": "Cat. {{value}}",
+    "barcode": "Código de barras {{value}}",
+    "songTitle": "Título de la canción",
+    "songTitleHint": "Se usa cuando no hay álbum: busca las ediciones en las que aparece esta canción",
+    "openHintOne": "Busca el álbum de esta canción en una base de datos en línea y completa sus etiquetas",
+    "coverFailed": "No se pudo descargar la portada.",
+    "filledEditor_one": "{{count, number}} campo completado desde la búsqueda. Revísalo, deshazlo si hace falta y guarda.",
+    "filledEditor_many": "{{count, number}} campos completados desde la búsqueda. Revísalos, deshaz los que no quieras y guarda.",
+    "filledEditor_other": "{{count, number}} campos completados desde la búsqueda. Revísalos, deshaz los que no quieras y guarda.",
+    "noTrackChosen": "No se eligió ninguna pista para esta canción, así que no se completó nada."
   },
   "album": {
     "label": "Álbum",
@@ -389,7 +399,7 @@
     },
     "lookup": {
       "title": "Búsqueda de etiquetas en línea",
-      "description": "Busca álbumes en MusicBrainz desde el editor en tabla y completa títulos, números de pista, artistas, año, sello, género y portadas. Solo se envían los nombres de álbum y artista que buscas y el identificador de la edición que eliges. Desactivada hasta que la actives.",
+      "description": "Busca álbumes en MusicBrainz desde el editor en tabla o el editor de etiquetas y completa títulos, números de pista, artistas, año, sello, género y portadas. Solo se envían los nombres que buscas (álbum, artista o el título de una canción) y el identificador de la edición que eliges. Desactivada hasta que la actives.",
       "enable": "Permitir búsquedas en línea",
       "sources": "Fuentes:"
     }
