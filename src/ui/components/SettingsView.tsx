@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api, desktop, FOLDER_FILTER_KEY, type Folder, type TagKey, type UpdatesInfo } from '../api';
 import { useApp } from '../app-context';
@@ -12,6 +12,7 @@ import { FolderIcon, PlusIcon, TrashIcon } from './icons';
 import { EditHistory } from './EditHistory';
 import { EditorFieldsSettings, OnlineLookupSettings, FilterSortSettings } from './SettingsExtras';
 import { useScan } from './ScanButton';
+import { trackSettingsPage } from '../settings-nav';
 
 export function SettingsView() {
   const { libraryVersion, bumpLibrary, notify, languagePreference, setLanguagePreference, editing } = useApp();
@@ -26,6 +27,10 @@ export function SettingsView() {
   const [tagQuery, setTagQuery] = useState('');
   const [updates, setUpdates] = useState<UpdatesInfo | null>(null);
   const [autoUpdate, setAutoUpdate] = useState(true);
+  const pageRef = useRef<HTMLDivElement>(null);
+
+  // Lists this page's sections in the sidebar and follows the one in view (BL-9).
+  useEffect(() => (pageRef.current ? trackSettingsPage(pageRef.current) : undefined), []);
 
   useEffect(() => {
     if (!desktop) return;
@@ -91,10 +96,10 @@ export function SettingsView() {
   const running = scan.status?.state === 'running';
 
   return (
-    <div className="view settings">
+    <div className="view settings" ref={pageRef}>
       <h1>{t('settings.title')}</h1>
 
-      <section className="card">
+      <section className="card" id="settings-language">
         <h2>{t('settings.language.title')}</h2>
         <p className="muted">{t('settings.language.description')}</p>
         <select
@@ -114,7 +119,7 @@ export function SettingsView() {
 
       <AppearanceSettings />
 
-      <section className="card">
+      <section className="card" id="settings-folders">
         <h2>{t('settings.folders.title')}</h2>
         <p className="muted">{t('settings.folders.description')}</p>
         <ul className="folder-list">
@@ -170,7 +175,7 @@ export function SettingsView() {
         {error != null && <div className="error-box">{errorMessage(error)}</div>}
       </section>
 
-      <section className="card">
+      <section className="card" id="settings-scanning">
         <h2>{t('settings.scanning.title')}</h2>
         <p className="muted">{t('settings.scanning.description')}</p>
         <div className="row">
@@ -211,14 +216,14 @@ export function SettingsView() {
       {editing?.editing && <OnlineLookupSettings />}
       {editing?.editing && <EditHistory />}
       {editing && !editing.editing && (
-        <section className="card">
+        <section className="card" id="settings-history">
           <h2>{t('history.title')}</h2>
           <p className="muted">{t('history.disabled')}</p>
         </section>
       )}
 
       {desktop && updates && (
-        <section className="card">
+        <section className="card" id="settings-updates">
           <h2>{t('settings.updates.title')}</h2>
           <p className="muted">{t('settings.updates.description')}</p>
           <label className="check-row">
@@ -247,7 +252,7 @@ export function SettingsView() {
         </section>
       )}
 
-      <section className="card">
+      <section className="card" id="settings-filters">
         <h2>{t('settings.filters.title')}</h2>
         <p className="muted">{t('settings.filters.description')}</p>
         <input className="filter-search" placeholder={t('settings.filters.find')} value={tagQuery} onChange={(e) => setTagQuery(e.target.value)} />

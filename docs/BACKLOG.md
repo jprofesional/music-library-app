@@ -17,7 +17,7 @@ Features to discuss and possibly add. An item here is an idea, not a commitment.
 | [BL-6](#bl-6-filter-by-folder-or-location) | Filter by folder or location | accepted (FR-18) | – |
 | [BL-7](#bl-7-keep-moved-or-renamed-files-in-playlists) | Keep moved or renamed files in playlists | idea (low priority) | – |
 | [BL-8](#bl-8-color-scheme-setting) | Color scheme setting | accepted (FR-60 to FR-64) | – |
-| [BL-9](#bl-9-settings-sections-in-the-sidebar) | Settings sections in the sidebar | idea | – |
+| [BL-9](#bl-9-settings-sections-in-the-sidebar) | Settings sections in the sidebar | accepted (FR-70 to FR-72) | – |
 
 ---
 
@@ -239,7 +239,7 @@ readable); letting the user pick them can be reopened later if needed.
 
 ## BL-9: Settings sections in the sidebar
 
-**Status:** idea · **Added:** 2026-12-15
+**Status:** accepted, see FR-70 to FR-72 in the requirements and ADR-10 · **Added:** 2026-12-15 · **Decided:** 2026-12-16
 
 The Settings page keeps growing (Language, Appearance, Library folders, Scanning, Updates, Search filters, Tag editor),
 and reaching a section means scrolling through the others. In the left menu, below **Settings**, list the Settings
@@ -253,4 +253,8 @@ other views the menu stays as it is today.
   desktop app, Tag editor when editing is off) would be left out of the list too.
 - **Keyboard and screen readers:** the list as a sub-navigation of Settings, reachable with Tab and announced as such.
 - **Small windows:** what happens when the sidebar is collapsed or the window is narrow?
+
+**Decided (2026-12-16):** clicking scrolls to the section on the same page; the section in view is highlighted and
+follows the scroll; same order and titles as the page, leaving out sections that aren't shown; the list is always
+shown while Settings is open (the playlists below keep their own scrolling).
 

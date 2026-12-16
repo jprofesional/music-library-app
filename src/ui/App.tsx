@@ -15,6 +15,7 @@ import { TagEditor } from './components/TagEditor';
 import { TrackInfo } from './components/TrackInfo';
 import { api } from './api';
 import { useNumberFormat } from './i18n/format';
+import { goToSettingsSection, useSettingsNav } from './settings-nav';
 
 export function App() {
   const { view, go, playlists, refreshPlaylists, toast, notify, editTrackIds, renameTrackIds, tableTrackIds } = useApp();
@@ -22,6 +23,7 @@ export function App() {
   const nf = useNumberFormat();
   const [queueOpen, setQueueOpen] = useState(false);
   const [newName, setNewName] = useState<string | null>(null);
+  const settingsNav = useSettingsNav();
 
   return (
     <div className={`app ${queueOpen ? 'with-queue' : ''}`}>
@@ -35,6 +37,22 @@ export function App() {
         <button className={`nav-item ${view.name === 'settings' ? 'on' : ''}`} onClick={() => go({ name: 'settings' })}>
           <SettingsIcon /> {t('nav.settings')}
         </button>
+        {view.name === 'settings' && settingsNav.sections.length > 0 && (
+          <ul className="settings-nav" aria-label={t('nav.settingsSections')}>
+            {settingsNav.sections.map((s) => (
+              <li key={s.id}>
+                <button
+                  className={`nav-item sub ${settingsNav.current === s.id ? 'on' : ''}`}
+                  aria-current={settingsNav.current === s.id ? 'location' : undefined}
+                  onClick={() => goToSettingsSection(s.id)}
+                  title={s.title}
+                >
+                  <span className="ellipsis">{s.title}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
 
         <div className="nav-section">
           <span>{t('nav.playlists')}</span>

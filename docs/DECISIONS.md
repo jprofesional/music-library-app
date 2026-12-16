@@ -136,3 +136,13 @@
   library take their folder's date. "Recently added" still exists, as the Date added column and in the albums menu.
 - **Moving columns** uses mouse events (as in the table editor) rather than HTML drag and drop, so a click without
   movement still sorts and the drag works the same in every browser engine.
+
+## ADR-10 (2026-12-16): Settings sections read from the page itself
+- **The page is the source of truth:** each Settings card has an id (`settings-<name>`), and the sidebar list is read
+  from the cards the page actually renders (a `MutationObserver` keeps it current). Conditions such as "desktop app
+  only" or "editing on" live in one place, and titles follow the language switch with no extra code.
+- **A small store** (`src/ui/settings-nav.ts`, `useSyncExternalStore`) connects the page and the sidebar, so neither
+  the app context nor the Settings components change shape.
+- **Section in view:** the last card whose top is within 80 px of the top of the scrolling area, or the last card once
+  the page is scrolled to the end. A clicked section stays highlighted until the page moves, so a short section near
+  the end, which can't reach the top, is still shown as the one chosen.

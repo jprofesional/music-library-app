@@ -163,6 +163,10 @@ input:focus, select:focus { border-color: var(--accent); }
 .nav-item.on { background: var(--bg-3); color: var(--accent); }
 .nav-item.small { padding: 6px 10px; }
 .nav-item .muted { margin-left: auto; }
+.settings-nav { list-style: none; margin: 0 0 2px; padding: 0 0 0 18px; display: flex; flex-direction: column; gap: 1px; flex-shrink: 0; }
+.nav-item.sub { padding: 4px 10px; font-size: 13px; color: var(--muted); border-left: 2px solid var(--line); border-radius: 0 6px 6px 0; }
+.nav-item.sub:hover { color: var(--text); }
+.nav-item.sub.on { color: var(--accent); border-left-color: var(--accent); }
 .nav-section { display: flex; justify-content: space-between; align-items: center; margin: 18px 0 4px; padding: 0 4px 0 10px; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; }
 .playlist-nav { flex: 1; overflow-y: auto; min-height: 0; }
 .new-playlist input { width: 100%; margin: 2px 0 6px; }
@@ -332,6 +336,8 @@ table.songs { width: 100%; min-width: 620px; border-collapse: collapse; table-la
 /* ---------- Settings ---------- */
 .settings { max-width: 880px; }
 .card { background: var(--bg-2); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px 20px; }
+.settings > .card { scroll-margin-top: 16px; }
+.settings > .card:focus { outline: none; }
 .card p { margin: 6px 0 14px; }
 .check-row { display: inline-flex; gap: 8px; align-items: center; cursor: pointer; }
 .check-row:has(input:disabled) { cursor: default; opacity: .6; }

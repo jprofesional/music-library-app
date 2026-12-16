@@ -8,6 +8,7 @@
   "nav": {
     "search": "Search",
     "settings": "Settings",
+    "settingsSections": "Settings sections",
     "playlists": "Playlists",
     "newPlaylist": "New playlist",
     "playlistName": "Playlist name",
