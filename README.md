@@ -133,6 +133,12 @@ Releasing (the repository is `github.com/jprofesional/music-library-app`, `publi
    version's changelog section, followed by install notes (signed or not) and how to verify a download.
 3. Review the draft on GitHub and click **Publish release**. Installed apps pick it up automatically.
 
+If a build waits too long for a GitHub runner (this happens with macOS runners when GitHub is short of capacity: the
+job is cancelled after about 15 minutes with "The job was not acquired by Runner"), the
+[Release retry](.github/workflows/release-retry.yml) workflow re-runs just the failed jobs, up to twice. Jobs that ran
+and failed are not retried. If it still fails, re-run the failed jobs by hand later (**Actions → Release → the run →
+Re-run failed jobs**); the jobs that succeeded keep their results.
+
 Every pull request that changes something users notice adds a line under **Unreleased** in the changelog. GitHub's
 **Generate release notes** button still lists the merged pull requests, grouped by label
 ([.github/release.yml](.github/release.yml)), with Dependabot updates in their own group.
