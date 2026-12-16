@@ -12,6 +12,8 @@ How to keep it (see also [Installers and releases](README.md#installers-and-rele
 
 ## Unreleased
 
+## 1.0.0 - 2026-12-16
+
 ### Added
 
 - **Tag editor:** edit the tags of one song or many at once (MP3, FLAC, Ogg/Opus, M4A, WAV, AIFF, WMA), including
