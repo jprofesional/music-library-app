@@ -7,6 +7,8 @@ How to keep it (see also [Installers and releases](README.md#installers-and-rele
 
 - Add an entry under **Unreleased** in the same pull request as the change, under **Added**, **Changed**, **Fixed** or
   **Security**. Describe what the user notices, not how it was built.
+  A pull request that changes the app's code (`src/`) fails the **Changelog** check until it adds an entry; if users
+  notice nothing (a refactor, tests, tooling), add the `no-changelog` label to the pull request instead.
 - Before tagging a release, rename **Unreleased** to the new version and date (`## 0.2.0 - 2026-12-20`) and start a new
   empty **Unreleased** section. The Release workflow stops if the version being released has no section here.
 

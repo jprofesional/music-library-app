@@ -1,0 +1,28 @@
+# Requires a CHANGELOG.md entry in pull requests that change the app's code (src/), so the release notes stay
+# complete. Changes users don't notice (refactors, tests, tooling) skip it with the "no-changelog" label. Dependabot
+# pull requests are skipped: dependency updates that matter to users are noted by hand.
+name: Changelog
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+permissions:
+  contents: read
+
+jobs:
+  changelog:
+    if: github.actor != 'dependabot[bot]' && !contains(github.event.pull_request.labels.*.name, 'no-changelog')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Check for a changelog entry
+        run: node scripts/check-changelog.mjs "$BASE" "$HEAD"
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
