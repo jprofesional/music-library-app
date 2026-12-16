@@ -1,0 +1,17 @@
+# Groups the pull request list made by GitHub's "Generate release notes" button. The release notes themselves come
+# from CHANGELOG.md (see scripts/release-notes.mjs); this list is only for a quick look at the merged pull requests.
+# Dependabot labels its pull requests "dependencies", so updates don't mix with features and fixes.
+changelog:
+  categories:
+    - title: Features
+      labels: [enhancement]
+    - title: Fixes
+      labels: [bug]
+    - title: Accessibility
+      labels: [accessibility]
+    - title: Documentation
+      labels: [documentation]
+    - title: Dependency updates
+      labels: [dependencies]
+    - title: Other changes
+      labels: ['*']

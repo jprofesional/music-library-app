@@ -29,8 +29,8 @@ win:
   target:
     - target: nsis
       arch: [x64, arm64]
-  # Release builds are signed by SignPath in CI (see docs/CODE_SIGNING.md). This hook only swaps in the
-  # already-signed app executable; it does nothing in local builds.
+  # Once SignPath is set up, release builds are signed by it in CI (see docs/CODE_SIGNING.md; not active yet). This
+  # hook only swaps in the already-signed app executable; it does nothing in local builds or unsigned releases.
   signtoolOptions:
     sign: scripts/windows-presigned.cjs
     signingHashAlgorithms: [sha256]

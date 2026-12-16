@@ -16,7 +16,28 @@ metadata tag the files contain, including custom ID3 `TXXX` frames, comments and
   is one JSON file, see [docs/TRANSLATING.md](docs/TRANSLATING.md).
 
 See [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md) and [docs/DECISIONS.md](docs/DECISIONS.md). Ideas for new features are
-collected in [docs/BACKLOG.md](docs/BACKLOG.md).
+collected in [docs/BACKLOG.md](docs/BACKLOG.md), and what changed in each version in [CHANGELOG.md](CHANGELOG.md).
+
+## Installing
+
+Download the installer for your system from the [Releases](https://github.com/jprofesional/music-library-app/releases)
+page: `.exe` for Windows, `.dmg` for macOS, `.AppImage` or `.deb` for Linux.
+
+> [!WARNING]
+> **The installers are not code-signed yet.** The project has not been accepted by a code signing service so far (see
+> [Code signing policy](#code-signing-policy)), so Windows and macOS can't confirm who published the app and will warn
+> you before opening it. The warnings mean "unknown publisher", not that a problem was found. To check that a download
+> really comes from this project's own build, see [Verifying a download](#verifying-a-download).
+
+**Windows:** your browser may say the file "isn't commonly downloaded"; choose to keep it. When you open it, Windows
+shows "Windows protected your PC": click **More info**, then **Run anyway**.
+
+**macOS:** the first time you open the app, macOS says it can't be opened. Close that message, open **System Settings
+→ Privacy & Security**, scroll down to the message about **Music Library** and click **Open Anyway**, then confirm.
+Until the app is signed, it can't update itself on macOS: download new versions from the Releases page.
+
+**Linux:** no warnings. Make the AppImage executable (file properties, or `chmod +x`) and open it, or install the
+`.deb` package.
 
 ## Uninstalling
 
@@ -98,11 +119,21 @@ npm run dist            # installers for the current OS in ./release (unsigned)
 | Windows | NSIS `.exe` installer (x64 and arm64 in one file) | Yes |
 | Linux | AppImage, `.deb` | AppImage yes; `.deb` by reinstalling |
 
-Releasing (after the repository is on GitHub):
+Releasing (the repository is `github.com/jprofesional/music-library-app`, `publish` in
+[electron-builder.yml](electron-builder.yml)):
 
-1. The repository is `github.com/jprofesional/music-library-app` (`publish` in [electron-builder.yml](electron-builder.yml)).
-2. `npm version minor && git push --follow-tags` → the **Release** workflow builds all installers and publishes a GitHub
-   Release; installed apps pick it up automatically.
+1. In [CHANGELOG.md](CHANGELOG.md), rename **Unreleased** to the new version and date (`## 0.2.0 - 2026-12-20`), add
+   a new empty **Unreleased** section above it, and commit. To preview the notes first:
+   `node scripts/release-notes.mjs Unreleased`.
+2. `npm version minor && git push --follow-tags` (or `patch` / `major`). The **Release** workflow checks that the tag
+   matches `package.json` and that CHANGELOG.md has a section for the version (it stops before building otherwise),
+   builds all installers, uploads them to a **draft** GitHub release and puts the release notes on it: the version's
+   changelog section, followed by install notes (signed or not) and how to verify a download.
+3. Review the draft on GitHub and click **Publish release**. Installed apps pick it up automatically.
+
+Every pull request that changes something users notice adds a line under **Unreleased** in the changelog. GitHub's
+**Generate release notes** button still lists the merged pull requests, grouped by label
+([.github/release.yml](.github/release.yml)), with Dependabot updates in their own group.
 
 Keeping Electron/Chromium current: Dependabot opens weekly update PRs; CI tests them on Linux and Windows; patch/minor
 updates auto-merge (enable "Allow auto-merge" and require the CI checks on `main`). Major Electron updates wait for review.
@@ -110,8 +141,25 @@ updates auto-merge (enable "Allow auto-merge" and require the CI checks on `main
 macOS runners are scarce, so CI skips macOS. macOS is tested and built by the Release workflow, locally on a Mac
 (`npm test`, `npm run dist`), or on demand: **Actions → CI → Run workflow** with "Also test on macOS" ticked.
 
-Windows releases are signed through SignPath once it is set up, see [docs/CODE_SIGNING.md](docs/CODE_SIGNING.md).
-macOS signing (later): add the certificate secrets listed in [.github/workflows/release.yml](.github/workflows/release.yml).
+**Code signing is not active yet:** every release is currently published unsigned. Windows signing through SignPath
+is prepared in the Release workflow and switches on once the project is accepted and set up, see
+[docs/CODE_SIGNING.md](docs/CODE_SIGNING.md). macOS signing needs an Apple Developer account (later): add the certificate
+secrets listed in [.github/workflows/release.yml](.github/workflows/release.yml).
+
+### Verifying a download
+
+Every file in a release (installers, update packages and update metadata) has a
+[GitHub artifact attestation](https://docs.github.com/en/actions/security-guides/using-artifact-attestations-to-establish-provenance-for-builds):
+a record, signed through [Sigstore](https://www.sigstore.dev), of the commit and workflow run that built it. To check
+that a download was built by this repository's Release workflow and was not changed afterwards, use the
+[GitHub CLI](https://cli.github.com):
+
+```bash
+gh attestation verify Music-Library-Setup-0.2.0.exe --repo jprofesional/music-library-app
+```
+
+An attestation is not a code signature: Windows and macOS don't read it, so it doesn't remove their warnings about
+unsigned apps. It is made after signing, so it covers the signed files once signing is set up.
 
 ## Configuration (core server environment variables)
 
@@ -128,6 +176,11 @@ macOS signing (later): add the certificate secrets listed in [.github/workflows/
 | `MLA_READ_ONLY` | – | `1` = tag editing and renaming are off (music files are never changed) |
 
 ## Code signing policy
+
+> [!NOTE]
+> **Status: not active yet.** The project has not been accepted for free signing by SignPath Foundation so far, so the
+> current releases are **unsigned**. This policy describes how releases will be signed once it is, and this note will be
+> removed when the first signed release is published.
 
 Free code signing for Windows provided by [SignPath.io](https://about.signpath.io), certificate by
 [SignPath Foundation](https://signpath.org).

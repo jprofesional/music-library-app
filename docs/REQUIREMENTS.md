@@ -206,9 +206,9 @@ music library (mostly MP3).
 - **NFR-10** Auto-update. The app checks for new versions and updates itself, so users
   don't have to reinstall by hand. Keeping Electron/Chromium current is automated on the
   developer side: dependency-update pull requests, then a CI build and release.
-- **NFR-9** Code signing. Windows installers are signed through SignPath (see
+- **NFR-9** Code signing. Windows installers are to be signed through SignPath (see
   [CODE_SIGNING.md](CODE_SIGNING.md)); until that is set up they are published unsigned.
-  macOS signing (Apple Developer account) can be added later.
+  macOS signing (Apple Developer account) can be added later. **Status: not met yet**, all releases are unsigned.
 - **NFR-11** Privacy: no telemetry, analytics, crash reporting or data collection. All data
   stays on the user's computer. The only automatic network request is the update check
   (NFR-10), which can be turned off (FR-33). Online tag lookup (FR-55 to FR-59) connects only when the user has

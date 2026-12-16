@@ -41,6 +41,8 @@
   manual approval of each release.
 - **Two signing rounds** (app executable, then installer), because SignPath cannot sign inside an NSIS installer.
   The update metadata is recomputed after signing. Details in [CODE_SIGNING.md](CODE_SIGNING.md).
+- **Status (2026-12-16): not active yet.** The project has not been accepted by SignPath Foundation, so releases are
+  published unsigned; the signing steps stay in the workflow, switched off until it is set up.
 
 ## ADR-5 (2026-12-13): Metadata editing with taglib-wasm
 - **Library:** [taglib-wasm](https://github.com/CharlesWiltgen/TagLib-Wasm), the TagLib C++ library compiled to
