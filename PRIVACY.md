@@ -1,6 +1,6 @@
 # Privacy Policy
 
-**Effective date:** 15 December 2026
+**Effective date:** 16 December 2026
 
 Music Library is a free, open-source desktop app for searching and playing your own music files. It is built so that
 your library stays on your computer.
@@ -117,8 +117,8 @@ same way there: off until it is turned on in Settings.
 
 ## Code signing
 
-Windows releases are signed through SignPath. Signing happens when a release is built, not when you use the app, and
-involves none of your data.
+Releases are not code-signed yet. Once Windows releases are signed through SignPath, signing will happen when a
+release is built, not when you use the app, and will involve none of your data.
 
 ## Children
 

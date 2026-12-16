@@ -18,6 +18,27 @@ metadata tag the files contain, including custom ID3 `TXXX` frames, comments and
 See [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md) and [docs/DECISIONS.md](docs/DECISIONS.md). Ideas for new features are
 collected in [docs/BACKLOG.md](docs/BACKLOG.md).
 
+## Installing
+
+Download the installer for your system from the [Releases](https://github.com/jprofesional/music-library-app/releases)
+page: `.exe` for Windows, `.dmg` for macOS, `.AppImage` or `.deb` for Linux.
+
+> [!WARNING]
+> **The installers are not code-signed yet.** The project has not been accepted by a code signing service so far (see
+> [Code signing policy](#code-signing-policy)), so Windows and macOS can't confirm who published the app and will warn
+> you before opening it. The warnings mean "unknown publisher", not that a problem was found. To check that a download
+> really comes from this project's own build, see [Verifying a download](#verifying-a-download).
+
+**Windows:** your browser may say the file "isn't commonly downloaded"; choose to keep it. When you open it, Windows
+shows "Windows protected your PC": click **More info**, then **Run anyway**.
+
+**macOS:** the first time you open the app, macOS says it can't be opened. Close that message, open **System Settings
+→ Privacy & Security**, scroll down to the message about **Music Library** and click **Open Anyway**, then confirm.
+Until the app is signed, it can't update itself on macOS: download new versions from the Releases page.
+
+**Linux:** no warnings. Make the AppImage executable (file properties, or `chmod +x`) and open it, or install the
+`.deb` package.
+
 ## Uninstalling
 
 Uninstalling removes the app. Your music files are never touched. Your library database, playlists and settings stay
@@ -110,8 +131,10 @@ updates auto-merge (enable "Allow auto-merge" and require the CI checks on `main
 macOS runners are scarce, so CI skips macOS. macOS is tested and built by the Release workflow, locally on a Mac
 (`npm test`, `npm run dist`), or on demand: **Actions → CI → Run workflow** with "Also test on macOS" ticked.
 
-Windows releases are signed through SignPath once it is set up, see [docs/CODE_SIGNING.md](docs/CODE_SIGNING.md).
-macOS signing (later): add the certificate secrets listed in [.github/workflows/release.yml](.github/workflows/release.yml).
+**Code signing is not active yet:** every release is currently published unsigned. Windows signing through SignPath
+is prepared in the Release workflow and switches on once the project is accepted and set up, see
+[docs/CODE_SIGNING.md](docs/CODE_SIGNING.md). macOS signing needs an Apple Developer account (later): add the certificate
+secrets listed in [.github/workflows/release.yml](.github/workflows/release.yml).
 
 ### Verifying a download
 
@@ -143,6 +166,11 @@ unsigned apps. It is made after signing, so it covers the signed files once sign
 | `MLA_READ_ONLY` | – | `1` = tag editing and renaming are off (music files are never changed) |
 
 ## Code signing policy
+
+> [!NOTE]
+> **Status: not active yet.** The project has not been accepted for free signing by SignPath Foundation so far, so the
+> current releases are **unsigned**. This policy describes how releases will be signed once it is, and this note will be
+> removed when the first signed release is published.
 
 Free code signing for Windows provided by [SignPath.io](https://about.signpath.io), certificate by
 [SignPath Foundation](https://signpath.org).

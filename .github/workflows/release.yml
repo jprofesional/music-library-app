@@ -3,7 +3,7 @@
 # The apps' auto-updater reads these releases.
 #
 # Windows code signing (SignPath, see docs/CODE_SIGNING.md) is switched on by setting the repository
-# variable SIGNPATH_ORGANIZATION_ID. Until then Windows builds are published unsigned, as before.
+# variable SIGNPATH_ORGANIZATION_ID. Not active yet: until then Windows builds are published unsigned, as before.
 #
 # Every published file gets a GitHub artifact attestation (build provenance signed through Sigstore), made last so it
 # covers the final, signed files. Check a download with:

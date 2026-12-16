@@ -1,5 +1,14 @@
 # Windows code signing (SignPath)
 
+> [!IMPORTANT]
+> **Status: not active yet (2026-12-16).** The project has not been accepted by SignPath Foundation, so the workflow
+> below is prepared but switched off, and every release is published **unsigned**. The other options looked at, and
+> why they were set aside for now: OSSign (free, but applications are suspended and it requires 6 months of project
+> activity), the Microsoft Store (free, signs Store packages only), paid certificates (Certum, Azure Artifact Signing)
+> and a self-made certificate (rejected: Windows doesn't trust it, and asking users to install it would put them at
+> risk). Releases carry GitHub artifact attestations in the meantime, which prove where a file was built but don't
+> remove the Windows warnings.
+
 Unsigned Windows installers make the browser say "not commonly downloaded" and Windows show "Windows protected your
 PC" / "Unknown publisher". The file format does not matter (an unsigned `.msi` gets the same warnings), and MSI is not
 supported by the auto-updater, so the app keeps the NSIS `.exe` installer and signs it.
