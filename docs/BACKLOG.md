@@ -18,6 +18,7 @@ Features to discuss and possibly add. An item here is an idea, not a commitment.
 | [BL-7](#bl-7-keep-moved-or-renamed-files-in-playlists) | Keep moved or renamed files in playlists | idea (low priority) | – |
 | [BL-8](#bl-8-color-scheme-setting) | Color scheme setting | accepted (FR-60 to FR-64) | – |
 | [BL-9](#bl-9-settings-sections-in-the-sidebar) | Settings sections in the sidebar | accepted (FR-70 to FR-72) | – |
+| [BL-10](#bl-10-lock-music-against-accidental-edits) | Lock music against accidental edits | discussing | – |
 
 ---
 
@@ -258,3 +259,44 @@ other views the menu stays as it is today.
 follows the scroll; same order and titles as the page, leaving out sections that aren't shown; the list is always
 shown while Settings is open (the playlists below keep their own scrolling).
 
+## BL-10: Lock music against accidental edits
+
+**Status:** discussing · **Added:** 2026-12-16
+
+Protect music that is already tidied up from **your own mistakes**: a bulk edit in the table editor, a find and
+replace, lookup suggestions or a rename pattern that reaches songs it shouldn't. Protection against other people
+or other programs is not the goal (decided 2026-12-16), so nothing needs to be written to the files themselves.
+
+**What exists today:** editing can be turned off for a whole installation with `MLA_READ_ONLY=1` (FR-48), but not
+from the desktop app's Settings; files the operating system marks as read-only are refused one by one when saving;
+and the edit history undoes any save or rename. An accident found weeks later is hard to spot in the history, though,
+and undoing it can also undo later changes that were wanted.
+
+**Proposal:**
+- **Locks kept by the app**, in its database (never written to the files): lock an album or a library folder (single
+  songs possibly too) from the album page, the folder filter or a song's ⋯ menu. A padlock shows on locked albums,
+  folders and songs.
+- **Every way of changing a file respects the lock:** tag editor, table editor, find and replace, lookup suggestions,
+  cover art, renaming, and undo in the edit history. Locked songs are read-only in the editors; a save leaves them
+  out and says so ("12 songs are locked and were left unchanged") instead of failing as a whole.
+- **Unlocking:** one click on the padlock, with a confirmation. No password: the aim is to catch mistakes, not to
+  stop a determined person.
+- **"Allow editing" switch in Settings**, on by default: turns all editing off in one go when the app is only used to
+  browse and play (the desktop version of `MLA_READ_ONLY`).
+- **Separate small fix:** a file the operating system marks as read-only is never renamed, on Windows too (there the
+  read-only attribute is believed to protect a file's contents but not its name; to be checked).
+
+**Rejected options:** setting the operating system's lock on the files (Finder Locked, Windows read-only, Linux
+permissions): it would protect against other programs, which is not needed, but behaves differently on each system,
+is handled inconsistently by sync apps such as Google Drive and OneDrive, and changes files the app otherwise only
+changes when you edit them. Writing a "locked" tag into the files: other programs ignore it and it changes the files.
+
+**Questions to discuss:**
+- **What can be locked:** albums and library folders only, or single songs too? Does a locked folder also lock its
+  subfolders?
+- **Mixed selections:** when a bulk edit includes locked songs, skip them and say so, or stop and ask first?
+- **Undo:** refuse undoing a history entry that touches locked songs, or undo only the unlocked ones?
+- **Files changed outside the app:** scans still re-read a locked song if another program changes it; the lock only
+  stops this app from writing to it. Should the app point out that a locked song changed?
+- **Moved files:** a file moved or renamed outside the app would lose its lock (same open problem as BL-7).
+- **Where locks show:** padlock on album cards, in the song list, in the folder filter; a "Locked" filter to find them?
