@@ -29,7 +29,7 @@ export function EditHistory() {
   };
 
   return (
-    <section className="card">
+    <section className="card" id="settings-history">
       <h2>{t('history.title')}</h2>
       <p className="muted">{t('history.description')}</p>
       {batches && !batches.length && <div className="muted">{t('history.empty')}</div>}

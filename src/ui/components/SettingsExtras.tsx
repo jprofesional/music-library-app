@@ -72,7 +72,7 @@ export function EditorFieldsSettings() {
   const isDefault = list.join() === DEFAULT_EDITOR_FIELDS.join();
 
   return (
-    <section className="card">
+    <section className="card" id="settings-editor-fields">
       <h2>{t('settings.editorFields.title')}</h2>
       <p className="muted">{t('settings.editorFields.description')}</p>
       <ol className="field-order">
@@ -139,7 +139,7 @@ export function OnlineLookupSettings() {
   const sources = editing?.sources ?? [];
   if (!sources.length) return null;
   return (
-    <section className="card">
+    <section className="card" id="settings-lookup">
       <h2>{t('settings.lookup.title')}</h2>
       <p className="muted">{t('settings.lookup.description')}</p>
       <label className="check-row">

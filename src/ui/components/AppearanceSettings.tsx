@@ -66,7 +66,7 @@ export function AppearanceSettings() {
   const isDefault = ui.colorScheme === DEFAULT_APPEARANCE.colorScheme && ui.accent === DEFAULT_APPEARANCE.accent;
 
   return (
-    <section className="card appearance">
+    <section className="card appearance" id="settings-appearance">
       <h2>{t('settings.appearance.title')}</h2>
       <p className="muted">{t('settings.appearance.description')}</p>
 

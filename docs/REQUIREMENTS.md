@@ -184,6 +184,16 @@ music library (mostly MP3).
   columns well under 300 ms, any tag in a few milliseconds through indexes (text values longer than 120 characters,
   such as lyrics, sort with the blanks).
 
+### 2.9 Settings navigation (from backlog BL-9)
+- **FR-70** While Settings is open, the left menu lists its sections below **Settings**, with the same titles and in
+  the same order as on the page. Sections the page doesn't show (Updates outside the desktop app, the tag editor
+  sections when editing is off) are left out. In the other views the menu is unchanged.
+- **FR-71** Clicking a section scrolls the Settings page to it (the page stays one long page) and moves the keyboard
+  focus there. The first section scrolls back to the top of the page.
+- **FR-72** The section in view is highlighted in the list and follows the scroll; at the end of the page the last
+  section is highlighted. The list is a labelled list of buttons (reachable with Tab) and the highlighted one is
+  announced as the current location. It is always shown; the playlists below it keep their own scrolling.
+
 ## 3. Non-functional requirements
 
 - **NFR-1** Free and open-source, both the app and all of its dependencies.
