@@ -57,6 +57,13 @@ Repo: `github.com/jprofesional/music-library-app`. Docs: [README](README.md), [d
 - Code signing is **not active yet** (see `docs/CODE_SIGNING.md`); keep docs and release notes saying so until the
   first signed release.
 
+## Claude setup in this repo
+
+- `.claude/settings.json`: checks run without asking; commits, pushes, tags and packaging always ask; secrets and the
+  keychain are denied. A PreToolUse hook (`.claude/hooks/guard-push.mjs`) blocks pushes to `main`, force pushes, and
+  version tags without a changelog section.
+- `.claude/skills/release/`: the `/release` skill walks through the steps below.
+
 ## Releases
 
 1. Branch: rename **Unreleased** in `CHANGELOG.md` to `## X.Y.Z - YYYY-MM-DD`, add a new empty Unreleased,
