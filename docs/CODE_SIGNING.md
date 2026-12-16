@@ -24,6 +24,9 @@ SignPath cannot sign files inside a finished NSIS installer, so the `windows` jo
    the download.
 4. A check fails the job if any of the three files is not validly signed, then the files are uploaded to the draft
    release.
+5. Last, the installer, its `.blockmap` and `latest.yml` get a GitHub artifact attestation (see
+   [Verifying a download](../README.md#verifying-a-download)). It comes after signing because signing changes the
+   installer's bytes, and an attestation is tied to them; the unsigned path attests its files the same way.
 
 Each round waits for a SignPath approver to approve the request (up to one hour each). The uninstaller and
 electron-builder's `elevate.exe` helper stay unsigned. They are inside the signed installer, so SmartScreen does not

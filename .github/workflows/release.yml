@@ -4,6 +4,10 @@
 #
 # Windows code signing (SignPath, see docs/CODE_SIGNING.md) is switched on by setting the repository
 # variable SIGNPATH_ORGANIZATION_ID. Until then Windows builds are published unsigned, as before.
+#
+# Every published file gets a GitHub artifact attestation (build provenance signed through Sigstore), made last so it
+# covers the final, signed files. Check a download with:
+#   gh attestation verify <file> --repo jprofesional/music-library-app
 name: Release
 
 on:
@@ -13,6 +17,9 @@ on:
 permissions:
   contents: write
   actions: read # lets SignPath download the unsigned artifacts of this run
+  id-token: write # artifact attestations: the workflow's identity for the Sigstore certificate
+  attestations: write # artifact attestations: store them in the repository
+  artifact-metadata: write # artifact attestations
 
 jobs:
   build:
@@ -37,6 +44,18 @@ jobs:
           # macOS signing (optional, add later as repository secrets):
           # CSC_LINK / CSC_KEY_PASSWORD            -> Developer ID certificate
           # APPLE_ID / APPLE_APP_SPECIFIC_PASSWORD / APPLE_TEAM_ID -> notarization
+
+      # Last, so it covers the files exactly as published (after any macOS signing and notarization).
+      - name: Attest build provenance
+        uses: actions/attest@v4
+        with:
+          subject-path: |
+            release/*.dmg
+            release/*.zip
+            release/*.AppImage
+            release/*.deb
+            release/*.blockmap
+            release/latest*.yml
 
   windows:
     runs-on: windows-latest
@@ -164,3 +183,12 @@ jobs:
             -f "$installer" -f "$installer.blockmap" -f release/latest.yml
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # Last, so it covers the files exactly as published: signed, with the metadata recomputed, once SignPath is on.
+      - name: Attest build provenance
+        uses: actions/attest@v4
+        with:
+          subject-path: |
+            release/Music-Library-Setup-*.exe
+            release/Music-Library-Setup-*.exe.blockmap
+            release/latest.yml

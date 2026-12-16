@@ -113,6 +113,21 @@ macOS runners are scarce, so CI skips macOS. macOS is tested and built by the Re
 Windows releases are signed through SignPath once it is set up, see [docs/CODE_SIGNING.md](docs/CODE_SIGNING.md).
 macOS signing (later): add the certificate secrets listed in [.github/workflows/release.yml](.github/workflows/release.yml).
 
+### Verifying a download
+
+Every file in a release (installers, update packages and update metadata) has a
+[GitHub artifact attestation](https://docs.github.com/en/actions/security-guides/using-artifact-attestations-to-establish-provenance-for-builds):
+a record, signed through [Sigstore](https://www.sigstore.dev), of the commit and workflow run that built it. To check
+that a download was built by this repository's Release workflow and was not changed afterwards, use the
+[GitHub CLI](https://cli.github.com):
+
+```bash
+gh attestation verify Music-Library-Setup-0.2.0.exe --repo jprofesional/music-library-app
+```
+
+An attestation is not a code signature: Windows and macOS don't read it, so it doesn't remove their warnings about
+unsigned apps. It is made after signing, so it covers the signed files once signing is set up.
+
 ## Configuration (core server environment variables)
 
 | Variable | Default | Purpose |
