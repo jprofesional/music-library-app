@@ -51,6 +51,8 @@ How to keep it (see also [Installers and releases](README.md#installers-and-rele
 ### Security
 
 - Updated the installer builder (electron-builder 26.18.1) after a dependency security review.
+- Updated `semver` to 7.8.6, which fixes a slowdown that a specially made version range could cause. The app never
+  reads version ranges from outside, so it wasn't exposed.
 
 ## 0.1.0 - 2026-12-11
 
