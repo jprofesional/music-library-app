@@ -1,7 +1,7 @@
 {
   "name": "music-library-app",
   "productName": "Music Library",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "Search and play large music libraries by file name and any metadata tag.",
   "license": "MIT",
   "author": "Music Library contributors",

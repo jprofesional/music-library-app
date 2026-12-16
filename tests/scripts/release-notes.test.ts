@@ -64,9 +64,10 @@ describe('release notes from the changelog', () => {
     expect(releaseNotes('## 0.2.0\n\n- See [p](PRIVACY.md).\n', 'v0.2.0')).toContain('/blob/v0.2.0/PRIVACY.md)');
   });
 
-  it('finds the sections of the real changelog', () => {
+  it('the real changelog has a section for the version in package.json, and for 0.1.0', () => {
     const real = readFileSync(new URL('../../CHANGELOG.md', import.meta.url), 'utf8');
-    expect(changelogSection(real, 'Unreleased')).toMatch(/^### Added/);
+    const { version } = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'));
+    expect(changelogSection(real, version), `CHANGELOG.md needs a "## ${version}" section`).toBeTruthy();
     expect(changelogSection(real, 'v0.1.0')).toMatch(/^First release\./);
   });
 });

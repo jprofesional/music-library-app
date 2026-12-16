@@ -122,13 +122,15 @@ npm run dist            # installers for the current OS in ./release (unsigned)
 Releasing (the repository is `github.com/jprofesional/music-library-app`, `publish` in
 [electron-builder.yml](electron-builder.yml)):
 
-1. In [CHANGELOG.md](CHANGELOG.md), rename **Unreleased** to the new version and date (`## 0.2.0 - 2026-12-20`), add
-   a new empty **Unreleased** section above it, and commit. To preview the notes first:
-   `node scripts/release-notes.mjs Unreleased`.
-2. `npm version minor && git push --follow-tags` (or `patch` / `major`). The **Release** workflow checks that the tag
-   matches `package.json` and that CHANGELOG.md has a section for the version (it stops before building otherwise),
-   builds all installers, uploads them to a **draft** GitHub release and puts the release notes on it: the version's
-   changelog section, followed by install notes (signed or not) and how to verify a download.
+1. On a branch (`main` is protected), rename **Unreleased** in [CHANGELOG.md](CHANGELOG.md) to the new version and
+   date (`## 1.1.0 - 2027-01-20`), add a new empty **Unreleased** section above it, and set the version with
+   `npm version 1.1.0 --no-git-tag-version`. To preview the notes: `node scripts/release-notes.mjs 1.1.0`.
+   Open a pull request and merge it.
+2. Tag the merge commit on `main` and push the tag:
+   `git checkout main && git pull && git tag v1.1.0 && git push origin v1.1.0`. The **Release** workflow checks that
+   the tag matches `package.json` and that CHANGELOG.md has a section for the version (it stops before building
+   otherwise), builds all installers, uploads them to a **draft** GitHub release and puts the release notes on it: the
+   version's changelog section, followed by install notes (signed or not) and how to verify a download.
 3. Review the draft on GitHub and click **Publish release**. Installed apps pick it up automatically.
 
 Every pull request that changes something users notice adds a line under **Unreleased** in the changelog. GitHub's
