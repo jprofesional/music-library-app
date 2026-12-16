@@ -5,6 +5,9 @@
 # Windows code signing (SignPath, see docs/CODE_SIGNING.md) is switched on by setting the repository
 # variable SIGNPATH_ORGANIZATION_ID. Not active yet: until then Windows builds are published unsigned, as before.
 #
+# The release notes come from the version's section of CHANGELOG.md (scripts/release-notes.mjs). The run stops before
+# building anything if that section is missing, and the notes are put on the draft release once every file is uploaded.
+#
 # Every published file gets a GitHub artifact attestation (build provenance signed through Sigstore), made last so it
 # covers the final, signed files. Check a download with:
 #   gh attestation verify <file> --repo jprofesional/music-library-app
@@ -22,7 +25,36 @@ permissions:
   artifact-metadata: write # artifact attestations
 
 jobs:
+  changelog:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          check-latest: true
+      - name: Check the version and write the release notes
+        run: |
+          version=$(node -p "require('./package.json').version")
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match package.json version $version"
+            exit 1
+          fi
+          args=()
+          if [ "$SIGN" = "true" ]; then args+=(--windows-signed); fi
+          node scripts/release-notes.mjs "$GITHUB_REF_NAME" "${args[@]}" --out release-notes.md
+          cat release-notes.md >> "$GITHUB_STEP_SUMMARY"
+        env:
+          SIGN: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-notes
+          path: release-notes.md
+          if-no-files-found: error
+          retention-days: 7
+
   build:
+    needs: changelog
     strategy:
       fail-fast: false
       matrix:
@@ -58,6 +90,7 @@ jobs:
             release/latest*.yml
 
   windows:
+    needs: changelog
     runs-on: windows-latest
     env:
       SIGN: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' }}
@@ -192,3 +225,19 @@ jobs:
             release/Music-Library-Setup-*.exe
             release/Music-Library-Setup-*.exe.blockmap
             release/latest.yml
+
+  # Last: every job has uploaded its files to the draft release, so it exists. Publishing it stays a manual step.
+  release-notes:
+    needs: [build, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: release-notes
+      - name: Put the notes on the draft release
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
+            --title "Music Library $version" --notes-file release-notes.md
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

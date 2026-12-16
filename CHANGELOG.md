@@ -1,0 +1,68 @@
+# Changelog
+
+What changed in each release of Music Library, written for the people using the app. The Release workflow copies the
+section of each version into its GitHub release notes.
+
+How to keep it (see also [Installers and releases](README.md#installers-and-releases)):
+
+- Add an entry under **Unreleased** in the same pull request as the change, under **Added**, **Changed**, **Fixed** or
+  **Security**. Describe what the user notices, not how it was built.
+- Before tagging a release, rename **Unreleased** to the new version and date (`## 0.2.0 - 2026-12-20`) and start a new
+  empty **Unreleased** section. The Release workflow stops if the version being released has no section here.
+
+## Unreleased
+
+### Added
+
+- **Tag editor:** edit the tags of one song or many at once (MP3, FLAC, Ogg/Opus, M4A, WAV, AIFF, WMA), including
+  custom fields and cover art. The first tab shows the tags you choose in Settings, the second every other tag.
+- **Rename files from their tags,** with a pattern such as `{albumartist}/{album}/{track:2} - {title}`.
+- **Edit history** in Settings: every tag change and rename can be undone.
+- **Table editor:** edit the tags of up to 5,000 songs in a spreadsheet view, with copy and paste, fill down, find and
+  replace, track numbering, undo and redo, and columns you can reorder.
+- **Online tag lookup** with MusicBrainz and the Cover Art Archive, from the table editor (whole albums) or the tag
+  editor (one song). Results show catalog numbers and barcodes to tell editions apart, and suggestions are reviewed
+  before anything is saved. Off until you turn it on in Settings; see the [privacy policy](PRIVACY.md).
+- **Folder filter:** narrow the search to one or more library folders.
+- **Blank option** in every filter, for songs without that tag, and a choice of how filter values are sorted.
+- **Color schemes:** Follow the system, Light, Dark, two high-contrast schemes and a Custom scheme, with any accent
+  color.
+- **Song list columns:** choose any tag or file detail as a column (including Date added), move and resize columns,
+  and sort by any column. One layout is used everywhere and remembered.
+- **Settings sections in the sidebar:** jump to any part of Settings with one click.
+- **Option to turn off automatic updates** in Settings.
+- A [privacy policy](PRIVACY.md): the app collects no data, has no telemetry and only goes online for updates and, if
+  you turn it on, the tag lookup.
+- Instructions for [uninstalling](README.md#uninstalling) the app and its data.
+
+### Changed
+
+- The search page's "Sort by" menu for songs is replaced by sorting on the column headers; the Albums section has its
+  own small sort menu.
+- Reading tags from files in cloud storage (Google Drive, OneDrive) is much faster in the editors.
+- Release files can be checked with `gh attestation verify`, see [Verifying a download](README.md#verifying-a-download).
+
+### Fixed
+
+- Songs whose file couldn't be read during a scan (cloud storage not answering, no permission) lost their tags; they
+  now keep them and are tried again on the next scan.
+- A full rescan reported every song as updated; it now counts only songs that really changed.
+
+### Security
+
+- Updated the installer builder (electron-builder 26.18.1) after a dependency security review.
+
+## 0.1.0 - 2026-12-11
+
+First release.
+
+### Added
+
+- **Search** in one box over file names, folders and every tag value, including custom ID3 `TXXX` frames, comments
+  and lyrics (ignores accents and case, matches word beginnings).
+- **Filters** for any tag (pick values or a number range), and results as albums, songs or both.
+- **Library scan,** incremental or full. Unplugged drives are skipped, not wiped. Cloud folders work through their
+  desktop app's local folder (Google Drive for desktop, OneDrive; on Linux, rclone).
+- **Playback:** play, pause, stop, previous and next, seek, volume, play queue and playlists.
+- **English and Spanish,** switchable in Settings without restarting.
+- Installers for Windows, macOS and Linux, with automatic updates on Windows and Linux (AppImage).

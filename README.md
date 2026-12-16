@@ -16,7 +16,7 @@ metadata tag the files contain, including custom ID3 `TXXX` frames, comments and
   is one JSON file, see [docs/TRANSLATING.md](docs/TRANSLATING.md).
 
 See [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md) and [docs/DECISIONS.md](docs/DECISIONS.md). Ideas for new features are
-collected in [docs/BACKLOG.md](docs/BACKLOG.md).
+collected in [docs/BACKLOG.md](docs/BACKLOG.md), and what changed in each version in [CHANGELOG.md](CHANGELOG.md).
 
 ## Installing
 
@@ -119,11 +119,21 @@ npm run dist            # installers for the current OS in ./release (unsigned)
 | Windows | NSIS `.exe` installer (x64 and arm64 in one file) | Yes |
 | Linux | AppImage, `.deb` | AppImage yes; `.deb` by reinstalling |
 
-Releasing (after the repository is on GitHub):
+Releasing (the repository is `github.com/jprofesional/music-library-app`, `publish` in
+[electron-builder.yml](electron-builder.yml)):
 
-1. The repository is `github.com/jprofesional/music-library-app` (`publish` in [electron-builder.yml](electron-builder.yml)).
-2. `npm version minor && git push --follow-tags` → the **Release** workflow builds all installers and publishes a GitHub
-   Release; installed apps pick it up automatically.
+1. In [CHANGELOG.md](CHANGELOG.md), rename **Unreleased** to the new version and date (`## 0.2.0 - 2026-12-20`), add
+   a new empty **Unreleased** section above it, and commit. To preview the notes first:
+   `node scripts/release-notes.mjs Unreleased`.
+2. `npm version minor && git push --follow-tags` (or `patch` / `major`). The **Release** workflow checks that the tag
+   matches `package.json` and that CHANGELOG.md has a section for the version (it stops before building otherwise),
+   builds all installers, uploads them to a **draft** GitHub release and puts the release notes on it: the version's
+   changelog section, followed by install notes (signed or not) and how to verify a download.
+3. Review the draft on GitHub and click **Publish release**. Installed apps pick it up automatically.
+
+Every pull request that changes something users notice adds a line under **Unreleased** in the changelog. GitHub's
+**Generate release notes** button still lists the merged pull requests, grouped by label
+([.github/release.yml](.github/release.yml)), with Dependabot updates in their own group.
 
 Keeping Electron/Chromium current: Dependabot opens weekly update PRs; CI tests them on Linux and Windows; patch/minor
 updates auto-merge (enable "Allow auto-merge" and require the CI checks on `main`). Major Electron updates wait for review.
