@@ -19,6 +19,13 @@ Features to discuss and possibly add. An item here is an idea, not a commitment.
 | [BL-8](#bl-8-color-scheme-setting) | Color scheme setting | accepted (FR-60 to FR-64) | – |
 | [BL-9](#bl-9-settings-sections-in-the-sidebar) | Settings sections in the sidebar | accepted (FR-70 to FR-72) | – |
 | [BL-10](#bl-10-lock-music-against-accidental-edits) | Lock music against accidental edits | discussing | – |
+| [BL-11](#bl-11-show-whether-music-is-local-or-in-an-online-drive) | Show whether music is local or in an online drive | idea | – |
+| [BL-12](#bl-12-download-files) | Download files | idea | BL-11 (maybe) |
+| [BL-13](#bl-13-show-new-songs) | Show new songs (banner or recommendations) | idea | – |
+| [BL-14](#bl-14-special-filters-christmas-language) | Special filters (Christmas, language…) | idea | – |
+| [BL-15](#bl-15-user-profiles-with-their-own-settings) | User profiles with their own settings | idea | related to BL-1 |
+| [BL-16](#bl-16-mobile) | Mobile | idea (low priority) | – |
+| [BL-17](#bl-17-review-licenses) | Review licenses | idea | – |
 
 ---
 
@@ -82,7 +89,7 @@ modifies music files) would need to change, at least for files the user chooses 
 
 ## BL-3: Playlist sharing with other users
 
-**Status:** idea · **Added:** 2026-12-11 · **Depends on:** BL-1
+**Status:** idea · **Added:** 2026-12-11 · **Depends on:** BL-1 · **Raised again:** 2026-12-18
 
 Users can share a playlist with other users, either read-only or so the others can also edit it.
 
@@ -300,3 +307,123 @@ changes when you edit them. Writing a "locked" tag into the files: other program
   stops this app from writing to it. Should the app point out that a locked song changed?
 - **Moved files:** a file moved or renamed outside the app would lose its lock (same open problem as BL-7).
 - **Where locks show:** padlock on album cards, in the song list, in the folder filter; a "Locked" filter to find them?
+
+## BL-11: Show whether music is local or in an online drive
+
+**Status:** idea · **Added:** 2026-12-18
+
+Show, for each song, album and library folder, whether its files are on this computer or in an online drive (Google
+Drive, OneDrive, iCloud, Dropbox, rclone), and whether they are downloaded right now or only kept online until opened.
+Online files can be slow to play or edit, and fail when there is no connection (FR-4).
+
+**Questions to discuss:**
+- **What to show:** only "local" versus "online drive", or also "downloaded" versus "online only"? The second can
+  change at any time without the app knowing, so it may need checking when a song is shown or played.
+- **How to tell:** by where the library folder is (e.g. `~/Library/CloudStorage` on macOS, the Google Drive drive on
+  Windows), and by the marks the systems put on files kept online (to be checked on each system). rclone mounts may
+  not be recognisable at all.
+- **Where it shows:** an icon in the song list (a column, like BL-5), on album cards, in the folder filter (BL-6). A
+  filter "Downloaded only" to build a list that plays without a connection?
+- **Speed:** checking millions of files must not slow down scans or the song list (NFR-4).
+
+## BL-12: Download files
+
+**Status:** idea · **Added:** 2026-12-18 · **Depends on:** BL-11 (maybe)
+
+An option to download files. What "download" means is the first thing to agree.
+
+**Questions to discuss:**
+- **Which meaning:**
+  1. make songs in an online drive available offline (ask the drive to keep a copy on this computer), which goes with
+     BL-11;
+  2. copy songs, an album or a playlist to another folder, a USB stick or a phone ("export");
+  3. download music from the internet, which is out of scope (the app only works with the user's own files).
+- **For 1:** each drive does this in its own way (e.g. "Available offline" in Google Drive, "Always keep on this
+  device" in OneDrive). Can the app ask for it, or only open the file once so it gets downloaded?
+- **For 2:** keep the folder structure or flatten it; rename files from their tags (reusing the rename patterns);
+  write an M3U playlist next to the copies (see BL-3).
+
+## BL-13: Show new songs
+
+**Status:** idea · **Added:** 2026-12-18
+
+Make songs added to the library easy to notice: a banner after a scan ("48 new songs"), a "Recently added" section, or
+recommendations.
+
+**Questions to discuss:**
+- **What is "new":** added since the last scan, since the app was last opened, or in the last N days? The library
+  already keeps a Date added for every song (FR-65 to FR-69 use it as a column).
+- **Shape:** a banner that can be closed, a "Recently added" entry in the left menu (like a playlist that fills
+  itself), or both.
+- **Recommendations:** computed only from the library and the play history on this computer, never with an online
+  service (NFR-11). For example "albums you haven't played", "more from this artist". Is that wanted, or only new
+  songs?
+- **First scan:** after the first scan every song is new, so the banner should stay quiet then.
+
+## BL-14: Special filters (Christmas, language…)
+
+**Status:** idea · **Added:** 2026-12-18
+
+Filters for groups of songs that no single tag describes well: Christmas music, songs in a given language, and
+others the user defines.
+
+**Questions to discuss:**
+- **Saved filters:** a search plus filters saved under a name ("Christmas" = genre Christmas, or "christmas" / "navidad"
+  in the title or album), shown in the left menu like smart playlists. Is that enough, or are built-in ones wanted?
+- **Language:** files can carry a language tag (ID3 `TLAN`, `LANGUAGE` in other formats) but it is often empty. Fill it
+  with the table editor, the online lookup (MusicBrainz knows the language of many releases), or guess it from the
+  titles? A guess could be wrong and would need to be shown as one.
+- **Seasonal:** should a Christmas filter be suggested in December, or hidden from shuffle the rest of the year?
+- **Manual groups:** if no tag fits, add the user's own labels to songs (kept in the app's database or written as a tag
+  in the files)?
+
+## BL-15: User profiles with their own settings
+
+**Status:** idea · **Added:** 2026-12-18 · **Related to:** BL-1
+
+Several people on the same computer each have a profile with their own settings (language, color scheme, song list
+columns, filters, volume) and possibly their own playlists and play history. A lighter version of BL-1: profiles to
+switch between, without accounts or passwords.
+
+**Questions to discuss:**
+- **Relation to BL-1:** is this a first step towards BL-1, or does it replace it? BL-1 is on hold, so this choice may
+  wait for the same clarification.
+- **What is per profile:** only settings, or playlists, play history and play queue too? The library folders and scans
+  are shared.
+- **Switching:** a profile picker at start-up, or a menu in the sidebar? The last used profile opens by default, so a
+  single person sees no change.
+- **Privacy between profiles:** with no passwords, anyone can open any profile; enough for a family, not for
+  separating people who need privacy (that is BL-1).
+
+## BL-16: Mobile
+
+**Status:** idea · **Priority:** low · **Added:** 2026-12-18
+
+Use the library from a phone or tablet.
+
+**Questions to discuss:**
+- **Which way:**
+  1. the desktop app (or a home server) serves the web interface to phones on the same network, with a layout for
+     small screens; this needs the core to accept connections from other devices, which changes the security model
+     (see BL-1 and NFR-4);
+  2. a phone app that controls playback on the computer (a remote control);
+  3. a full phone app with its own copy of the music, which is a different product.
+- **Where the music plays:** on the phone, or on the computer?
+- **Store fees and signing:** app stores charge for developer accounts (Apple yearly), which conflicts with keeping
+  the project free (NFR-1); a web interface avoids that.
+
+## BL-17: Review licenses
+
+**Status:** idea · **Added:** 2026-12-18
+
+Check that the app and everything it ships comply with their licenses, and that NFR-1 (free and open-source, all
+dependencies included) still holds.
+
+**Questions to discuss:**
+- **Scope:** every package that ships inside the installers (not only direct dependencies), plus Electron and
+  Chromium's own notices, fonts and icons, and the sample music in `sample-music/`.
+- **How:** a license report from the installed packages, checked against a list of allowed licenses, possibly run in
+  CI so a new dependency with an unexpected license is caught.
+- **Notices:** is [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) (today it covers TagLib) enough, or should the app
+  show the licenses (e.g. in an About window) and the installers include a full notices file?
+- **The app's own license:** MIT today. Keep it?
