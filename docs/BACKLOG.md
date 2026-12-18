@@ -9,6 +9,7 @@ Features to discuss and possibly add. An item here is an idea, not a commitment.
 
 | ID | Feature | Status | Depends on |
 |---|---|---|---|
+| [BL-0](#bl-0-proof-of-concept-poc) | Proof of concept (PoC): what the app has outside the other items | accepted (built in 0.1.0 and 1.0.0) | – |
 | [BL-1](#bl-1-user-management-login-and-logout) | User management (login / logout) | merged into BL-18 | – |
 | [BL-2](#bl-2-metadata-editor-for-mp3-and-other-music-files) | Metadata editor for MP3 and other music files | accepted (FR-40 to FR-49) | – |
 | [BL-3](#bl-3-playlist-sharing-with-other-users) | Playlist sharing with other users | idea | BL-18 |
@@ -29,6 +30,66 @@ Features to discuss and possibly add. An item here is an idea, not a commitment.
 | [BL-18](#bl-18-local-user-profiles) | Local user profiles | discussing (design agreed) | – |
 | [BL-19](#bl-19-keep-other-profiles-folders-up-to-date) | Keep other profiles' folders up to date | idea | BL-18 |
 | [BL-20](#bl-20-edit-history-with-several-profiles) | Edit history with several profiles | idea | BL-18 |
+| [BL-21](#bl-21-about-section) | About section | idea | – |
+| [BL-22](#bl-22-languages-of-the-app) | Languages of the app | English and Spanish: accepted (FR-30 to FR-32) · new languages: idea | – |
+
+---
+
+## BL-0: Proof of concept (PoC)
+
+**Status:** accepted, built in 0.1.0 and 1.0.0 · **Added:** 2026-12-18
+
+Everything the app has that isn't part of another item of this backlog: the first version that proved the idea (0.1.0,
+11 December 2026) and the pieces added since without their own item. Details are in the requirements; this list only
+points to them.
+
+**Library and scanning** (FR-1 to FR-6):
+- A library made of one or more folders, added and removed in Settings.
+- **Scan library,** incremental or full. It reads the file name, the folder and every tag, including custom ID3 `TXXX`
+  frames, comments and lyrics. Unplugged drives are skipped, not wiped; files that can't be read keep their tags and
+  are tried again on the next scan.
+- Online folders through the provider's own sync folder (Google Drive for desktop, OneDrive; rclone on Linux).
+- MP3 first, plus the other formats of FR-5.
+
+**Search and filters** (FR-10 to FR-17):
+- One search box over file names, folders and every tag value (ignores accents and case, matches word beginnings).
+- Filters for any tag, chosen in Settings: pick values, or a range for numbers. Results as albums, songs or both.
+- Albums grouped by Album and Album Artist (FR-15).
+- Filter values sorted by count or name (FR-16), and a **Blank** option for songs without the tag (FR-17).
+
+**Playback** (FR-20 to FR-22): play, pause, stop, previous and next, seek, volume; a play queue that can be reordered;
+playlists kept in the app's database.
+
+**Updates** (FR-33, NFR-10): automatic updates on Windows and Linux (AppImage), with a switch in Settings to turn them
+off.
+
+**Design:** one window with the menu on the left (search, settings, playlists), the player bar at the bottom, the play
+queue panel, the song details panel, and album grids and album pages. Color schemes came later (BL-8).
+
+**Platform and principles** (non-functional requirements):
+- Desktop app for macOS, Windows and Linux, with installers that need nothing else (NFR-2): `.dmg`, `.exe`, AppImage
+  and `.deb`. Built with Electron, TypeScript and SQLite (ADR-1, ADR-2).
+- Free and open-source under the MIT license (NFR-1); the TagLib notice in
+  [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+- Privacy: no telemetry or data collection (NFR-11, [PRIVACY.md](../PRIVACY.md)).
+- Built for large libraries, up to millions of songs (NFR-4).
+- Music files change only when the user edits them (NFR-5).
+- Single user, no login (NFR-7), to be replaced by BL-18.
+- Code signing planned but not active yet (NFR-9, ADR-4, [CODE_SIGNING.md](CODE_SIGNING.md)).
+- Docker only for testing (NFR-3, NFR-8).
+
+**Project and releases:**
+- Source on GitHub, with a protected `main` branch: every change goes through a pull request, checked by CI.
+- Releases built by GitHub Actions when a version tag is pushed: installers for the three systems in a draft
+  release, release notes taken from [CHANGELOG.md](../CHANGELOG.md), artifact attestations to verify downloads, and
+  an automatic retry when no macOS build machine is available.
+- Dependency updates by Dependabot.
+- Documentation: the README (installing, uninstalling, verifying a download, releasing),
+  [PRIVACY.md](../PRIVACY.md), [TRANSLATING.md](TRANSLATING.md), [CODE_SIGNING.md](CODE_SIGNING.md),
+  [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), the requirements and the design decisions.
+- Automated tests, and sample music (`sample-music/`) for trying the app.
+
+**Languages:** English and Spanish, see BL-22.
 
 ---
 
@@ -570,3 +631,60 @@ is seen by every profile that has the file. How the history and undo should work
 - **Undo after someone else's edit:** if another profile changed a file after this edit, undoing would overwrite that
   change. Warn, skip the file or ask?
 - **Deleted profiles:** what happens to their history entries?
+
+## BL-21: About section
+
+**Status:** idea · **Added:** 2026-12-18
+
+A place in the app that says what it is: name, version, license, where the source code is, and where to get help.
+Today the version only appears in Settings → Updates, and only in the desktop app. The app has no menu of its own, so
+the desktop app shows Electron's default menu (on macOS it includes an "About" item; to be checked what else it shows
+on each system).
+
+**Questions to discuss:**
+- **Where:** a section in Settings (and in the Settings list of the left menu, BL-9), an item in the left menu, the
+  "About" item of the macOS app menu, a Help menu on Windows and Linux, or several of these?
+- **What it shows:**
+  - name, version, and a link to what's new in it ([CHANGELOG.md](../CHANGELOG.md));
+  - license (MIT), the [third-party notices](THIRD_PARTY_NOTICES.md) and the open-source components (see BL-17);
+  - links to the source code, the privacy policy, and where to report a problem (GitHub issues);
+  - credits, including translators (BL-22).
+- **Extras:** a "Check for updates" button, and where the app keeps its data (which BL-18 also shows per profile).
+- **Profiles (BL-18):** available from the profile picker and the admin profile too, or only in working profiles?
+- **Test version in Docker:** the same section in the browser version?
+
+## BL-22: Languages of the app
+
+**Status:** English and Spanish accepted and built (FR-30 to FR-32, ADR-3) · new languages: idea · **Added:**
+2026-12-18
+
+The interface is translated with one file per language, and the language can be changed in Settings without
+restarting (see [TRANSLATING.md](TRANSLATING.md)).
+
+**Done:** English and Spanish, since the first version (0.1.0). "System default" follows the operating system and falls
+back to English.
+
+**Languages to add** (more can be added to this list later):
+- Valencian
+- Catalan
+- Galician
+- Basque
+- French
+- Portuguese
+- Italian
+- German
+
+**Questions to discuss:**
+- **Valencian and Catalan:** standards treat them as one language (code `ca`), with Valencian as a variant
+  (`ca-valencia`). Two full translations, or Valencian kept as a small file with only the words that differ? Either
+  way needs a small change: today the app only looks at the first part of a system language code (`ca-ES-valencia`
+  becomes `ca`), and the guide expects two-letter file names.
+- **Portuguese:** European, Brazilian or both?
+- **Who translates:** volunteers who speak the language, a machine translation checked by a native speaker, or both?
+  The app has several hundred texts, and every new feature adds more. How are new texts kept translated in every
+  language?
+- **What gets translated:** only the app, or also the installers, the README, the privacy policy, the changelog and the
+  release notes?
+- **System default:** many Galician, Basque, Catalan and Valencian speakers use a Spanish system. Fall back to Spanish
+  rather than English when the system language isn't available, or only use the language chosen in Settings?
+- **Order:** finish one language at a time, or start all of them together?
