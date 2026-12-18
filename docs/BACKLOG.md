@@ -5,13 +5,13 @@ Features to discuss and possibly add. An item here is an idea, not a commitment.
 [DECISIONS.md](DECISIONS.md).
 
 **Status values:** `idea` (not discussed yet) · `discussing` · `accepted` (moved to the requirements) · `rejected`
-(kept here with the reason).
+(kept here with the reason) · `merged` (combined into another item, kept here for reference).
 
 | ID | Feature | Status | Depends on |
 |---|---|---|---|
-| [BL-1](#bl-1-user-management-login-and-logout) | User management (login / logout) | idea | – |
+| [BL-1](#bl-1-user-management-login-and-logout) | User management (login / logout) | merged into BL-18 | – |
 | [BL-2](#bl-2-metadata-editor-for-mp3-and-other-music-files) | Metadata editor for MP3 and other music files | accepted (FR-40 to FR-49) | – |
-| [BL-3](#bl-3-playlist-sharing-with-other-users) | Playlist sharing with other users | idea | BL-1 |
+| [BL-3](#bl-3-playlist-sharing-with-other-users) | Playlist sharing with other users | idea | BL-18 |
 | [BL-4](#bl-4-bulk-tag-editing-in-a-table-with-online-lookup) | Bulk tag editing in a table, with online lookup | accepted (FR-50 to FR-59) | BL-2 |
 | [BL-5](#bl-5-customizable-song-list) | Customizable song list | accepted (FR-65 to FR-69) | – |
 | [BL-6](#bl-6-filter-by-folder-or-location) | Filter by folder or location | accepted (FR-18) | – |
@@ -19,12 +19,25 @@ Features to discuss and possibly add. An item here is an idea, not a commitment.
 | [BL-8](#bl-8-color-scheme-setting) | Color scheme setting | accepted (FR-60 to FR-64) | – |
 | [BL-9](#bl-9-settings-sections-in-the-sidebar) | Settings sections in the sidebar | accepted (FR-70 to FR-72) | – |
 | [BL-10](#bl-10-lock-music-against-accidental-edits) | Lock music against accidental edits | discussing | – |
+| [BL-11](#bl-11-show-whether-music-is-local-or-in-an-online-drive) | Show whether music is local or in an online drive | idea | – |
+| [BL-12](#bl-12-download-files) | Download files | idea | BL-11 (maybe) |
+| [BL-13](#bl-13-show-new-songs) | Show new songs (banner or recommendations) | idea | – |
+| [BL-14](#bl-14-special-filters-christmas-language) | Special filters (Christmas, language…) | idea | – |
+| [BL-15](#bl-15-user-profiles-with-their-own-settings) | User profiles with their own settings | merged into BL-18 | – |
+| [BL-16](#bl-16-mobile) | Mobile | idea (low priority) | – |
+| [BL-17](#bl-17-review-licenses) | Review licenses | idea | – |
+| [BL-18](#bl-18-local-user-profiles) | Local user profiles | discussing (design agreed) | – |
+| [BL-19](#bl-19-keep-other-profiles-folders-up-to-date) | Keep other profiles' folders up to date | idea | BL-18 |
+| [BL-20](#bl-20-edit-history-with-several-profiles) | Edit history with several profiles | idea | BL-18 |
 
 ---
 
 ## BL-1: User management (login and logout)
 
-**Status:** idea · **Added:** 2026-12-11
+**Status:** merged into [BL-18](#bl-18-local-user-profiles) on 2026-12-18 · **Added:** 2026-12-11
+
+> **Merged:** BL-1 and BL-15 were combined into BL-18, local user profiles. The text below is kept as it was, for
+> reference; the answers to its questions are in BL-18.
 
 Several people use the same library, each with their own account, playlists and settings, and they can log in and
 log out.
@@ -82,19 +95,33 @@ modifies music files) would need to change, at least for files the user chooses 
 
 ## BL-3: Playlist sharing with other users
 
-**Status:** idea · **Added:** 2026-12-11 · **Depends on:** BL-1
+**Status:** idea · **Added:** 2026-12-11 · **Depends on:** BL-18 (was BL-1) · **Raised again:** 2026-12-18
 
 Users can share a playlist with other users, either read-only or so the others can also edit it.
 
 **Affects:** "Multi-user / sharing" is out of scope in the requirements (section 4).
 
 **Questions to discuss:**
-- **Who are "other users"?** Other accounts in the same library (needs BL-1), or people outside the app? Sharing
+- **Who are "other users"?** Other profiles in the same install (BL-18), or people outside the app? Sharing
   outside the app needs a sharing service or file exchange, so it would affect the privacy policy.
 - **Permissions:** view only, or edit as well? Can the people it is shared with re-share it?
 - **Export / import as a simpler start:** save a playlist as an M3U/M3U8 file and open one in the app. This works
   between any two installs without accounts. Paths are matched by tags or relative paths when the libraries differ.
 - **Missing songs:** what does the other user see for songs that are not in their library?
+- **Different folder structures (2026-12-18):** a shared playlist can't rely on absolute paths. Even with an exact copy
+  of the same library, a song at `D:\Music\Artist\Album\01 Song.mp3` on a Windows computer is at
+  `/Users/name/Music/Artist/Album/01 Song.mp3` on a Mac: a different start of the path and different separators. A shared
+  playlist needs to describe each song in a way that works on any install: for example its path relative to a library
+  folder, together with tags (artist, title, album, track, length) and, when present, MusicBrainz IDs, to find the song
+  when the relative path doesn't match. How songs are matched, and what happens when several match, is part of
+  this item.
+
+**First ideas (2026-12-18), to discuss when this item starts:**
+- Playlists shared between the profiles of one install (BL-18) are kept in a common local folder that the admin
+  profile sets up. Sharing with people on other computers may need a shared online folder (each install stays
+  unaware of the others; only the files are shared).
+- Songs in folders the other profile doesn't have still appear in the playlist, marked as unavailable. How
+  "unavailable" looks is part of this item.
 
 ---
 
@@ -263,6 +290,13 @@ shown while Settings is open (the playlists below keep their own scrolling).
 
 **Status:** discussing · **Added:** 2026-12-16
 
+> **To be reopened (2026-12-18):** the direction has changed. A lock becomes a mark that a file is finished, and it is
+> the same for every profile (BL-18). It can come from this install (seen by all its profiles) or from the files
+> themselves (seen by every install that has access to them), which reverses the rejection of a tag in the files
+> below. While a file is locked, the only change the app allows is unlocking it, and only if the profile can write to
+> the file. As always, it only affects what the app does: nothing changes for other programs. How to lock and unlock,
+> and how locked files look, are still to be decided here.
+
 Protect music that is already tidied up from **your own mistakes**: a bulk edit in the table editor, a find and
 replace, lookup suggestions or a rename pattern that reaches songs it shouldn't. Protection against other people
 or other programs is not the goal (decided 2026-12-16), so nothing needs to be written to the files themselves.
@@ -300,3 +334,239 @@ changes when you edit them. Writing a "locked" tag into the files: other program
   stops this app from writing to it. Should the app point out that a locked song changed?
 - **Moved files:** a file moved or renamed outside the app would lose its lock (same open problem as BL-7).
 - **Where locks show:** padlock on album cards, in the song list, in the folder filter; a "Locked" filter to find them?
+
+## BL-11: Show whether music is local or in an online drive
+
+**Status:** idea · **Added:** 2026-12-18
+
+Show, for each song, album and library folder, whether its files are on this computer or in an online drive (Google
+Drive, OneDrive, iCloud, Dropbox, rclone), and whether they are downloaded right now or only kept online until opened.
+Online files can be slow to play or edit, and fail when there is no connection (FR-4).
+
+**Questions to discuss:**
+- **What to show:** only "local" versus "online drive", or also "downloaded" versus "online only"? The second can
+  change at any time without the app knowing, so it may need checking when a song is shown or played.
+- **How to tell:** by where the library folder is (e.g. `~/Library/CloudStorage` on macOS, the Google Drive drive on
+  Windows), and by the marks the systems put on files kept online (to be checked on each system). rclone mounts may
+  not be recognisable at all.
+- **Where it shows:** an icon in the song list (a column, like BL-5), on album cards, in the folder filter (BL-6). A
+  filter "Downloaded only" to build a list that plays without a connection?
+- **Speed:** checking millions of files must not slow down scans or the song list (NFR-4).
+
+## BL-12: Download files
+
+**Status:** idea · **Added:** 2026-12-18 · **Depends on:** BL-11 (maybe)
+
+An option to download files. What "download" means is the first thing to agree.
+
+**Questions to discuss:**
+- **Which meaning:**
+  1. make songs in an online drive available offline (ask the drive to keep a copy on this computer), which goes with
+     BL-11;
+  2. copy songs, an album or a playlist to another folder, a USB stick or a phone ("export");
+  3. download music from the internet, which is out of scope (the app only works with the user's own files).
+- **For 1:** each drive does this in its own way (e.g. "Available offline" in Google Drive, "Always keep on this
+  device" in OneDrive). Can the app ask for it, or only open the file once so it gets downloaded?
+- **For 2:** keep the folder structure or flatten it; rename files from their tags (reusing the rename patterns);
+  write an M3U playlist next to the copies (see BL-3).
+
+## BL-13: Show new songs
+
+**Status:** idea · **Added:** 2026-12-18
+
+Make songs added to the library easy to notice: a banner after a scan ("48 new songs"), a "Recently added" section, or
+recommendations.
+
+**Questions to discuss:**
+- **What is "new":** added since the last scan, since the app was last opened, or in the last N days? The library
+  already keeps a Date added for every song (FR-65 to FR-69 use it as a column).
+- **Shape:** a banner that can be closed, a "Recently added" entry in the left menu (like a playlist that fills
+  itself), or both.
+- **Recommendations:** computed only from the library and the play history on this computer, never with an online
+  service (NFR-11). For example "albums you haven't played", "more from this artist". Is that wanted, or only new
+  songs?
+- **First scan:** after the first scan every song is new, so the banner should stay quiet then.
+
+## BL-14: Special filters (Christmas, language…)
+
+**Status:** idea · **Added:** 2026-12-18
+
+Filters for groups of songs that no single tag describes well: Christmas music, songs in a given language, and
+others the user defines.
+
+**Questions to discuss:**
+- **Saved filters:** a search plus filters saved under a name ("Christmas" = genre Christmas, or "christmas" / "navidad"
+  in the title or album), shown in the left menu like smart playlists. Is that enough, or are built-in ones wanted?
+- **Language:** files can carry a language tag (ID3 `TLAN`, `LANGUAGE` in other formats) but it is often empty. Fill it
+  with the table editor, the online lookup (MusicBrainz knows the language of many releases), or guess it from the
+  titles? A guess could be wrong and would need to be shown as one.
+- **Seasonal:** should a Christmas filter be suggested in December, or hidden from shuffle the rest of the year?
+- **Manual groups:** if no tag fits, add the user's own labels to songs (kept in the app's database or written as a tag
+  in the files)?
+
+## BL-15: User profiles with their own settings
+
+**Status:** merged into [BL-18](#bl-18-local-user-profiles) on 2026-12-18 · **Added:** 2026-12-18
+
+> **Merged:** BL-1 and BL-15 were combined into BL-18, local user profiles. The text below is kept as it was, for
+> reference; the answers to its questions are in BL-18.
+
+Several people on the same computer each have a profile with their own settings (language, color scheme, song list
+columns, filters, volume) and possibly their own playlists and play history. A lighter version of BL-1: profiles to
+switch between, without accounts or passwords.
+
+**Questions to discuss:**
+- **Relation to BL-1:** is this a first step towards BL-1, or does it replace it? BL-1 is on hold, so this choice may
+  wait for the same clarification.
+- **What is per profile:** only settings, or playlists, play history and play queue too? The library folders and scans
+  are shared.
+- **Switching:** a profile picker at start-up, or a menu in the sidebar? The last used profile opens by default, so a
+  single person sees no change.
+- **Privacy between profiles:** with no passwords, anyone can open any profile; enough for a family, not for
+  separating people who need privacy (that is BL-1).
+
+## BL-16: Mobile
+
+**Status:** idea · **Priority:** low · **Added:** 2026-12-18
+
+Use the library from a phone or tablet.
+
+**Questions to discuss:**
+- **Which way:**
+  1. the desktop app (or a home server) serves the web interface to phones on the same network, with a layout for
+     small screens; this needs the core to accept connections from other devices, which changes the security model
+     (see NFR-4);
+  2. a phone app that controls playback on the computer (a remote control);
+  3. a full phone app with its own copy of the music, which is a different product.
+- **Where the music plays:** on the phone, or on the computer?
+- **Profiles (2026-12-18):** every install of the app has its own profiles (BL-18), unrelated to those of any other
+  install: a phone app would have its own.
+- **Store fees and signing:** app stores charge for developer accounts (Apple yearly), which conflicts with keeping
+  the project free (NFR-1); a web interface avoids that.
+
+## BL-17: Review licenses
+
+**Status:** idea · **Added:** 2026-12-18
+
+Check that the app and everything it ships comply with their licenses, and that NFR-1 (free and open-source, all
+dependencies included) still holds.
+
+**Questions to discuss:**
+- **Scope:** every package that ships inside the installers (not only direct dependencies), plus Electron and
+  Chromium's own notices, fonts and icons, and the sample music in `sample-music/`.
+- **How:** a license report from the installed packages, checked against a list of allowed licenses, possibly run in
+  CI so a new dependency with an unexpected license is caught.
+- **Notices:** is [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) (today it covers TagLib) enough, or should the app
+  show the licenses (e.g. in an About window) and the installers include a full notices file?
+- **The app's own license:** MIT today. Keep it?
+
+## BL-18: Local user profiles
+
+**Status:** discussing, design agreed 2026-12-18 (not in the requirements yet) · **Added:** 2026-12-18 · **Merges:**
+BL-1 and BL-15
+
+Several people use the app on the same computer, each in their own profile with their own settings, library folders
+and playlists. An admin profile manages the profiles and the settings that belong to the whole computer.
+
+**Ground rules:**
+- **Local:** profiles belong to one install of the app on one computer. There is no online server and no account
+  anywhere else. Each install is unaware of any other: an install on another computer, a phone or a tablet has its
+  own profiles, unrelated to these.
+- **Only inside the app:** profiles and passwords control what can be done in the app. They don't restrict what anyone
+  does with the files outside it.
+- **No encryption:** profiles hold no personal or sensitive data, so a password protects access to a profile, not
+  the data on the disk.
+- **When accepted,** this replaces NFR-7 (single user, no login) and the "Multi-user" line of the out-of-scope section.
+
+**Admin profile:**
+- Created automatically on install. It can't be deleted; its password and avatar can be changed.
+- Its password is mandatory. On a fresh install it is `admin`, and it can be changed at any time while signed in as
+  admin.
+- It only manages profiles and the computer's settings: create, deactivate, reactivate and delete working profiles;
+  reset a working profile's password; updates, start-up behaviour, and the profile picker's language until one is
+  chosen. It has no access to the library, playback, playlists or editing.
+
+**Working profiles:**
+- Everything in the app except managing profiles.
+- Password optional but recommended when the profile is created. Passwords are stored only as slow hashes, and
+  repeated wrong passwords add a growing delay. A forgotten password is reset by the admin.
+- Each has its own settings, all of them except the computer's: language, color scheme, song list columns, filters,
+  tag editor fields, online lookup, and its **library folders**. Also its own playlists, play queue and play history.
+
+**Starting the app:**
+- **Fresh install:** sign in to the admin profile (password `admin`). If there are no working profiles yet, the admin
+  is asked to create one.
+- **Upgrading** from a version without profiles: the current settings, folders and playlists become a first working
+  profile with no password, and the admin profile is created with the default password.
+- **Profile picker:** lists the working profiles; deactivated ones appear but can't be selected. A link signs in to
+  the admin profile. The picker is skipped when there is exactly one active working profile and it has no password;
+  "Manage profiles" in the sidebar then leads to the admin sign-in.
+- Switching profiles doesn't need a restart.
+
+**Deactivating and deleting** (admin only, whether or not the profile has a password):
+- A deactivated profile keeps everything (settings, playlists, history, folders) until it is reactivated or deleted.
+  Once profiles are built, the disk space a profile uses will be measured, and that decides whether deactivated
+  profiles keep their data (see the open questions).
+- Deleting a profile removes its data. Scanned songs that no remaining profile's folders cover are removed too.
+
+**Scanned songs:**
+- Stored once, whichever profiles use them. A profile sees every song under its library folders, so nested folders
+  (one profile has `Music`, another `Music/Rock`) share the same songs. A song under no profile's folders is removed.
+- Only the signed-in working profile's folders are scanned, including a scan when it signs in. Other profiles' folders
+  wait until those profiles sign in (keeping them up to date in the background is BL-19).
+- Changes to files are shared: a tag edit by one profile is seen by every profile that has that folder.
+- **Edit history** is not changed by this item; how it should work with several profiles is BL-20.
+- **Locks** (BL-10) are the same for every profile.
+
+**Profile data and uninstalling:**
+- Each working profile's Settings shows where its data is stored (read only), a choice for its data when the app is
+  uninstalled (ask, keep or delete), and a "Delete my data now" button that works on every system. The admin profile
+  has the same for the whole app (every profile and the scanned songs).
+- The Windows uninstaller follows each profile's choice and asks only about profiles set to "ask". A profile set to
+  "delete" loses its data while one set to "keep" keeps it. It never asks or deletes during an auto-update.
+- On macOS (the app is moved to the Trash, so nothing runs) and Linux, the "delete now" buttons and the docs cover it.
+  To be revised if needed.
+
+**Lost admin password:** deleting a specific file in the app's data folder resets it (which file, and where, is
+decided when building it). The next launch requires
+signing in to the admin profile and setting a new password. Working profiles aren't affected. Only someone who can
+reach the computer account's files can do it.
+
+**Out of scope:** keeping other profiles' folders up to date (BL-19); edit history with several profiles (BL-20);
+sharing playlists between profiles and how unavailable songs look (BL-3).
+
+**Questions still open:**
+- **Reset file:** which file to delete and from where, decided when building it; and how the docs explain the reset.
+- **Deactivated profiles' data:** keep it, or remove it after some time? Decided once the disk space a profile uses is
+  known.
+- **Default password:** everyone knows `admin`. Should the admin profile be reminded while it is still in use?
+- **Storage:** one database with the profiles inside, or a folder per profile next to a shared database of scanned
+  songs? Showing "where the profile is stored" suggests a folder per profile.
+- **Signing out:** a "Sign out" button, and should a profile sign out by itself after some idle time?
+- **Avatars:** chosen from a built-in set, or any picture?
+- **Test version in Docker** (NFR-3): profiles there too, or a single built-in profile?
+
+## BL-19: Keep other profiles' folders up to date
+
+**Status:** idea · **Added:** 2026-12-18 · **Depends on:** BL-18
+
+With profiles (BL-18), only the signed-in profile's folders are scanned. A light background process could also keep
+the other profiles' folders up to date, so their libraries are current when they sign in.
+
+**Questions to discuss:**
+- **Not getting in the way:** low priority, paused while the signed-in profile scans, plays or edits.
+- **When:** while the app is open only, or also when it's idle or in the tray?
+- **Deactivated profiles:** are their folders kept up to date too?
+
+## BL-20: Edit history with several profiles
+
+**Status:** idea · **Added:** 2026-12-18 · **Depends on:** BL-18
+
+Today there is one edit history for the whole library. With profiles (BL-18), files are shared, so one profile's edit
+is seen by every profile that has the file. How the history and undo should work then is not decided.
+
+**Questions to discuss:**
+- **Whose history:** one per profile, one shared by all, or no history across profiles at all?
+- **Undo after someone else's edit:** if another profile changed a file after this edit, undoing would overwrite that
+  change. Warn, skip the file or ask?
+- **Deleted profiles:** what happens to their history entries?
