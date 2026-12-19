@@ -32,6 +32,8 @@ Features to discuss and possibly add. An item here is an idea, not a commitment.
 | [BL-20](#bl-20-edit-history-with-several-profiles) | Edit history with several profiles | idea | BL-18 |
 | [BL-21](#bl-21-about-section) | About section | idea | – |
 | [BL-22](#bl-22-languages-of-the-app) | Languages of the app | English and Spanish: accepted (FR-30 to FR-32) · new languages: idea | – |
+| [BL-23](#bl-23-review-the-apps-architecture) | Review the app's architecture | idea | – |
+| [BL-24](#bl-24-evaluate-bun) | Evaluate Bun | idea | BL-23 (maybe) |
 
 ---
 
@@ -688,3 +690,53 @@ back to English.
 - **System default:** many Galician, Basque, Catalan and Valencian speakers use a Spanish system. Fall back to Spanish
   rather than English when the system language isn't available, or only use the language chosen in Settings?
 - **Order:** finish one language at a time, or start all of them together?
+
+## BL-23: Review the app's architecture
+
+**Status:** idea · **Added:** 2026-12-19
+
+The app grew quickly from the proof of concept (BL-0) to many features. Before larger items such as profiles (BL-18)
+or mobile (BL-16), review how it is built and decide whether parts of it should change. The outcome may well be
+"keep it as it is"; any change that is agreed gets an ADR in [DECISIONS.md](DECISIONS.md).
+
+Today: an Electron app whose main process starts a Node core in a utility process. The core is a Fastify API over
+SQLite (`node:sqlite`, FTS5) with the scanner, tag editing (taglib-wasm) and online lookup; the React UI talks to it
+over HTTP on `127.0.0.1`. The same core runs headless in Docker for testing (NFR-3).
+
+**Questions to discuss:**
+- **Goals of the review:** what prompts it? Speed with millions of songs (NFR-4), start-up time, memory use, ease of
+  adding features, testability, or getting ready for profiles and mobile?
+- **Core and UI split:** keep the local HTTP API, or talk over Electron IPC? The HTTP API is what makes the Docker
+  test version and a possible mobile or remote client work; is it locked down enough (only `127.0.0.1`, no other
+  local program able to use it)?
+- **Core layout:** are the modules in `src/core/` split along clear lines (database, scanning, tags, lookup, API), or
+  are there large files and tangled dependencies to sort out?
+- **Database:** one SQLite file with migrations (`SCHEMA_Vn`) is enough so far. Does it still fit profiles (BL-18
+  asks: one database or a folder per profile) and very large libraries?
+- **Background work:** scanning and bulk edits run in the core process. Should heavy work move to worker threads so
+  the API stays responsive?
+- **UI state:** how state is kept and refreshed in the React UI, and whether it holds up as screens are added.
+- **How deep:** a written review with findings and proposals first, then separate items for each change?
+
+## BL-24: Evaluate Bun
+
+**Status:** idea · **Added:** 2026-12-19 · **Depends on:** BL-23 (maybe)
+
+[Bun](https://bun.sh) is a JavaScript runtime, package manager, bundler and test runner in one tool. Check whether
+using it, for all or part of the project, would help, and what it would cost.
+
+**Questions to discuss:**
+- **Where it could be used:**
+  - as the **package manager** instead of npm (faster installs; a different lockfile);
+  - as the **test runner** instead of vitest, or to run vitest faster;
+  - as the **bundler** instead of esbuild and Vite;
+  - as the **runtime for the core**. The desktop app always runs the core on the Node that ships inside Electron, so
+    Bun could only run the core in the Docker test version, or in a design without Electron. That means two runtimes
+    to support, or a bigger change (BL-23).
+- **Compatibility:** the core uses `node:sqlite` (Bun has its own `bun:sqlite`), Electron's utility process, Fastify,
+  taglib-wasm and music-metadata. Does each work under Bun, and do Windows, macOS and Linux all behave the same?
+- **What is gained:** measure, don't assume: install time in CI, test time, build time, and for the core start-up,
+  scan speed and query speed on a large synthetic library (NFR-4).
+- **What it costs:** another tool for contributors to install, CI and release workflow changes, Dependabot support,
+  and how mature and well maintained Bun is compared with Node and npm.
+- **Licenses (BL-17):** Bun's license and those of anything it would bring in.
