@@ -21,7 +21,6 @@ How to keep it (see also [Installers and releases](README.md#installers-and-rele
 - **Faster scans on large libraries:** a scan updates the album and tag counts only for the songs it added, changed or
   removed, and the app keeps answering while it does. A full rescan still recounts everything, now about four times
   faster.
-
 - **Filter counts follow your search:** when you open a filter, the number next to each value (and next to Blank)
   counts only the songs that match your search text and your other filters, and values none of them has are left
   out. A small grey symbol shows while the numbers are being counted.
@@ -36,6 +35,12 @@ How to keep it (see also [Installers and releases](README.md#installers-and-rele
 - **Slow searches on large libraries:** some searches, such as text and a filter sorted by a tag column, could take
   minutes with a million songs. The app now keeps the database's statistics up to date after each scan, and those
   searches take well under a second. Large libraries get this at their next scan.
+
+### Security
+
+- **Docker test version:** it's now reachable only from the computer running it. Before, Docker published it on every
+  network interface, so anyone on the same network could browse and play the music library. It also refuses requests
+  addressed to other host names, as the desktop app already did; `npm run dev` does the same.
 
 ## 1.0.0 - 2026-12-16
 

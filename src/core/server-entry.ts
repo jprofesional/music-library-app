@@ -9,7 +9,7 @@
 //   MLA_PORT        listen port (default: 4610; 0 = random)
 //   MLA_UI_DIR      built UI directory (default: dist/ui next to this file)
 //   MLA_TOKEN       if set, required on every /api request
-//   MLA_LOCAL_ONLY  if "1", reject requests whose Host header is not 127.0.0.1/localhost
+//   MLA_LOCAL_ONLY  if "1", reject requests whose Host header is not 127.0.0.1, localhost or [::1] (any port)
 //   MLA_MUSIC_DIRS  comma-separated folders added to the library at startup
 //   MLA_SCAN_ON_START  if "1", run an incremental scan at startup
 //   MLA_READ_ONLY   if "1", metadata editing is turned off (music files are never changed)
@@ -35,16 +35,13 @@ const host = env.MLA_HOST ?? '127.0.0.1';
 const port = Number(env.MLA_PORT ?? 4610);
 const uiDir = env.MLA_UI_DIR ?? [join(here, '../ui'), resolve('dist/ui')].find((d) => existsSync(d));
 
-let allowedHosts: string[] | undefined;
 const { app, scanner } = createApp({
   db,
   dbPath,
   readWorkers: env.MLA_READ_WORKERS ? Number(env.MLA_READ_WORKERS) : undefined,
   uiDir,
   token: env.MLA_TOKEN || undefined,
-  get allowedHosts() {
-    return allowedHosts;
-  },
+  allowedHosts: env.MLA_LOCAL_ONLY === '1' ? ['127.0.0.1', 'localhost', '[::1]'] : undefined,
   logger: env.MLA_LOG === '1',
   readOnly: env.MLA_READ_ONLY === '1',
   version: env.MLA_APP_VERSION ?? 'dev',
@@ -53,7 +50,6 @@ const { app, scanner } = createApp({
 await app.listen({ host, port });
 const address = app.server.address();
 const actualPort = typeof address === 'object' && address ? address.port : port;
-if (env.MLA_LOCAL_ONLY === '1') allowedHosts = [`127.0.0.1:${actualPort}`, `localhost:${actualPort}`];
 
 console.log(`Music Library core listening on http://${host}:${actualPort}`);
 if (env.MLA_SCAN_ON_START === '1') void scanner.start();

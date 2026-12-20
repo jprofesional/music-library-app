@@ -106,6 +106,8 @@ MUSIC_DIR=/path/to/music docker compose up --build   # http://localhost:4610
 
 The music folder is mounted read-only, so tag editing is turned off (`MLA_READ_ONLY=1`); to test editing on a copy of
 your music, see [docker-compose.yml](docker-compose.yml). The database lives in a named volume (`app-data`).
+The test version is reachable only from the same computer: the port is published on `127.0.0.1` and has no password,
+so don't publish it on other network interfaces.
 
 ## Installers and releases
 
@@ -178,7 +180,7 @@ unsigned apps. It is made after signing, so it covers the signed files once sign
 | `MLA_MUSIC_DIRS` | – | Comma-separated folders added at startup |
 | `MLA_SCAN_ON_START` | – | `1` = incremental scan at startup |
 | `MLA_TOKEN` | – | Require this token on `/api` requests |
-| `MLA_LOCAL_ONLY` | – | `1` = only accept `127.0.0.1`/`localhost` Host headers |
+| `MLA_LOCAL_ONLY` | – | `1` = only accept requests addressed to `127.0.0.1`, `localhost` or `[::1]` (any port). On in the desktop app, Docker and `npm run dev` |
 | `MLA_UI_DIR` | `dist/ui` | Built UI directory |
 | `MLA_LOG` | – | `1` = request logging |
 | `MLA_READ_ONLY` | – | `1` = tag editing and renaming are off (music files are never changed) |

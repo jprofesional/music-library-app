@@ -30,7 +30,10 @@ export interface AppOptions {
   uiDir?: string;
   /** When set, every /api request must carry this token (header x-mla-token or ?token=). */
   token?: string;
-  /** When set, requests with any other Host header are rejected (DNS-rebinding protection). */
+  /**
+   * When set, requests whose Host header names any other host are rejected (DNS-rebinding protection). Host names only,
+   * any port: e.g. `['127.0.0.1', 'localhost', '[::1]']`.
+   */
   allowedHosts?: string[];
   logger?: boolean;
   /** Turns metadata editing off (FR-48), e.g. for read-only shared folders. */
@@ -45,6 +48,14 @@ const LOOKUP_ERROR_STATUS: Record<LookupError['code'], number> = {
   LOOKUP_OFF: 403, LOOKUP_UNKNOWN_SOURCE: 400, LOOKUP_NOT_FOUND: 404, LOOKUP_UNAVAILABLE: 503, LOOKUP_FAILED: 502,
 };
 
+/** The host name of a Host header, without the port: `127.0.0.1:4610` → `127.0.0.1`, `[::1]:4610` → `[::1]`. */
+export function hostName(host: string | undefined): string {
+  const h = (host ?? '').toLowerCase();
+  if (h.startsWith('[')) return h.slice(0, h.indexOf(']') + 1);
+  const colon = h.indexOf(':');
+  return colon === -1 ? h : h.slice(0, colon);
+}
+
 export function createApp(opts: AppOptions): { app: FastifyInstance; scanner: Scanner; edits: EditService } {
   const { db } = opts;
   const reads = new ReadPool(db, opts.dbPath, opts.readWorkers ?? 2);
@@ -56,7 +67,7 @@ export function createApp(opts: AppOptions): { app: FastifyInstance; scanner: Sc
 
   // --- Security: local-only access for the desktop app -------------------------------------------
   app.addHook('onRequest', async (req, reply) => {
-    if (opts.allowedHosts && !opts.allowedHosts.includes(req.headers.host ?? '')) {
+    if (opts.allowedHosts && !opts.allowedHosts.includes(hostName(req.headers.host))) {
       return reply.code(403).send({ code: 'FORBIDDEN_HOST', error: 'Forbidden host' });
     }
     if (opts.token && req.url.startsWith('/api/')) {
