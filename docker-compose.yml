@@ -6,7 +6,9 @@ services:
   app:
     build: .
     ports:
-      - "4610:4610"
+      # Only this computer can open it. Without "127.0.0.1:" Docker would publish the port on every network interface,
+      # so anyone on the same network could browse and play the library.
+      - "127.0.0.1:4610:4610"
     volumes:
       - ${MUSIC_DIR:-./sample-music}:/music:ro
       - app-data:/data
@@ -14,6 +16,8 @@ services:
       # The music folder is mounted read-only, so tag editing is off. To test editing on a copy of your music,
       # remove ":ro" above and set this to "0".
       MLA_READ_ONLY: "1"
+      # Refuse requests addressed to any other host name (protects against DNS rebinding from web pages).
+      MLA_LOCAL_ONLY: "1"
     restart: unless-stopped
 
 volumes:

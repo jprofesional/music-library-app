@@ -6,6 +6,7 @@ const env = {
   ...process.env,
   MLA_DB: process.env.MLA_DB ?? 'data/dev.db',
   MLA_PORT: '4610',
+  MLA_LOCAL_ONLY: '1',
   MLA_MUSIC_DIRS: process.env.MLA_MUSIC_DIRS ?? 'sample-music',
 };
 const run = (cmd, args) => spawn(cmd, args, { stdio: 'inherit', env, shell: process.platform === 'win32' });

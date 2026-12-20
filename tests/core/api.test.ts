@@ -202,12 +202,17 @@ describe('playlists', () => {
 
 describe('security options', () => {
   it('requires the token and an allowed Host when configured', async () => {
-    const secured = createApp({ db, token: 'secret-token', allowedHosts: ['127.0.0.1:1234'] }).app;
+    const secured = createApp({ db, token: 'secret-token', allowedHosts: ['127.0.0.1', 'localhost', '[::1]'] }).app;
     const ok = { host: '127.0.0.1:1234' };
     expect((await secured.inject({ url: '/api/health', headers: ok })).statusCode).toBe(401);
     expect((await secured.inject({ url: '/api/health', headers: { ...ok, 'x-mla-token': 'secret-token' } })).statusCode).toBe(200);
     expect((await secured.inject({ url: '/api/health?token=secret-token', headers: ok })).statusCode).toBe(200);
     expect((await secured.inject({ url: '/api/health?token=secret-token', headers: { host: 'evil.example:1234' } })).statusCode).toBe(403);
+    // Any port of an allowed host name (Docker can publish the core on another port); other names are refused.
+    for (const host of ['localhost:5173', '[::1]:4610', 'LOCALHOST', '127.0.0.1'])
+      expect((await secured.inject({ url: '/api/health?token=secret-token', headers: { host } })).statusCode).toBe(200);
+    for (const host of ['127.0.0.1.evil.example', 'localhost.evil.example:1234', '192.168.1.10:4610'])
+      expect((await secured.inject({ url: '/api/health?token=secret-token', headers: { host } })).statusCode).toBe(403);
     await secured.close();
   });
 
