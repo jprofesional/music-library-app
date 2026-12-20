@@ -31,7 +31,9 @@ Design choices and their reasons are recorded as ADRs in [DECISIONS.md](DECISION
 ## 2. Code layout
 
 ```
-src/core/       core: API (server.ts), database (db.ts), scanner, indexer, search, edits, lookup
+src/core/       core: database (db.ts), scanner, indexer, search, edits, lookup
+src/core/routes/  the HTTP API by area (library, search, settings, tracks, playlists, edits, lookup);
+                server.ts sets up the app and its security checks and registers them
 src/ui/         React UI; components/ holds the screens and dialogs, the rest is state and logic
 src/ui/public/locales/  one translation file per language
 src/electron/   main process and preload bridge
@@ -217,7 +219,7 @@ Decided 2026-12-20 (ADR-11). One commit per step:
 | Database: reads in worker threads | |
 | Database: long jobs in chunks | done: full totals 63 s → 17 s; scans update only what changed, in chunks (longest pause 137 ms at 1M); folder removal not chunked yet |
 | Database: SQLite settings | done: cache and memory-map sizes gave nothing measurable (not kept); query statistics (ANALYZE) added: one search 147 s → 0.3 s at 1M |
-| Split `server.ts` into route files by area | |
+| Split `server.ts` into route files by area | done: `server.ts` 760 → 105 lines, routes in `src/core/routes/` (35–146 lines each) |
 | Split `TableEditor.tsx`; partly split `SongTable.tsx` and `edits.ts`; maybe `TagEditor.tsx` | |
 | Subfolders for code organization | |
 
