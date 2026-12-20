@@ -6,7 +6,7 @@ import { errorMessage } from '../i18n/errors';
 import { useNumberFormat } from '../i18n/format';
 import { usePlayer } from '../player';
 import { AlbumGrid } from './AlbumGrid';
-import { Empty } from './common';
+import { Empty, Spinner } from './common';
 import { FilterBar } from './FilterBar';
 import { AddQueueIcon, PlayIcon, SearchIcon, TableIcon } from './icons';
 import { SongTable } from './SongTable';
@@ -26,6 +26,8 @@ export function SearchView() {
   const songSort = ui.songSort;
   const sort = ui.albumSort;
   const [res, setRes] = useState<SearchResponse | null>(null);
+  // The totals come in a second request, so results show without waiting for them (null while counting).
+  const [counts, setCounts] = useState<{ songs?: number; albums?: number } | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [tagKeys, setTagKeys] = useState<TagKey[]>([]);
@@ -44,15 +46,19 @@ export function SearchView() {
     setLoading(true);
     const timer = setTimeout(async () => {
       try {
-        const r = await api.search({ q, filters, types, sort, songSort, limit: PAGE });
-        if (id === reqId.current) {
-          setRes(r);
-          setError(null);
-        }
+        const r = await api.search({ q, filters, types, sort, songSort, limit: PAGE, counts: false });
+        if (id !== reqId.current) return;
+        setRes(r);
+        setCounts(null);
+        setError(null);
+        setLoading(false);
+        const c = await api.searchCounts({ q, filters, types });
+        if (id === reqId.current) setCounts(c);
       } catch (e) {
-        if (id === reqId.current) setError(e);
-      } finally {
-        if (id === reqId.current) setLoading(false);
+        if (id === reqId.current) {
+          setError(e);
+          setLoading(false);
+        }
       }
     }, 200);
     return () => clearTimeout(timer);
@@ -61,11 +67,11 @@ export function SearchView() {
 
   const loadMore = async (type: ResultType) => {
     const offset = type === 'song' ? (res?.songs?.items.length ?? 0) : (res?.albums?.items.length ?? 0);
-    const more = await api.search({ q, filters, types: [type], sort, songSort, limit: PAGE, offset });
+    const more = await api.search({ q, filters, types: [type], sort, songSort, limit: PAGE, offset, counts: false });
     setRes((r) =>
       r && type === 'song'
-        ? { ...r, songs: { total: more.songs!.total, items: [...r.songs!.items, ...more.songs!.items] } }
-        : r && { ...r, albums: { total: more.albums!.total, items: [...r.albums!.items, ...more.albums!.items] } },
+        ? { ...r, songs: { ...more.songs!, items: [...r.songs!.items, ...more.songs!.items] } }
+        : r && { ...r, albums: { ...more.albums!, items: [...r.albums!.items, ...more.albums!.items] } },
     );
   };
 
@@ -80,7 +86,8 @@ export function SearchView() {
       notify(errorMessage(e));
     }
   };
-  const libraryEmpty = !tagKeys.length && !q && !filters.length && res?.songs?.total === 0;
+  const libraryEmpty = !tagKeys.length && !q && !filters.length && res?.songs?.items.length === 0;
+  const count = (n: number | undefined) => (n == null ? <Spinner /> : nf(n));
 
   return (
     <div className="view search-view">
@@ -98,7 +105,15 @@ export function SearchView() {
           {loading && <span className="spinner" aria-label={t('search.searching')} />}
         </div>
       </div>
-      <FilterBar tagKeys={tagKeys} filterKeys={filterKeys} filters={filters} onFilters={setFilters} types={types} onTypes={setTypes} />
+      <FilterBar
+        tagKeys={tagKeys}
+        filterKeys={filterKeys}
+        q={q}
+        filters={filters}
+        onFilters={setFilters}
+        types={types}
+        onTypes={setTypes}
+      />
 
       {error != null && <div className="error-box">{errorMessage(error)}</div>}
 
@@ -116,7 +131,7 @@ export function SearchView() {
             <section>
               <div className="section-head">
                 <h2>
-                  {t('search.albums')} <span className="count">{nf(res.albums.total)}</span>
+                  {t('search.albums')} <span className="count">{count(counts?.albums)}</span>
                 </h2>
                 <label className="sort">
                   {t('search.sortBy')}
@@ -130,7 +145,7 @@ export function SearchView() {
                 </label>
               </div>
               {res.albums.items.length ? <AlbumGrid albums={res.albums.items} /> : <div className="muted pad">{t('search.noAlbums')}</div>}
-              {res.albums.items.length < res.albums.total && (
+              {res.albums.more && (
                 <button className="btn more" onClick={() => loadMore('album')}>
                   {t('search.moreAlbums')}
                 </button>
@@ -141,9 +156,9 @@ export function SearchView() {
             <section>
               <div className="section-head">
                 <h2>
-                  {t('search.songs')} <span className="count">{nf(res.songs.total)}</span>
+                  {t('search.songs')} <span className="count">{count(counts?.songs)}</span>
                 </h2>
-                {res.songs.total > 0 && (
+                {res.songs.items.length > 0 && (
                   <div className="section-actions">
                     <button className="btn" onClick={async () => player.playNow(await allMatchingSongs())}>
                       <PlayIcon /> {t('search.playAll')}
@@ -164,7 +179,7 @@ export function SearchView() {
               ) : (
                 <div className="muted pad">{t('search.noSongs')}</div>
               )}
-              {res.songs.items.length < res.songs.total && (
+              {res.songs.more && (
                 <button className="btn more" onClick={() => loadMore('song')}>
                   {t('search.moreSongs')}
                 </button>

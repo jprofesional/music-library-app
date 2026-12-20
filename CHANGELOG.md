@@ -22,6 +22,12 @@ How to keep it (see also [Installers and releases](README.md#installers-and-rele
   removed, and the app keeps answering while it does. A full rescan still recounts everything, now about four times
   faster.
 
+- **Filter counts follow your search:** when you open a filter, the number next to each value (and next to Blank)
+  counts only the songs that match your search text and your other filters, and values none of them has are left
+  out. A small grey symbol shows while the numbers are being counted.
+- **Results show sooner:** the first songs and albums appear without waiting for their total, which follows a moment
+  later.
+
 ### Fixed
 
 - **Slow searches on large libraries:** some searches, such as text and a filter sorted by a tag column, could take

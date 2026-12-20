@@ -62,6 +62,12 @@ music library (mostly MP3).
   - It combines with the search text and the other filters, and can be hidden or moved in Settings like the tag
     filters. It is shown first by default.
   - It stays fast with millions of songs (NFR-4): see ADR-6.
+- **FR-19** Filter value counts follow the search: when a filter is opened, its values and its Blank count are counted
+  among the songs that match the search text and the other filters (not the filter's own selection, so more values
+  can still be added). Values no matching song has are left out, except selected ones. Until the new numbers arrive,
+  the last ones shown stay, with a greyed-out loading symbol in place of each count. The numbers of songs and albums
+  found also arrive after the first results, with the same symbol meanwhile (NFR-12). The Folder filter's counts are
+  still for the whole library.
 - **[proposed] FR-15** An album is identified by its Album and Album Artist tags. If Album
   Artist is missing, the Artist tag is used instead.
 

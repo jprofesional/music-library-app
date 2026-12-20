@@ -17,8 +17,8 @@ import { LookupError, LookupService, type CoverImage, type LookupSong } from './
 import { MBID, musicBrainz } from './musicbrainz.js';
 import { Scanner } from './scanner.js';
 import {
-  blankCount, getAlbum, getFilterKeys, searchTrackIds, SONG_SORT_KEYS, TAG_COLUMN_PREFIX, trackTagValues, getTrack, listTagKeys, numericRange, search, tagValues, type SearchRequest,
-  type SortDir, type ValueSort,
+  blankCount, getAlbum, getFilterKeys, searchCounts, searchTrackIds, SONG_SORT_KEYS, TAG_COLUMN_PREFIX, trackTagValues, getTrack, listTagKeys, numericRange, search, tagValues, type SearchRequest,
+  type SearchScope, type SortDir, type ValueSort,
 } from './search.js';
 
 export interface AppOptions {
@@ -192,6 +192,7 @@ export function createApp(opts: AppOptions): { app: FastifyInstance; scanner: Sc
       songSort: SONG_SORT,
       limit: { type: 'integer', minimum: 1, maximum: 500 },
       offset: { type: 'integer', minimum: 0 },
+      counts: { type: 'boolean' },
       filters: {
         type: 'array',
         maxItems: 50,
@@ -211,6 +212,11 @@ export function createApp(opts: AppOptions): { app: FastifyInstance; scanner: Sc
     },
   } as const;
   app.post<{ Body: SearchRequest }>('/api/search', { schema: { body: searchBody } }, async (req) => search(db, req.body ?? {}));
+
+  // Number of matching songs and albums, asked for after the first page (search with counts: false).
+  app.post<{ Body: SearchRequest }>('/api/search/counts', { schema: { body: searchBody } }, async (req) =>
+    searchCounts(db, req.body ?? {}),
+  );
 
   // Values of any tags for the songs shown in the song list (tag columns, BL-5).
   app.post<{ Body: { ids: number[]; keys: string[] } }>(
@@ -275,6 +281,32 @@ export function createApp(opts: AppOptions): { app: FastifyInstance; scanner: Sc
       range: numericRange(db, req.params.key),
     }),
   );
+
+  // The same within a search (its text and other filters), for a filter that is opened. The Blank count comes in its
+  // own request, so the values show first.
+  const scopedBody = {
+    type: 'object',
+    additionalProperties: false,
+    properties: {
+      q: searchBody.properties.q,
+      filters: searchBody.properties.filters,
+      prefix: { type: 'string', maxLength: 200 },
+      limit: { type: 'integer', minimum: 1, maximum: 1000 },
+      sort: { enum: ['count', 'name'] },
+      dir: { enum: ['asc', 'desc'] },
+    },
+  } as const;
+  type ScopedBody = SearchScope & { prefix?: string; limit?: number; sort?: ValueSort; dir?: SortDir };
+  app.post<{ Params: { key: string }; Body: ScopedBody }>('/api/tags/:key/values', { schema: { body: scopedBody } }, async (req) => {
+    const { prefix, limit, sort, dir, q, filters } = req.body ?? {};
+    return {
+      values: tagValues(db, req.params.key, prefix ?? '', limit ?? 100, sort, dir, { q, filters }),
+      range: numericRange(db, req.params.key),
+    };
+  });
+  app.post<{ Params: { key: string }; Body: ScopedBody }>('/api/tags/:key/blank', { schema: { body: scopedBody } }, async (req) => ({
+    blank: blankCount(db, req.params.key, { q: req.body?.q, filters: req.body?.filters }),
+  }));
 
   app.put<{ Body: { filterKeys: string[] } }>(
     '/api/settings/filters',

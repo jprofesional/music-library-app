@@ -710,12 +710,14 @@ steps). One commit per step; each change is measured and kept only if it helps.
   interface and is now reachable only from the same computer (a separate security fix); the Host check is on in
   development too.
 - **Database:** a benchmark script; totals updated only for what changed; result counts in a separate request (the full
-  number is kept); searches in worker threads; long jobs in chunks; SQLite settings. To discuss: updating the counts of
-  the other filters when a filter is selected.
+  number is kept); searches in worker threads; long jobs in chunks; SQLite settings. Filter counts (FR-19): counted
+  within the current search each time a filter is opened, Blank included, with a greyed loading symbol until the new
+  numbers arrive.
 - **Files:** split `server.ts` by area and `TableEditor.tsx`; partly split `SongTable.tsx` and `edits.ts`; maybe
   `TagEditor.tsx`; keep `musicbrainz.ts`, `search.ts` and `LookupDialog.tsx` whole. Consider subfolders.
-- **Profiles (BL-18):** compared in the document. Profiles hold no sensitive data. To discuss: scanning shared folders
-  once (song–profile links or a hidden folder filter), measured before BL-18 is decided.
+- **Profiles (BL-18):** compared in the document. Profiles hold no sensitive data. Shared folders are scanned once:
+  one shared library, each profile seeing its own folders through a hidden folder filter (option b), measured with
+  the benchmark; song–profile links (option a) only if the measurements call for it. Final decision in BL-18.
 - **Tests:** coverage and UI acceptance tests moved to BL-30.
 - **Bun:** not now (BL-24).
 

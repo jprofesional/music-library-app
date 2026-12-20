@@ -1,9 +1,11 @@
 // Benchmark on a large synthetic library (NFR-4, NFR-12). No audio files: songs are written straight into the database
 // with the app's own indexer, so the timings cover the database work only. See docs/ARCHITECTURE.md, section 5.
 //
-// Usage: npx tsx scripts/bench.ts [--tracks 1000000] [--db <file>] [--rounds 2] [--json]
+// Usage: npx tsx scripts/bench.ts [--tracks 1000000] [--roots 1] [--db <file>] [--rounds 2] [--json]
 //   --db      database to use. Built when missing and kept afterwards (building 1M songs takes a few minutes), so use a
 //             scratch folder, never the app's own database. Default: a file in the system temp folder.
+//   --roots   library folders the songs are spread over (when building). With 2 or more, the searches also run as a
+//             profile that sees only half of them (BL-18, option b: the profile's folders as a hidden folder filter).
 //   --rounds  how many times each operation runs; the last round is reported (warm cache).
 //   --json    print the results as JSON instead of a table.
 import { existsSync } from 'node:fs';
@@ -13,17 +15,19 @@ import { parseArgs } from 'node:util';
 import { analyze, openDatabase, transaction, type DB } from '../src/core/db.js';
 import { storeRereadTracks, TrackIndexer, type ParsedFile } from '../src/core/indexer.js';
 import { AggregateChanges, addFolder, applyAggregateChangesInChunks, rebuildAggregates } from '../src/core/library.js';
-import { blankCount, search, tagValues } from '../src/core/search.js';
+import { blankCount, search, searchCounts, tagValues, type SearchRequest, type TagFilter } from '../src/core/search.js';
 
 const { values: args } = parseArgs({
   options: {
     tracks: { type: 'string', default: '1000000' },
+    roots: { type: 'string', default: '1' },
     db: { type: 'string' },
     rounds: { type: 'string', default: '2' },
     json: { type: 'boolean', default: false },
   },
 });
 const tracks = Number(args.tracks);
+const roots = Math.max(1, Number(args.roots));
 const rounds = Math.max(1, Number(args.rounds));
 const dbPath = resolve(args.db ?? join(tmpdir(), `mla-bench-${tracks}.db`));
 
@@ -58,13 +62,20 @@ function syntheticSong(i: number, folderId: number, title = `Song ${i} word${i %
   };
 }
 
+/** Library folders: /synthetic, or /synthetic/root-1 ... /synthetic/root-N, each with a block of the songs. */
+const rootPath = (n: number) => (roots === 1 ? '/synthetic' : `/synthetic/root-${n + 1}`);
+
 function build(db: DB): void {
-  const folder = addFolder(db, '/synthetic');
+  const folders = Array.from({ length: roots }, (_, n) => addFolder(db, rootPath(n)));
   const indexer = new TrackIndexer(db);
   const started = performance.now();
   for (let from = 0; from < tracks; from += 5000) {
     transaction(db, () => {
-      for (let i = from; i < Math.min(tracks, from + 5000); i++) indexer.write(syntheticSong(i, folder.id), 1);
+      for (let i = from; i < Math.min(tracks, from + 5000); i++) {
+        const root = Math.floor((i * roots) / tracks);
+        const song = syntheticSong(i, folders[root].id);
+        indexer.write(roots === 1 ? song : { ...song, path: song.path.replace('/synthetic/', `${rootPath(root)}/`) }, 1);
+      }
     });
     if (!args.json) process.stdout.write(`\rBuilding: ${Math.min(tracks, from + 5000).toLocaleString('en')} songs`);
   }
@@ -98,21 +109,47 @@ async function allAlbumsInChunks(db: DB): Promise<string> {
   return `longest wait ${Math.round(longest)} ms`;
 }
 
-const operations: [string, (db: DB, round: number) => unknown][] = [
+type Operation = [string, (db: DB, round: number) => unknown];
+
+const JAZZ: TagFilter = { key: 'GENRE', values: ['Jazz'] };
+
+/**
+ * What the search page asks for: the first page (without counts), then the counts, and the values of a filter when it
+ * is opened. `hidden` filters are added to every request (a profile's folders, option b).
+ */
+function searchOperations(hidden: TagFilter[], label = ''): Operation[] {
+  const page = (req: SearchRequest) => (db: DB) => search(db, { ...req, filters: [...hidden, ...(req.filters ?? [])], limit: 100, counts: false });
+  const counts = (req: SearchRequest) => (db: DB) => searchCounts(db, { ...req, filters: [...hidden, ...(req.filters ?? [])] });
+  const scope = (filters: TagFilter[]) => ({ filters: [...hidden, ...filters] });
+  const plain = !hidden.length;
+  return [
+    [`Search page, no text or filter: first page${label}`, page({})],
+    [`Search page, no text or filter: counts${label}`, counts({})],
+    [`Text search "love7": first page${label}`, page({ q: 'love7' })],
+    [`Text search "love7": counts${label}`, counts({ q: 'love7' })],
+    [`Text search "love7", page 500${label}`, (db) =>
+      search(db, { q: 'love7', filters: hidden, limit: 100, offset: 50_000, counts: false })],
+    [`Filter Genre = Jazz: first page${label}`, page({ filters: [JAZZ] })],
+    [`Filter Genre = Jazz: counts${label}`, counts({ filters: [JAZZ] })],
+    [`Filter Genre = Jazz and Year 1990-1999${label}`, page({ filters: [JAZZ, { key: 'DATE', min: 1990, max: 1999 }] })],
+    [`Text + filter, songs sorted by Mood${label}`, page({ q: 'love7', filters: [JAZZ], types: ['song'], songSort: { key: 'tag:MOOD', dir: 'asc' } })],
+    [`Songs sorted by Composer${label}`, page({ types: ['song'], songSort: { key: 'tag:COMPOSER', dir: 'desc' } })],
+    [`Values of the Artist filter${label}`, (db) => tagValues(db, 'ARTIST', '', 200, 'count', 'desc', plain ? undefined : scope([]))],
+    [`Values of the Mood filter within Genre = Jazz${label}`, (db) => tagValues(db, 'MOOD', '', 200, 'count', 'desc', scope([JAZZ]))],
+    [`"Blank" count of Composer${label}`, (db) => blankCount(db, 'COMPOSER', plain ? undefined : scope([]))],
+    [`"Blank" count of Composer within Genre = Jazz${label}`, (db) => blankCount(db, 'COMPOSER', scope([JAZZ]))],
+  ];
+}
+
+// A profile that sees the first half of the library folders, as a hidden folder filter (BL-18, option b).
+const profileFolders: TagFilter = { key: '@folder', values: Array.from({ length: Math.floor(roots / 2) }, (_, n) => rootPath(n)) };
+
+const operations: Operation[] = [
   ['Save one song\'s tags (database part)', editOneSong],
   ['Album and tag totals, whole library', (db) => rebuildAggregates(db)],
   ['Every album recounted in chunks (first scan)', allAlbumsInChunks],
-  ['Search page, no text or filter', (db) => search(db, { limit: 100 })],
-  ['Text search "love7"', (db) => search(db, { q: 'love7', limit: 100 })],
-  ['Text search "love7", page 500', (db) => search(db, { q: 'love7', limit: 100, offset: 50_000 })],
-  ['Filter Genre = Jazz', (db) => search(db, { filters: [{ key: 'GENRE', values: ['Jazz'] }], limit: 100 })],
-  ['Filter Genre = Jazz and Year 1990-1999', (db) =>
-    search(db, { filters: [{ key: 'GENRE', values: ['Jazz'] }, { key: 'DATE', min: 1990, max: 1999 }], limit: 100 })],
-  ['Text + filter, songs sorted by Mood', (db) =>
-    search(db, { q: 'love7', filters: [{ key: 'GENRE', values: ['Jazz'] }], types: ['song'], songSort: { key: 'tag:MOOD', dir: 'asc' }, limit: 100 })],
-  ['Songs sorted by Composer', (db) => search(db, { types: ['song'], songSort: { key: 'tag:COMPOSER', dir: 'desc' }, limit: 100 })],
-  ['Values of the Artist filter', (db) => tagValues(db, 'ARTIST', '', 200, 'count', 'desc')],
-  ['"Blank" count of Composer', (db) => blankCount(db, 'COMPOSER')],
+  ...searchOperations([]),
+  ...(roots > 1 ? searchOperations([profileFolders], ' [profile, half the folders]') : []),
 ];
 
 const fresh = !existsSync(dbPath);

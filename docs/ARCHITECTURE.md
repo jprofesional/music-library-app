@@ -130,8 +130,11 @@ Each step is measured with the benchmark and kept only if it helps:
 
 1. **Totals only for what changed:** after an edit, recalculate only the albums and tag names of the edited songs.
 2. **Counts in a separate request:** the first page of results comes back without waiting for the total, which
-   follows in its own request. The full number is kept (no "10,000+"). To discuss: updating the counts of the other
-   filters' values when a filter is selected.
+   follows in its own request. The full number is kept (no "10,000+"). Done: `search(..., counts: false)` returns
+   the page with a `more` flag (one extra row is read to know), and `/api/search/counts` gives the totals.
+   **Filter counts (FR-19):** when a filter is opened, `POST /api/tags/:key/values` counts its values among the songs
+   of the current search, and `POST /api/tags/:key/blank` its Blank count, in a second request because it is slower.
+   The filter's own selection is left out of the scope. The Folder filter's counts are not scoped yet.
 3. **Database reads off the core's main thread:** a small pool of worker threads for searches, so they never wait for
    a scan or an edit, and outdated searches can be dropped.
 4. **Long jobs in chunks:** full recalculations and folder removals split into smaller transactions.
@@ -210,7 +213,7 @@ Decided 2026-12-20 (ADR-11). One commit per step:
 | This document | done |
 | Benchmark script | done |
 | Database: totals only for what changed | done: saving one song 19–35 s → 2 ms at 1M songs |
-| Database: counts in a separate request | |
+| Database: counts in a separate request; filter counts within the search | done |
 | Database: reads in worker threads | |
 | Database: long jobs in chunks | done: full totals 63 s → 17 s; scans update only what changed, in chunks (longest pause 137 ms at 1M); folder removal not chunked yet |
 | Database: SQLite settings | done: cache and memory-map sizes gave nothing measurable (not kept); query statistics (ANALYZE) added: one search 147 s → 0.3 s at 1M |

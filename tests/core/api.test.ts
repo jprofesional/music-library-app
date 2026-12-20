@@ -54,6 +54,20 @@ describe('search', () => {
     expect((await find({ q: '"*()', types: ['song'] })).songs.total).toBe(6); // punctuation only = no text filter
   });
 
+  it('can leave the counts out of the first page and give them in a second request', async () => {
+    const page = await find({ types: ['song', 'album'], limit: 2, counts: false });
+    expect(page.songs).toMatchObject({ total: null, more: true });
+    expect(page.songs.items).toHaveLength(2);
+    expect(page.albums).toMatchObject({ total: null, more: true });
+    const last = await find({ types: ['song'], limit: 2, offset: 4, counts: false });
+    expect(last.songs).toMatchObject({ more: false });
+    const counts = (await app.inject({ method: 'POST', url: '/api/search/counts', payload: { types: ['song', 'album'] } })).json();
+    expect(counts).toEqual({ songs: 6, albums: 3 });
+    expect((await find({ types: ['song'] })).songs).toMatchObject({ total: 6, more: false });
+    const synth = (await app.inject({ method: 'POST', url: '/api/search/counts', payload: { q: 'synthwave', types: ['song'] } })).json();
+    expect(synth).toEqual({ songs: 2 });
+  });
+
   it('filters by tag values (OR within a tag, AND across tags) and numeric ranges', async () => {
     expect(titles(await find({ types: ['song'], filters: [{ key: 'mood', values: ['energetic', 'calm'] }] }))).toEqual([
       'Chrome Sunset', 'Lantern Song', 'Velvet Circuit',
@@ -143,6 +157,25 @@ describe('tags and settings', () => {
     const bpm = (await (await app.inject({ url: '/api/tags/bpm/values?sort=name&dir=asc' })).json()).values.map((v: { value: string }) => Number(v.value));
     expect(bpm).toEqual([...bpm].sort((a, b) => a - b));
     expect((await app.inject({ url: '/api/tags/genre/values?sort=random' })).statusCode).toBe(400);
+  });
+
+  it('counts filter values within the search: text and other filters, not the filter\'s own selection', async () => {
+    const scoped = async (key: string, body: object) =>
+      (await app.inject({ method: 'POST', url: `/api/tags/${key}/values`, payload: body })).json();
+    const blank = async (key: string, body: object) =>
+      (await app.inject({ method: 'POST', url: `/api/tags/${key}/blank`, payload: body })).json().blank;
+    const synthwave = { key: 'genre', values: ['Synthwave'] };
+    // Mood within the Synthwave songs only; values no Synthwave song has are left out.
+    expect((await scoped('mood', { filters: [synthwave] })).values).toEqual([{ value: 'energetic', count: 2 }]);
+    // Genre ignores its own selection, so other genres can still be added, but follows the text search.
+    expect((await scoped('genre', { filters: [synthwave] })).values).toHaveLength(3);
+    expect((await scoped('genre', { q: 'harbor', filters: [synthwave] })).values).toEqual([{ value: 'Indie Folk', count: 2 }]);
+    // Blank: songs without a composer among the Indie Folk songs, and among all songs.
+    expect(await blank('composer', { filters: [{ key: 'genre', values: ['Indie Folk'] }] })).toBe(1);
+    expect(await blank('composer', {})).toBe(4);
+    // With nothing selected, the same counts as the plain list.
+    expect((await scoped('genre', {})).values).toEqual((await app.inject({ url: '/api/tags/genre/values' })).json().values);
+    expect((await app.inject({ method: 'POST', url: '/api/tags/genre/values', payload: { sort: 'random' } })).statusCode).toBe(400);
   });
 
   it('saves the filter keys', async () => {

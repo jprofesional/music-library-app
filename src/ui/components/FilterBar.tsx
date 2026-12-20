@@ -1,24 +1,33 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { api, FOLDER_FILTER_KEY, type ResultType, type SortDir, type TagFilter, type TagKey, type ValueSort } from '../api';
+import { api, FOLDER_FILTER_KEY, type ResultType, type SearchScope, type SortDir, type TagFilter, type TagKey, type ValueSort } from '../api';
 import { useApp } from '../app-context';
 import { useNumberFormat } from '../i18n/format';
 import { tagLabel } from '../i18n/tagLabel';
-import { Popover } from './common';
+import { Popover, Spinner } from './common';
 import { folderName, FolderFilterEditor } from './FolderFilter';
 import { CloseIcon, DownIcon } from './icons';
 
 interface Props {
   tagKeys: TagKey[];
   filterKeys: string[];
+  /** The search text: filter values are counted within the search. */
+  q: string;
   filters: TagFilter[];
   onFilters(filters: TagFilter[]): void;
   types: ResultType[];
   onTypes(types: ResultType[]): void;
 }
 
-export function FilterBar({ tagKeys, filterKeys, filters, onFilters, types, onTypes }: Props) {
+/** What a filter showed the last time it was open, shown again (with its counts loading) when it is reopened. */
+interface ShownValues {
+  values: { value: string; count: number }[];
+  blank: number | null;
+}
+
+export function FilterBar({ tagKeys, filterKeys, q, filters, onFilters, types, onTypes }: Props) {
   const { t } = useTranslation();
+  const lastShown = useRef(new Map<string, ShownValues>());
   const nf = useNumberFormat();
   const byKey = new Map(tagKeys.map((k) => [k.key, k]));
   // The folder filter is not a tag, but sits among the tag filters (FR-18).
@@ -89,7 +98,15 @@ export function FilterBar({ tagKeys, filterKeys, filters, onFilters, types, onTy
                 k.key === FOLDER_FILTER_KEY ? (
                   <FolderFilterEditor label={label} value={active} onChange={(f) => setFilter(k.key, f)} close={close} />
                 ) : (
-                  <FilterEditor tag={k} label={label} value={active} onChange={(f) => setFilter(k.key, f)} close={close} />
+                  <FilterEditor
+                    tag={k}
+                    label={label}
+                    value={active}
+                    scope={{ q, filters }}
+                    lastShown={lastShown.current}
+                    onChange={(f) => setFilter(k.key, f)}
+                    close={close}
+                  />
                 )
               }
             </Popover>
@@ -109,12 +126,17 @@ function FilterEditor({
   tag,
   label,
   value,
+  scope,
+  lastShown,
   onChange,
   close,
 }: {
   tag: TagKey;
   label: string;
   value?: TagFilter;
+  /** The search the values are counted within; this filter's own selection is left out by the server. */
+  scope: SearchScope;
+  lastShown: Map<string, ShownValues>;
   onChange(f: TagFilter | null): void;
   close(): void;
 }) {
@@ -122,8 +144,11 @@ function FilterEditor({
   const nf = useNumberFormat();
   const { ui, saveUi } = useApp();
   const [prefix, setPrefix] = useState('');
-  const [values, setValues] = useState<{ value: string; count: number }[]>([]);
-  const [blankCount, setBlankCount] = useState(0);
+  // Until the counts for the current search arrive, what was shown last time is shown with loading symbols.
+  const [values, setValues] = useState(() => lastShown.get(tag.key)?.values ?? []);
+  const [blankCount, setBlankCount] = useState<number | null>(() => lastShown.get(tag.key)?.blank ?? null);
+  const [counting, setCounting] = useState(true);
+  const [countingBlank, setCountingBlank] = useState(true);
   // This filter's own sort if the user picked one, else the default from Settings.
   const sort = ui.filterSortByKey[tag.key] ?? {
     by: ui.filterSort.by,
@@ -137,16 +162,43 @@ function FilterEditor({
   const selected = new Set(value?.values ?? []);
   const blankOn = !!value?.blank;
 
+  // Counted again whenever the filter is opened or the search changes, in two requests: the values first, then the
+  // songs without this tag (Blank), which takes longer on large libraries.
+  const otherFilters = (scope.filters ?? []).filter((f) => f.key !== tag.key);
+  const scopeKey = JSON.stringify([scope.q ?? '', otherFilters]);
   useEffect(() => {
+    let current = true;
+    setCounting(true);
     const timer = setTimeout(() => {
-      void api.tagValues(tag.key, prefix, sort.by, sort.dir).then((r) => {
+      const inScope = { q: scope.q, filters: otherFilters };
+      void api.tagValuesIn(tag.key, inScope, prefix, sort.by, sort.dir).then((r) => {
+        if (!current) return;
         setValues(r.values);
-        setBlankCount(r.blank);
         setRange(r.range);
+        setCounting(false);
+        if (!prefix) lastShown.set(tag.key, { values: r.values, blank: lastShown.get(tag.key)?.blank ?? null });
       });
     }, 150);
-    return () => clearTimeout(timer);
-  }, [tag.key, prefix, sort.by, sort.dir]);
+    return () => {
+      current = false;
+      clearTimeout(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tag.key, prefix, sort.by, sort.dir, scopeKey]);
+  useEffect(() => {
+    let current = true;
+    setCountingBlank(true);
+    void api.blankIn(tag.key, { q: scope.q, filters: otherFilters }).then((r) => {
+      if (!current) return;
+      setBlankCount(r.blank);
+      setCountingBlank(false);
+      lastShown.set(tag.key, { values: lastShown.get(tag.key)?.values ?? [], blank: r.blank });
+    });
+    return () => {
+      current = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tag.key, scopeKey]);
 
   const update = (vals: Set<string>, blank: boolean) =>
     onChange(vals.size || blank ? { key: tag.key, ...(vals.size ? { values: [...vals] } : {}), ...(blank ? { blank } : {}) } : null);
@@ -156,8 +208,12 @@ function FilterEditor({
     else next.add(v);
     update(next, blankOn);
   };
-  // "Blank" is always first. It hides while searching (search matches real values) unless it is selected.
-  const showBlank = blankCount > 0 && (!prefix || blankOn);
+  // "Blank" is always first. It hides while searching (search matches real values) unless it is selected, and when
+  // no song lacks the tag.
+  const showBlank = (blankOn || (blankCount ?? 0) > 0) && (!prefix || blankOn);
+  // Selected values that no song of the current search has still show (with 0), so they can be unticked.
+  const listed = new Set(values.map((v) => v.value));
+  const shownValues = counting || prefix ? values : [...values, ...[...selected].filter((v) => !listed.has(v)).map((v) => ({ value: v, count: 0 }))];
 
   return (
     <div className="filter-editor">
@@ -223,19 +279,21 @@ function FilterEditor({
             <span className="ellipsis">
               <i>{t('filters.blank')}</i>
             </span>
-            <span className="muted small">{nf(blankCount)}</span>
+            <span className="muted small">{countingBlank || blankCount == null ? <Spinner /> : nf(blankCount)}</span>
           </label>
         )}
-        {values.map((v) => (
+        {shownValues.map((v) => (
           <label key={v.value} className="value-item">
             <input type="checkbox" checked={selected.has(v.value)} onChange={() => toggle(v.value)} />
             <span className="ellipsis" title={v.value}>
               {v.value}
             </span>
-            <span className="muted small">{nf(v.count)}</span>
+            <span className="muted small">{counting ? <Spinner /> : nf(v.count)}</span>
           </label>
         ))}
-        {!values.length && !showBlank && <div className="muted small pad">{t('filters.noValues')}</div>}
+        {!shownValues.length && !showBlank && (
+          <div className="muted small pad">{counting ? <Spinner /> : t('filters.noValues')}</div>
+        )}
       </div>
       <div className="editor-foot">
         <button className="link-btn" onClick={() => (onChange(null), setMin(''), setMax(''))}>

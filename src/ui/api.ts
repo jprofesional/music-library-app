@@ -71,7 +71,12 @@ export interface SearchRequest {
   songSort?: SongSort;
   limit?: number;
   offset?: number;
+  /** false: no totals in the response (they come from api.searchCounts). */
+  counts?: boolean;
 }
+
+/** The text and filters of a search: what a filter's value counts are taken within. */
+export type SearchScope = Pick<SearchRequest, 'q' | 'filters'>;
 
 /** Song list column (BL-5): a built-in id or "tag:<key>". */
 export interface SongColumn {
@@ -88,8 +93,9 @@ export interface SongSort {
 export type AlbumSortKey = 'artist' | 'album' | 'year' | 'recent';
 
 export interface SearchResponse {
-  songs?: { total: number; items: Track[] };
-  albums?: { total: number; items: Album[] };
+  /** total is null when the search asked for no counts; more says whether another page follows. */
+  songs?: { total: number | null; more: boolean; items: Track[] };
+  albums?: { total: number | null; more: boolean; items: Album[] };
 }
 
 export interface TagKey {
@@ -348,17 +354,24 @@ const withToken = (url: string) => (token ? `${url}?token=${encodeURIComponent(t
 
 export const api = {
   search: (req: SearchRequest) => request<SearchResponse>('POST', '/api/search', req),
+  /** Number of matching songs and albums (for searches made with counts: false). */
+  searchCounts: (req: SearchRequest) => request<{ songs?: number; albums?: number }>('POST', '/api/search/counts', req),
   /** Ids of every matching song, up to the edit limit. */
   searchIds: (req: SearchRequest) => request<{ ids: number[]; total: number }>('POST', '/api/search/ids', req),
   tags: () => request<{ keys: TagKey[]; filterKeys: string[] }>('GET', '/api/tags'),
   /** Values of tag columns for the listed songs: values[trackId][key]. */
   trackTagValues: (ids: number[], keys: string[]) =>
     request<{ values: Record<number, Record<string, string[]>> }>('POST', '/api/tracks/tag-values', { ids, keys }),
-  tagValues: (key: string, prefix: string, sort: ValueSort, dir: SortDir) =>
-    request<{ values: { value: string; count: number }[]; blank: number; range: { min: number | null; max: number | null } }>(
-      'GET',
-      `/api/tags/${encodeURIComponent(key)}/values?prefix=${encodeURIComponent(prefix)}&limit=200&sort=${sort}&dir=${dir}`,
+  /** A tag's values counted within a search (its text and other filters). */
+  tagValuesIn: (key: string, scope: SearchScope, prefix: string, sort: ValueSort, dir: SortDir) =>
+    request<{ values: { value: string; count: number }[]; range: { min: number | null; max: number | null } }>(
+      'POST',
+      `/api/tags/${encodeURIComponent(key)}/values`,
+      { ...scope, prefix, limit: 200, sort, dir },
     ),
+  /** Songs without a tag, within a search. */
+  blankIn: (key: string, scope: SearchScope) =>
+    request<{ blank: number }>('POST', `/api/tags/${encodeURIComponent(key)}/blank`, scope),
   /** The library folders, or the folders inside `parent`. */
   folderTree: (parent?: string) =>
     request<{ folders: FolderNode[] }>('GET', `/api/folder-tree${parent === undefined ? '' : `?parent=${encodeURIComponent(parent)}`}`),
