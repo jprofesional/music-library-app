@@ -185,8 +185,29 @@ profiles, and each profile only sees the songs in its own folders:
   Album and filter-value counts must also be computed per profile instead of once.
 
 Either way, profile data (settings, playlists, history) can live in the shared database with a profile column or in a
-small database per profile. To be measured with the benchmark (a 1M-song library seen by 2–3 profiles) before BL-18 is
-decided.
+small database per profile.
+
+**Chosen for now: option b**, measured on 2026-12-20 with `npx tsx scripts/bench.ts --tracks 1000000 --roots 4`: the
+same searches, as the whole library and as a profile that sees 2 of the 4 library folders (500,000 songs), warm cache:
+
+| Operation | Whole library | Profile (hidden folder filter) |
+|---|---|---|
+| Search page: first page / counts | 252 / 60 ms | 339 / 224 ms |
+| Text search: first page / counts | 217 / 199 ms | 246 / 205 ms |
+| Text search, page 500 | 335 ms | 289 ms |
+| Genre = Jazz: first page / counts | 60 / 51 ms | 63 / 59 ms |
+| Genre and year range; text + filter sorted by Mood | 131; 155 ms | 131; 134 ms |
+| Mood values within Genre = Jazz | 148 ms | 193 ms |
+| Blank count of Composer (alone / within Jazz) | 670 / 561 ms | 633 / 521 ms |
+| **Songs sorted by a tag column (Composer)** | **1 ms** | **2,873 ms** |
+| **Values of the Artist filter** | **62 ms** | **1,212 ms** |
+
+Most searches cost about the same. Two are much slower, because they have a fast path for the whole library that any
+limit on the songs turns off: sorting by a tag column (read in index order) and the values of a filter with nothing
+else selected (one index range). Song–profile links (option a) limit the songs too, so they would not fix these two;
+the fix is in those two queries (e.g. reading the tag index in order and skipping songs outside the profile's folders,
+and keeping per-profile counts of filter values). To be done in BL-18; option a stays the fallback if more cases show
+up.
 
 ## 7. Code guidelines
 
