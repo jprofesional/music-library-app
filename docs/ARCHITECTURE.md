@@ -134,6 +134,17 @@ Each step is measured with the benchmark and kept only if it helps:
 4. **Long jobs in chunks:** full recalculations and folder removals split into smaller transactions.
 5. **SQLite settings:** `cache_size`, `mmap_size`, `PRAGMA optimize`.
 
+**Query statistics (found while measuring step 5):** the app never ran `ANALYZE`, so SQLite had no statistics about
+the data and guessed its query plans. On the 1M-song library, "text + filter, sorted by a tag" took 147 s per search
+without statistics and 0.3 s with them. Sampled statistics (`analysis_limit`, used by `PRAGMA optimize`) are not
+enough here: they make every tag name look rare, and text search took 11 s. So the full `ANALYZE` runs (about 2 s at
+100,000 songs, 16–33 s at 1M):
+- at the end of a scan, when there are no statistics yet or a tenth of the songs or more changed;
+- when a database without statistics is opened, if it has up to 50,000 songs. Larger ones wait for their next scan;
+  once searches run in worker threads (step 3), this can run in the background instead.
+
+Bigger cache and memory-map sizes made no measurable difference and were not kept.
+
 ## 6. Profiles (BL-18): where data is stored
 
 To decide in BL-18; compared here because it shapes the database. Profiles hold no personal or sensitive data (names,
@@ -194,7 +205,7 @@ Decided 2026-12-20 (ADR-11). One commit per step:
 | Database: counts in a separate request | |
 | Database: reads in worker threads | |
 | Database: long jobs in chunks | |
-| Database: SQLite settings | |
+| Database: SQLite settings | done: cache and memory-map sizes gave nothing measurable (not kept); query statistics (ANALYZE) added: one search 147 s → 0.3 s at 1M |
 | Split `server.ts` into route files by area | |
 | Split `TableEditor.tsx`; partly split `SongTable.tsx` and `edits.ts`; maybe `TagEditor.tsx` | |
 | Subfolders for code organization | |

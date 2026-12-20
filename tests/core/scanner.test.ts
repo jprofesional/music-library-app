@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mkdtempSync, rmSync, statSync, unlinkSync, utimesSync, renameSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { openDatabase, type DB } from '../../src/core/db.js';
+import { hasStatistics, openDatabase, type DB } from '../../src/core/db.js';
 import { addFolder } from '../../src/core/library.js';
 import { Scanner } from '../../src/core/scanner.js';
 import { writeSampleLibrary, writeSong } from '../helpers/fixtures.js';
@@ -49,6 +49,27 @@ describe('Scanner', () => {
     expect(status.added).toBe(6);
     const untagged = db.prepare("SELECT title, filename FROM tracks WHERE filename LIKE 'untagged%'").get() as { title: string | null };
     expect(untagged.title).toBeNull();
+  });
+
+  it('gathers statistics for query plans after a scan, and again only when many songs changed', async () => {
+    expect(hasStatistics(db)).toBe(false);
+    await new Scanner(db).start();
+    expect(hasStatistics(db)).toBe(true);
+    db.exec("UPDATE sqlite_stat1 SET stat = 'marker' WHERE idx = 'tags_track'");
+    await new Scanner(db).start(); // nothing changed: the statistics are kept
+    expect(db.prepare("SELECT stat FROM sqlite_stat1 WHERE idx = 'tags_track'").get()).toEqual({ stat: 'marker' });
+  });
+
+  it('gives a small database without statistics its statistics when it is opened', async () => {
+    const file = join(dir, 'old.db');
+    const old = openDatabase(file);
+    addFolder(old, join(dir, 'music'));
+    await new Scanner(old).start();
+    old.exec('DROP TABLE sqlite_stat1'); // as in databases from earlier versions
+    old.close();
+    const reopened = openDatabase(file);
+    expect(hasStatistics(reopened)).toBe(true);
+    reopened.close();
   });
 
   it('stores common and custom (TXXX) tags', async () => {

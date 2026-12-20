@@ -19,6 +19,12 @@ How to keep it (see also [Installers and releases](README.md#installers-and-rele
 - **Faster saves on large libraries:** saving tags, renaming files or undoing an edit no longer recounts every album
   and tag in the library. With a million songs, the app used to stop answering for 20 seconds or more after each save.
 
+### Fixed
+
+- **Slow searches on large libraries:** some searches, such as text and a filter sorted by a tag column, could take
+  minutes with a million songs. The app now keeps the database's statistics up to date after each scan, and those
+  searches take well under a second. Large libraries get this at their next scan.
+
 ## 1.0.0 - 2026-12-16
 
 ### Added

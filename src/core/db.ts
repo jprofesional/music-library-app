@@ -180,7 +180,32 @@ export function openDatabase(path: string): DB {
     if (user_version < 4) transaction(db, () => db.exec(SCHEMA_V4));
     db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
   }
+  // Databases from earlier versions have no statistics; small ones get them now, large ones at their next scan (ADR-11).
+  if (!hasStatistics(db)) {
+    const { n } = db.prepare('SELECT count(*) AS n FROM tracks').get() as { n: number };
+    if (n > 0 && n <= ANALYZE_AT_OPEN_MAX_TRACKS) analyze(db);
+  }
   return db;
+}
+
+/** Up to this many songs, a database without statistics is analyzed when it is opened (about 1 s at 50,000 songs). */
+export const ANALYZE_AT_OPEN_MAX_TRACKS = 50_000;
+
+/**
+ * Gathers SQLite's statistics about the data (ANALYZE), which it uses to choose how to run each query. Without them,
+ * some searches on a 1M-song library took minutes instead of a fraction of a second. The whole data is read
+ * (about 2 s at 100,000 songs, 30 s at 1M): sampled statistics (analysis_limit) make every tag name look rare and
+ * lead to slow plans too.
+ */
+export function analyze(db: DB): void {
+  db.exec('PRAGMA analysis_limit = 0');
+  db.exec('ANALYZE');
+}
+
+/** Whether the database has statistics from ANALYZE. */
+export function hasStatistics(db: DB): boolean {
+  const table = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'sqlite_stat1'").get();
+  return !!table && !!db.prepare('SELECT 1 FROM sqlite_stat1 LIMIT 1').get();
 }
 
 /** Runs fn inside a transaction (BEGIN/COMMIT, ROLLBACK on error). */

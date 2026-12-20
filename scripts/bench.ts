@@ -10,7 +10,7 @@ import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { openDatabase, transaction, type DB } from '../src/core/db.js';
+import { analyze, openDatabase, transaction, type DB } from '../src/core/db.js';
 import { storeRereadTracks, TrackIndexer, type ParsedFile } from '../src/core/indexer.js';
 import { addFolder, rebuildAggregates } from '../src/core/library.js';
 import { blankCount, search, tagValues } from '../src/core/search.js';
@@ -69,7 +69,7 @@ function build(db: DB): void {
     if (!args.json) process.stdout.write(`\rBuilding: ${Math.min(tracks, from + 5000).toLocaleString('en')} songs`);
   }
   rebuildAggregates(db);
-  db.exec('ANALYZE');
+  analyze(db); // as a scan does at the end
   if (!args.json) console.log(` in ${((performance.now() - started) / 1000).toFixed(0)} s`);
 }
 

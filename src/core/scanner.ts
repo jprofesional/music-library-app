@@ -1,6 +1,6 @@
 import { opendir, stat } from 'node:fs/promises';
 import { join, relative } from 'node:path';
-import { transaction, type DB } from './db.js';
+import { analyze, hasStatistics, transaction, type DB } from './db.js';
 import { TrackIndexer, type ParsedFile } from './indexer.js';
 import { listFolders, rebuildAggregates } from './library.js';
 import { isAudioFile, readMetadata, type ExtractedMetadata } from './metadata.js';
@@ -165,6 +165,9 @@ export class Scanner {
       s.phase = 'aggregating';
       s.folder = null;
       rebuildAggregates(db);
+      // Statistics for query plans: when there are none yet, or a tenth of the songs or more changed.
+      const { n: total } = db.prepare('SELECT count(*) AS n FROM tracks').get() as { n: number };
+      if (!hasStatistics(db) || (s.added + s.updated + s.removed) * 10 >= total) analyze(db);
       s.phase = 'done';
     } catch (err) {
       s.phase = 'failed';
