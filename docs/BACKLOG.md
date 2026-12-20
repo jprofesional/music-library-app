@@ -33,7 +33,7 @@ Features to discuss and possibly add. An item here is an idea, not a commitment.
 | [BL-21](#bl-21-about-section) | About section | idea | – |
 | [BL-22](#bl-22-languages-of-the-app) | Languages of the app | English and Spanish: accepted (FR-30 to FR-32) · new languages: idea | – |
 | [BL-23](#bl-23-review-the-apps-architecture) | Review the app's architecture | idea | – |
-| [BL-24](#bl-24-evaluate-bun) | Evaluate Bun | idea | BL-23 (maybe) |
+| [BL-24](#bl-24-evaluate-bun) | Evaluate Bun | rejected for now | – |
 | [BL-25](#bl-25-instructions-for-using-the-app) | Instructions for using the app | idea | – |
 | [BL-26](#bl-26-accessibility-options) | Accessibility options | idea | – |
 | [BL-27](#bl-27-advanced-player-mode) | Advanced player mode | idea | – |
@@ -725,7 +725,13 @@ over HTTP on `127.0.0.1`. The same core runs headless in Docker for testing (NFR
 
 ## BL-24: Evaluate Bun
 
-**Status:** idea · **Added:** 2026-12-19 · **Depends on:** BL-23 (maybe)
+**Status:** rejected for now · **Added:** 2026-12-19 · **Decided:** 2026-12-20
+
+> **Decided (2026-12-20): not now.** The desktop app always runs its core on the Node that ships inside Electron, so
+> Bun can't replace it there. Using Bun only for the Docker test version would mean supporting two runtimes, and as
+> package manager, test runner or bundler the gains would be small next to npm, vitest, esbuild and Vite. Raise it
+> again if Electron officially ships with Bun, or when an alternative to Electron is evaluated (e.g. in BL-23). The
+> text below is kept as it was, for reference.
 
 [Bun](https://bun.sh) is a JavaScript runtime, package manager, bundler and test runner in one tool. Check whether
 using it, for all or part of the project, would help, and what it would cost.
