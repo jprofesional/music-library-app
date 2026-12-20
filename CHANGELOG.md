@@ -14,6 +14,12 @@ How to keep it (see also [Installers and releases](README.md#installers-and-rele
 
 ## Unreleased
 
+### Security
+
+- **Docker test version:** it's now reachable only from the computer running it. Before, Docker published it on every
+  network interface, so anyone on the same network could browse and play the music library. It also refuses requests
+  addressed to other host names, as the desktop app already did; `npm run dev` does the same.
+
 ## 1.0.0 - 2026-12-16
 
 ### Added
