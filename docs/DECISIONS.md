@@ -148,3 +148,19 @@
 - **Section in view:** the last card whose top is within 80 px of the top of the scrolling area, or the last card once
   the page is scrolled to the end. A clicked section stays highlighted until the page moves, so a short section near
   the end, which can't reach the top, is still shown as the one chosen.
+
+## ADR-11 (2026-12-20): Architecture review: keep the shape, fix the slow paths
+From the review in backlog BL-23; details and measurements in [ARCHITECTURE.md](ARCHITECTURE.md).
+- **Kept:** Electron with a separate core, the local HTTP API (it serves the Docker test version and keeps other
+  clients possible), one SQLite database with `node:sqlite`.
+- **Local connection:** listening only on `127.0.0.1`, plus a Host check by host name (any port), in every setup:
+  desktop app, development and Docker. The Docker test version publishes its port on `127.0.0.1` only.
+- **Database:** `node:sqlite` is synchronous, so a long query holds up every other request. A benchmark on a synthetic
+  1M-song library found the album and tag totals recalculated for the whole library after every saved edit (19–35 s)
+  and an exact count on every search (1–2 s). Changes, each measured with `scripts/bench.ts` and kept only if it helps:
+  totals only for what changed; counts in a separate request (the full number is kept); searches in worker threads
+  (WAL lets several readers work beside the writer); long jobs in chunks; SQLite cache settings.
+- **Code:** readable code and files split by responsibility, not by length (guidelines in ARCHITECTURE.md);
+  `server.ts` split into route files by area.
+- **Why not more:** IPC instead of HTTP would lose the Docker test version and a later remote client for little gain;
+  another database or runtime (BL-24) is not needed for the measured problems.

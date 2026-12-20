@@ -225,6 +225,11 @@ music library (mostly MP3).
 - **NFR-6** Source code in git, ready to be pushed to GitHub or similar later.
 - **[proposed] NFR-7** Single user, no login required for now. Designed so that
   authentication can be added later.
+- **NFR-12** Responsive: searching, browsing and playback keep answering while a scan or an edit runs, and saving the
+  tags of a few songs does not hold up the rest of the app, also with millions of songs (NFR-4). Measured with
+  `scripts/bench.ts` (see [ARCHITECTURE.md](ARCHITECTURE.md)).
+- **NFR-13** Maintainable: the code follows the guidelines in [ARCHITECTURE.md](ARCHITECTURE.md) (readable code, files
+  split by responsibility).
 - **NFR-8** No database files on macOS Docker bind mounts. Use named volumes instead,
   because SQLite gets corrupted on bind mounts (seen with Navidrome during the Option A
   evaluation).

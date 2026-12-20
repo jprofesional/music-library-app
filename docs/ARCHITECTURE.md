@@ -1,0 +1,205 @@
+# Architecture
+
+How Music Library is built, the rules the code follows, and the findings of the architecture review (backlog BL-23).
+Design choices and their reasons are recorded as ADRs in [DECISIONS.md](DECISIONS.md); requirements are in
+[REQUIREMENTS.md](REQUIREMENTS.md).
+
+## 1. Overview
+
+```
+┌──────────────────────── Electron app ─────────────────────────┐
+│ main process (src/electron)                                    │
+│   window, menus, native dialogs, auto-update                   │
+│      │ starts                       │ opens                    │
+│      ▼                              ▼                          │
+│ utility process: core (src/core)   window: UI (src/ui, React)  │
+│   Fastify API on 127.0.0.1  ◄─HTTP─  fetch + <audio>           │
+│   SQLite (node:sqlite, FTS5)                                   │
+│   scanner · tag editing · online lookup                        │
+└────────────────────────────────────────────────────────────────┘
+```
+
+- **Core** (`src/core/`): a Node program that owns the database and the music files. It scans folders, indexes tags,
+  answers searches, streams audio, edits tags and renames files, and looks up tags online when that is turned on. It
+  runs in an Electron utility process, so heavy work never blocks the window.
+- **UI** (`src/ui/`): React. It talks to the core only through the HTTP API, and to the main process only through
+  the small `window.mla` bridge in `src/electron/preload.ts` (folder picker, language, colors, updates).
+- **Main process** (`src/electron/`): starts the core, opens the window, and handles what needs Electron itself.
+- **The same core runs without Electron:** in Docker for testing (NFR-3) and in development (`npm run dev`). This is
+  why the UI talks HTTP and not Electron IPC; it also keeps a later mobile or remote client possible (BL-16).
+
+## 2. Code layout
+
+```
+src/core/       core: API (server.ts), database (db.ts), scanner, indexer, search, edits, lookup
+src/ui/         React UI; components/ holds the screens and dialogs, the rest is state and logic
+src/ui/public/locales/  one translation file per language
+src/electron/   main process and preload bridge
+tests/          vitest: core, ui (logic only), i18n, scripts
+scripts/        build, release notes, fixtures, benchmark
+```
+
+Logic that can be tested without a browser lives in plain modules next to the components (`table-model.ts`,
+`lookup-model.ts`, `theme.ts`...) and has unit tests. See [section 7](#7-code-guidelines) for how code is organized.
+
+## 3. Core
+
+### 3.1 Database
+
+- One SQLite file (`library.db` in the app's data folder), opened with `node:sqlite` (no native modules, ADR-2).
+- **Schema and migrations:** `db.ts` holds `SCHEMA` and one `SCHEMA_Vn` per change; `PRAGMA user_version` records the
+  version reached. A migration must also work on existing databases (see `tests/core/folders.test.ts`).
+- **Main tables:** `tracks` (one row per file, with the common tags as columns), `tags` (every tag as key/value, with
+  `num` for numeric values), `track_fts` (full-text index), `albums`, `tag_keys` (tag names with song counts),
+  `folders` and `dirs` (the folder filter, ADR-6), `playlists`, `settings`, and the edit history.
+- **Settings:** WAL mode (readers don't wait for the writer), `synchronous = NORMAL`, foreign keys on.
+- **Synchronous API:** `node:sqlite` runs each query on the calling thread. While a query runs, the core answers
+  nothing else. This is the main cause of the "frozen" moments measured in [section 5](#5-performance).
+
+### 3.2 Scanning and indexing
+
+`scanner.ts` walks the library folders, reads changed files (`metadata.ts`, music-metadata) a few at a time, and writes
+them in batched transactions through `indexer.ts`. Songs not seen in a scan are removed afterwards, and the album and
+tag totals are brought up to date.
+
+### 3.3 Editing
+
+`edits.ts` runs one edit job at a time (tags, rename or undo), never during a scan. Files are written through
+taglib-wasm (`tag-editor.ts`, ADR-5) via a temporary copy, recorded in the edit history, and re-read right away
+(`reindexTracks`) so search shows the new values.
+
+### 3.4 Online lookup
+
+`lookup.ts` and `musicbrainz.ts` (ADR-8): off by default, called only when the user searches.
+
+## 4. Local connection and security
+
+The core is a web server on the user's computer, so it must not be reachable by other computers, other web pages or
+other users' programs, and must not clash with other local web applications.
+
+| Setup | Address and port | Protection |
+|---|---|---|
+| Desktop app | `127.0.0.1`, random port | Random token on every API call; Host check; no CORS; JSON-only requests; Content Security Policy |
+| `npm run dev` | `127.0.0.1:4610` (core) and `localhost:5173` (Vite) | Host check; no token |
+| Docker (testing) | published on `127.0.0.1:4610` only | Host check; no token; read-only by default |
+
+- **No clashes with other local apps:** the desktop app picks a free port each time. It sets no cookies (cookies on
+  `127.0.0.1` are shared between ports) and keeps the token in the window's session storage. Electron's storage is
+  separate from the user's browsers. Development uses fixed ports, and Vite's 5173 is also the default of other Vite
+  projects: Vite then moves to the next free port, while the core needs 4610 free.
+- **Host check** (`MLA_LOCAL_ONLY`): requests addressed to any host name other than `127.0.0.1`, `localhost` or `[::1]`
+  are refused. This blocks DNS rebinding, where a web page points its own domain at `127.0.0.1` to read local servers.
+- **Token in URLs:** audio and covers pass the token as `?token=` because `<audio>` and `<img>` can't send headers.
+  It stays on the local machine and request logging is off by default.
+
+## 5. Performance
+
+Target (NFR-4): several million songs, searches under ~300 ms, and no frozen moments (NFR-12).
+
+### 5.1 Benchmark
+
+`scripts/bench.ts` builds a synthetic library with the app's own indexer (no audio files) and times the main
+operations. Use it before accepting a new sort, filter, join or database change:
+
+```bash
+npx tsx scripts/bench.ts --tracks 1000000 --db /path/to/scratch/bench-1m.db
+```
+
+The database is kept between runs (building 1M songs takes a few minutes); pass a new path to rebuild it.
+
+### 5.2 Baseline (2026-12-20, before the BL-23 changes)
+
+Apple Silicon Mac, warm cache, 13 tags per song, 12 songs per album:
+
+| Operation | 100k songs | 1M songs |
+|---|---|---|
+| Album and tag totals, recalculated after every scan **and every saved edit** | 0.95 s | 19–35 s |
+| Search page with no text or filter | 30 ms | 1.3–2.2 s |
+| Text search | 38 ms | 0.5–1 s |
+| Text search, page 500 | 50 ms | 0.5 s |
+| "Blank" count of a filter | 43 ms | 0.8 s |
+| Values of the Artist filter | 6 ms | 250 ms |
+| Genre filter; sorting by a tag column | 2–20 ms | 30–270 ms |
+
+### 5.3 Plan (decided 2026-12-20, ADR-11)
+
+Each step is measured with the benchmark and kept only if it helps:
+
+1. **Totals only for what changed:** after an edit, recalculate only the albums and tag names of the edited songs.
+2. **Counts in a separate request:** the first page of results comes back without waiting for the total, which
+   follows in its own request. The full number is kept (no "10,000+"). To discuss: updating the counts of the other
+   filters' values when a filter is selected.
+3. **Database reads off the core's main thread:** a small pool of worker threads for searches, so they never wait for
+   a scan or an edit, and outdated searches can be dropped.
+4. **Long jobs in chunks:** full recalculations and folder removals split into smaller transactions.
+5. **SQLite settings:** `cache_size`, `mmap_size`, `PRAGMA optimize`.
+
+## 6. Profiles (BL-18): where data is stored
+
+To decide in BL-18; compared here because it shapes the database. Profiles hold no personal or sensitive data (names,
+avatars, settings, playlists), so strong isolation between them matters less than speed and simplicity.
+
+| | One shared database | One database per profile |
+|---|---|---|
+| Shared folders | Scanned and stored once | Scanned and stored once per profile |
+| Search speed | Every query limited to the profile's folders | Unchanged from today |
+| Isolation | A query missing the profile condition shows another profile's data | Separate files |
+| Deleting or moving a profile | Delete its rows | Delete or move its folder |
+| Playlist sharing (BL-3), edit history (BL-20), keeping folders current (BL-19) | Everything in one place | Needs links between databases |
+| An edit to a file other profiles also have | Seen by everyone at once | Other databases must be refreshed |
+| Damage or corruption | Affects everyone | Limited to one profile |
+| Schema updates | Once | Once per database |
+
+**Avoiding duplicate scans** (options to discuss): the songs are scanned and stored once, in a library shared by all
+profiles, and each profile only sees the songs in its own folders:
+
+- **a) Song–profile links:** a table links each song (and album) to every profile whose folders contain it, updated
+  when folders are added or removed and after scans. Fast to query (an indexed join), but it grows with songs ×
+  profiles and must be kept in step.
+- **b) A hidden folder filter:** every search applies the profile's folders as a filter that can't be removed, the way
+  the folder filter already works (ADR-6, `dirs`). Nothing extra to keep in step, but each query pays for the filter.
+  Album and filter-value counts must also be computed per profile instead of once.
+
+Either way, profile data (settings, playlists, history) can live in the shared database with a profile column or in a
+small database per profile. To be measured with the benchmark (a 1M-song library seen by 2–3 profiles) before BL-18 is
+decided.
+
+## 7. Code guidelines
+
+- **Readable first:** code should be, within reason, easy for another developer to read and change. Prefer clear
+  names, small functions with one job, and comments that explain *why*, over clever or very short code.
+- **Split files by responsibility, not by length.** A file over about 400 lines gets a second look, not an automatic
+  split. Split when:
+  - it mixes separate jobs (e.g. a component that holds several panels, or general helpers inside a feature file);
+  - a change to one part means reading or re-testing unrelated parts;
+  - a piece is reused, or could be tested on its own.
+
+  Keep a file whole when it covers one topic made of small, related functions: splitting it would scatter one thing
+  across several files.
+- **Logic out of components:** state and rules that can be tested without a browser go in plain modules with unit
+  tests; components render and wire events.
+- **Folders:** group files by feature once a folder holds more than a handful of related files (e.g. the API routes,
+  the editors). To be applied step by step during BL-23, not as one large move.
+
+## 8. Review (BL-23)
+
+Decided 2026-12-20 (ADR-11). One commit per step:
+
+| Step | Status |
+|---|---|
+| Docker test version reachable only from the same computer (security fix, separate PR) | done |
+| This document | done |
+| Benchmark script | |
+| Database: totals only for what changed | |
+| Database: counts in a separate request | |
+| Database: reads in worker threads | |
+| Database: long jobs in chunks | |
+| Database: SQLite settings | |
+| Split `server.ts` into route files by area | |
+| Split `TableEditor.tsx`; partly split `SongTable.tsx` and `edits.ts`; maybe `TagEditor.tsx` | |
+| Subfolders for code organization | |
+
+**Files reviewed and kept whole:** `musicbrainz.ts` (one topic, small tested functions), `search.ts` (cohesive;
+revisit after the database changes), `LookupDialog.tsx` (one flow; its logic is already in `lookup-model.ts`).
+
+**Moved out of BL-23:** test coverage and UI acceptance tests (BL-30).

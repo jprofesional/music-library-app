@@ -2,7 +2,7 @@
 
 Free, open-source (MIT) Electron + TypeScript desktop app for searching, playing and tagging large music libraries.
 Repo: `github.com/jprofesional/music-library-app`. Docs: [README](README.md), [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md),
-[docs/DECISIONS.md](docs/DECISIONS.md) (ADRs), [docs/BACKLOG.md](docs/BACKLOG.md), [CHANGELOG.md](CHANGELOG.md).
+[docs/DECISIONS.md](docs/DECISIONS.md) (ADRs), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/BACKLOG.md](docs/BACKLOG.md), [CHANGELOG.md](CHANGELOG.md).
 
 ## Layout
 
