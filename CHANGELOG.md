@@ -27,6 +27,9 @@ How to keep it (see also [Installers and releases](README.md#installers-and-rele
   out. A small grey symbol shows while the numbers are being counted.
 - **Results show sooner:** the first songs and albums appear without waiting for their total, which follows a moment
   later.
+- **The app keeps answering during long searches:** searches run in the background, so playing, browsing and saving
+  don't wait for them, and a search you've already changed is dropped instead of finished. A full rescan of a large
+  library no longer stops the app while it recounts albums and tags.
 
 ### Fixed
 

@@ -2,7 +2,10 @@ import { opendir, stat } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 import { analyze, hasStatistics, transaction, type DB } from './db.js';
 import { TrackIndexer, type ParsedFile } from './indexer.js';
-import { AggregateChanges, applyAggregateChangesInChunks, listFolders, rebuildAggregates, recordRemovedTracks } from './library.js';
+import {
+  AggregateChanges, applyAggregateChangesInChunks, listFolders, rebuildAggregatesInChunks, recordRemovedTracks, tagKeyTotals,
+} from './library.js';
+import type { ReadPool } from './read-pool.js';
 import { isAudioFile, readMetadata, type ExtractedMetadata } from './metadata.js';
 
 /** Machine-readable scan phase; the UI translates it. */
@@ -55,7 +58,11 @@ export class Scanner {
   private status: ScanStatus = idleStatus();
   private running: Promise<ScanStatus> | null = null;
 
-  constructor(private readonly db: DB) {}
+  /** @param reads where the slow read of a full recount runs (a worker thread, when there are any) */
+  constructor(
+    private readonly db: DB,
+    private readonly reads?: ReadPool,
+  ) {}
 
   getStatus(): ScanStatus {
     return { ...this.status, errors: [...this.status.errors] };
@@ -168,7 +175,10 @@ export class Scanner {
       }
       s.phase = 'aggregating';
       s.folder = null;
-      if (full) rebuildAggregates(db);
+      if (full) {
+        const reads = this.reads;
+        await rebuildAggregatesInChunks(db, async () => (reads ? reads.run('tagKeyTotals', []) : tagKeyTotals(db)));
+      }
       else await applyAggregateChangesInChunks(db, changes);
       // Statistics for query plans: when there are none yet, or a tenth of the songs or more changed.
       const { n: total } = db.prepare('SELECT count(*) AS n FROM tracks').get() as { n: number };

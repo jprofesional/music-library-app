@@ -167,36 +167,38 @@ function FilterEditor({
   const otherFilters = (scope.filters ?? []).filter((f) => f.key !== tag.key);
   const scopeKey = JSON.stringify([scope.q ?? '', otherFilters]);
   useEffect(() => {
-    let current = true;
+    const outdated = new AbortController();
     setCounting(true);
     const timer = setTimeout(() => {
       const inScope = { q: scope.q, filters: otherFilters };
-      void api.tagValuesIn(tag.key, inScope, prefix, sort.by, sort.dir).then((r) => {
-        if (!current) return;
-        setValues(r.values);
-        setRange(r.range);
-        setCounting(false);
-        if (!prefix) lastShown.set(tag.key, { values: r.values, blank: lastShown.get(tag.key)?.blank ?? null });
-      });
+      api
+        .tagValuesIn(tag.key, inScope, prefix, sort.by, sort.dir, outdated.signal)
+        .then((r) => {
+          setValues(r.values);
+          setRange(r.range);
+          setCounting(false);
+          if (!prefix) lastShown.set(tag.key, { values: r.values, blank: lastShown.get(tag.key)?.blank ?? null });
+        })
+        .catch(() => undefined); // cancelled, or the next change asks again
     }, 150);
     return () => {
-      current = false;
       clearTimeout(timer);
+      outdated.abort();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tag.key, prefix, sort.by, sort.dir, scopeKey]);
   useEffect(() => {
-    let current = true;
+    const outdated = new AbortController();
     setCountingBlank(true);
-    void api.blankIn(tag.key, { q: scope.q, filters: otherFilters }).then((r) => {
-      if (!current) return;
-      setBlankCount(r.blank);
-      setCountingBlank(false);
-      lastShown.set(tag.key, { values: lastShown.get(tag.key)?.values ?? [], blank: r.blank });
-    });
-    return () => {
-      current = false;
-    };
+    api
+      .blankIn(tag.key, { q: scope.q, filters: otherFilters }, outdated.signal)
+      .then((r) => {
+        setBlankCount(r.blank);
+        setCountingBlank(false);
+        lastShown.set(tag.key, { values: lastShown.get(tag.key)?.values ?? [], blank: r.blank });
+      })
+      .catch(() => undefined); // cancelled, or the next change asks again
+    return () => outdated.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tag.key, scopeKey]);
 

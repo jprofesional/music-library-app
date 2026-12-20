@@ -1,11 +1,10 @@
 // Library folders, scanning and the folder tree of the folder filter.
 import type { FastifyInstance } from 'fastify';
 import { stat } from 'node:fs/promises';
-import { findFolders, listFolderChildren } from '../folders.js';
 import { addFolder, listFolders, removeFolder } from '../library.js';
-import { idParam, type RouteContext } from './context.js';
+import { idParam, untilClosed, type RouteContext } from './context.js';
 
-export function libraryRoutes(app: FastifyInstance, { db, scanner, edits }: RouteContext): void {
+export function libraryRoutes(app: FastifyInstance, { db, scanner, edits, reads }: RouteContext): void {
   app.get('/api/health', async () => ({ ok: true }));
 
   app.get('/api/folders', async () => listFolders(db));
@@ -46,8 +45,10 @@ export function libraryRoutes(app: FastifyInstance, { db, scanner, edits }: Rout
         },
       },
     },
-    async (req) => ({
-      folders: req.query.q ? findFolders(db, req.query.q) : listFolderChildren(db, req.query.parent),
+    async (req, reply) => ({
+      folders: req.query.q
+        ? await reads.run('findFolders', [req.query.q], untilClosed(reply))
+        : await reads.run('listFolderChildren', [req.query.parent], untilClosed(reply)),
     }),
   );
 }

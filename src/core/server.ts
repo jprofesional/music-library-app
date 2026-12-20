@@ -7,6 +7,7 @@ import type { DB } from './db.js';
 import { EditRequestError, EditService } from './edits.js';
 import { LookupError, LookupService } from './lookup.js';
 import { musicBrainz } from './musicbrainz.js';
+import { ReadAbortedError, ReadPool } from './read-pool.js';
 import { Scanner } from './scanner.js';
 import type { RouteContext } from './routes/context.js';
 import { editRoutes } from './routes/edits.js';
@@ -21,6 +22,10 @@ export type { UiSettings } from './routes/settings.js';
 
 export interface AppOptions {
   db: DB;
+  /** The database file. When given, searches run in worker threads with their own connections (read-pool.ts). */
+  dbPath?: string;
+  /** How many read workers (default 2). */
+  readWorkers?: number;
   /** Directory with the built UI (index.html). Optional in tests. */
   uiDir?: string;
   /** When set, every /api request must carry this token (header x-mla-token or ?token=). */
@@ -42,10 +47,12 @@ const LOOKUP_ERROR_STATUS: Record<LookupError['code'], number> = {
 
 export function createApp(opts: AppOptions): { app: FastifyInstance; scanner: Scanner; edits: EditService } {
   const { db } = opts;
-  const scanner = new Scanner(db);
+  const reads = new ReadPool(db, opts.dbPath, opts.readWorkers ?? 2);
+  const scanner = new Scanner(db, reads);
   const edits = new EditService(db, scanner, { readOnly: opts.readOnly });
   const lookup = opts.lookup ?? new LookupService([musicBrainz({ version: opts.version ?? 'dev' })]);
   const app = Fastify({ logger: opts.logger ?? false });
+  app.addHook('onClose', () => reads.close());
 
   // --- Security: local-only access for the desktop app -------------------------------------------
   app.addHook('onRequest', async (req, reply) => {
@@ -75,6 +82,8 @@ export function createApp(opts: AppOptions): { app: FastifyInstance; scanner: Sc
     ALREADY_UNDONE: 409,
   };
   app.setErrorHandler((err, _req, reply) => {
+    // The client stopped waiting (a newer search replaced this one): nobody reads this answer.
+    if (err instanceof ReadAbortedError) return reply.code(499).send({ code: 'ABORTED', error: err.message });
     if (err instanceof EditRequestError) {
       return reply.code(EDIT_ERROR_STATUS[err.code]).send({ code: err.code, error: err.message, reason: err.reason });
     }
@@ -83,7 +92,7 @@ export function createApp(opts: AppOptions): { app: FastifyInstance; scanner: Sc
   });
 
   // --- Routes, by area -----------------------------------------------------------------------------
-  const ctx: RouteContext = { db, scanner, edits, lookup };
+  const ctx: RouteContext = { db, scanner, edits, lookup, reads };
   libraryRoutes(app, ctx);
   searchRoutes(app, ctx);
   settingsRoutes(app, ctx);

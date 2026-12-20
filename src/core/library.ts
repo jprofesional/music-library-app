@@ -50,13 +50,46 @@ export function rebuildAggregates(db: DB): void {
         cover_track_id = (SELECT t.id FROM tracks t WHERE t.album_id = albums.id
                           ORDER BY t.disc_no, t.track_no, t.filename LIMIT 1);
       DELETE FROM albums WHERE track_count = 0;
-      DELETE FROM tag_keys;
-      -- NOT INDEXED: reading the table in order is much faster than through an index here (9 s instead of 60 s for
-      -- 13M tags), because the index lacks num and would need a lookup per row.
-      INSERT INTO tag_keys(key, track_count, numeric)
-        SELECT key, count(DISTINCT track_id), sum(num IS NULL) = 0 FROM tags NOT INDEXED GROUP BY key;
     `);
+    storeTagKeyTotals(db, tagKeyTotals(db));
   });
+}
+
+export interface TagKeyTotal {
+  key: string;
+  track_count: number;
+  numeric: number;
+}
+
+/**
+ * Every tag name with its number of songs and whether all its values are numbers. Only reads, so it can run in a
+ * worker (it is the slow part of a full recount: about 9 s for 13M tags).
+ */
+export function tagKeyTotals(db: DB): TagKeyTotal[] {
+  // NOT INDEXED: reading the table in order is much faster than through an index here (9 s instead of 60 s for 13M
+  // tags), because the index lacks num and would need a lookup per row.
+  return db
+    .prepare('SELECT key, count(DISTINCT track_id) AS track_count, sum(num IS NULL) = 0 AS numeric FROM tags NOT INDEXED GROUP BY key')
+    .all() as unknown as TagKeyTotal[];
+}
+
+function storeTagKeyTotals(db: DB, totals: TagKeyTotal[]): void {
+  db.exec('DELETE FROM tag_keys');
+  const insert = db.prepare('INSERT INTO tag_keys(key, track_count, numeric) VALUES (?, ?, ?)');
+  for (const t of totals) insert.run(t.key, t.track_count, t.numeric);
+}
+
+/**
+ * rebuildAggregates without holding up other requests (full rescans): albums are recounted in chunks, and the tag
+ * names are counted by `countTagKeys` (in a worker when there is one) before the result is stored in one short
+ * transaction. Changes made meanwhile are not counted, so the caller runs it when no edit can run (after a scan).
+ */
+export async function rebuildAggregatesInChunks(db: DB, countTagKeys: () => Promise<TagKeyTotal[]>): Promise<void> {
+  const changes = new AggregateChanges();
+  for (const { id } of db.prepare('SELECT id FROM albums').all() as { id: number }[]) changes.albums.add(id);
+  await applyAggregateChangesInChunks(db, changes);
+  const totals = await countTagKeys();
+  transaction(db, () => storeTagKeyTotals(db, totals));
 }
 
 /**

@@ -337,9 +337,11 @@ if (urlToken) {
 }
 const token = sessionStorage.getItem(TOKEN_KEY) ?? '';
 
-async function request<T>(method: string, url: string, body?: unknown): Promise<T> {
+/** `signal` cancels the request when its answer is no longer needed; the core then drops the work behind it. */
+async function request<T>(method: string, url: string, body?: unknown, signal?: AbortSignal): Promise<T> {
   const res = await fetch(url, {
     method,
+    signal,
     headers: { ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}), ...(token ? { 'x-mla-token': token } : {}) },
     body: body !== undefined ? JSON.stringify(body) : undefined,
   });
@@ -352,10 +354,14 @@ async function request<T>(method: string, url: string, body?: unknown): Promise<
 
 const withToken = (url: string) => (token ? `${url}?token=${encodeURIComponent(token)}` : url);
 
+/** Whether an error only says that a request was cancelled because its answer was no longer needed. */
+export const isAborted = (err: unknown) => err instanceof DOMException && err.name === 'AbortError';
+
 export const api = {
-  search: (req: SearchRequest) => request<SearchResponse>('POST', '/api/search', req),
+  search: (req: SearchRequest, signal?: AbortSignal) => request<SearchResponse>('POST', '/api/search', req, signal),
   /** Number of matching songs and albums (for searches made with counts: false). */
-  searchCounts: (req: SearchRequest) => request<{ songs?: number; albums?: number }>('POST', '/api/search/counts', req),
+  searchCounts: (req: SearchRequest, signal?: AbortSignal) =>
+    request<{ songs?: number; albums?: number }>('POST', '/api/search/counts', req, signal),
   /** Ids of every matching song, up to the edit limit. */
   searchIds: (req: SearchRequest) => request<{ ids: number[]; total: number }>('POST', '/api/search/ids', req),
   tags: () => request<{ keys: TagKey[]; filterKeys: string[] }>('GET', '/api/tags'),
@@ -363,15 +369,16 @@ export const api = {
   trackTagValues: (ids: number[], keys: string[]) =>
     request<{ values: Record<number, Record<string, string[]>> }>('POST', '/api/tracks/tag-values', { ids, keys }),
   /** A tag's values counted within a search (its text and other filters). */
-  tagValuesIn: (key: string, scope: SearchScope, prefix: string, sort: ValueSort, dir: SortDir) =>
+  tagValuesIn: (key: string, scope: SearchScope, prefix: string, sort: ValueSort, dir: SortDir, signal?: AbortSignal) =>
     request<{ values: { value: string; count: number }[]; range: { min: number | null; max: number | null } }>(
       'POST',
       `/api/tags/${encodeURIComponent(key)}/values`,
       { ...scope, prefix, limit: 200, sort, dir },
+      signal,
     ),
   /** Songs without a tag, within a search. */
-  blankIn: (key: string, scope: SearchScope) =>
-    request<{ blank: number }>('POST', `/api/tags/${encodeURIComponent(key)}/blank`, scope),
+  blankIn: (key: string, scope: SearchScope, signal?: AbortSignal) =>
+    request<{ blank: number }>('POST', `/api/tags/${encodeURIComponent(key)}/blank`, scope, signal),
   /** The library folders, or the folders inside `parent`. */
   folderTree: (parent?: string) =>
     request<{ folders: FolderNode[] }>('GET', `/api/folder-tree${parent === undefined ? '' : `?parent=${encodeURIComponent(parent)}`}`),

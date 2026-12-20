@@ -1,14 +1,12 @@
 // Search, its counts, the tag list and the values of each filter.
+// The searches run in read workers (read-pool.ts) and are dropped when the UI no longer waits for them.
 import type { FastifyInstance } from 'fastify';
 import { setSetting } from '../db.js';
 import { MAX_FILES_PER_EDIT } from '../edits.js';
-import {
-  blankCount, getFilterKeys, listTagKeys, numericRange, search, searchCounts, searchTrackIds, tagValues, trackTagValues,
-  type SearchRequest, type SearchScope, type SortDir, type ValueSort,
-} from '../search.js';
-import { MAX_SONG_COLUMNS, SONG_SORT, type RouteContext } from './context.js';
+import { getFilterKeys, listTagKeys, type SearchRequest, type SearchScope, type SortDir, type ValueSort } from '../search.js';
+import { MAX_SONG_COLUMNS, SONG_SORT, untilClosed, type RouteContext } from './context.js';
 
-export function searchRoutes(app: FastifyInstance, { db }: RouteContext): void {
+export function searchRoutes(app: FastifyInstance, { db, reads }: RouteContext): void {
   const searchBody = {
     type: 'object',
     properties: {
@@ -37,11 +35,13 @@ export function searchRoutes(app: FastifyInstance, { db }: RouteContext): void {
       },
     },
   } as const;
-  app.post<{ Body: SearchRequest }>('/api/search', { schema: { body: searchBody } }, async (req) => search(db, req.body ?? {}));
+  app.post<{ Body: SearchRequest }>('/api/search', { schema: { body: searchBody } }, async (req, reply) =>
+    reads.run('search', [req.body ?? {}], untilClosed(reply)),
+  );
 
   // Number of matching songs and albums, asked for after the first page (search with counts: false).
-  app.post<{ Body: SearchRequest }>('/api/search/counts', { schema: { body: searchBody } }, async (req) =>
-    searchCounts(db, req.body ?? {}),
+  app.post<{ Body: SearchRequest }>('/api/search/counts', { schema: { body: searchBody } }, async (req, reply) =>
+    reads.run('searchCounts', [req.body ?? {}], untilClosed(reply)),
   );
 
   // Values of any tags for the songs shown in the song list (tag columns, BL-5).
@@ -60,12 +60,12 @@ export function searchRoutes(app: FastifyInstance, { db }: RouteContext): void {
         },
       },
     },
-    async (req) => ({ values: trackTagValues(db, req.body.ids, req.body.keys) }),
+    async (req, reply) => ({ values: await reads.run('trackTagValues', [req.body.ids, req.body.keys], untilClosed(reply)) }),
   );
 
   // Ids of every matching song (up to the edit limit), to open search results in the table editor.
-  app.post<{ Body: SearchRequest }>('/api/search/ids', { schema: { body: searchBody } }, async (req) =>
-    searchTrackIds(db, req.body ?? {}, MAX_FILES_PER_EDIT),
+  app.post<{ Body: SearchRequest }>('/api/search/ids', { schema: { body: searchBody } }, async (req, reply) =>
+    reads.run('searchTrackIds', [req.body ?? {}, MAX_FILES_PER_EDIT], untilClosed(reply)),
   );
 
   app.get('/api/tags', async () => ({ keys: listTagKeys(db), filterKeys: getFilterKeys(db) }));
@@ -85,11 +85,16 @@ export function searchRoutes(app: FastifyInstance, { db }: RouteContext): void {
         },
       },
     },
-    async (req) => ({
-      values: tagValues(db, req.params.key, req.query.prefix ?? '', req.query.limit ?? 100, req.query.sort, req.query.dir),
-      blank: blankCount(db, req.params.key),
-      range: numericRange(db, req.params.key),
-    }),
+    async (req, reply) => {
+      const { key } = req.params;
+      const signal = untilClosed(reply);
+      const [values, blank, range] = await Promise.all([
+        reads.run('tagValues', [key, req.query.prefix ?? '', req.query.limit ?? 100, req.query.sort, req.query.dir], signal),
+        reads.run('blankCount', [key], signal),
+        reads.run('numericRange', [key], signal),
+      ]);
+      return { values, blank, range };
+    },
   );
 
   // The same within a search (its text and other filters), for a filter that is opened. The Blank count comes in its
@@ -107,15 +112,17 @@ export function searchRoutes(app: FastifyInstance, { db }: RouteContext): void {
     },
   } as const;
   type ScopedBody = SearchScope & { prefix?: string; limit?: number; sort?: ValueSort; dir?: SortDir };
-  app.post<{ Params: { key: string }; Body: ScopedBody }>('/api/tags/:key/values', { schema: { body: scopedBody } }, async (req) => {
+  app.post<{ Params: { key: string }; Body: ScopedBody }>('/api/tags/:key/values', { schema: { body: scopedBody } }, async (req, reply) => {
     const { prefix, limit, sort, dir, q, filters } = req.body ?? {};
-    return {
-      values: tagValues(db, req.params.key, prefix ?? '', limit ?? 100, sort, dir, { q, filters }),
-      range: numericRange(db, req.params.key),
-    };
+    const signal = untilClosed(reply);
+    const [values, range] = await Promise.all([
+      reads.run('tagValues', [req.params.key, prefix ?? '', limit ?? 100, sort, dir, { q, filters }], signal),
+      reads.run('numericRange', [req.params.key], signal),
+    ]);
+    return { values, range };
   });
-  app.post<{ Params: { key: string }; Body: ScopedBody }>('/api/tags/:key/blank', { schema: { body: scopedBody } }, async (req) => ({
-    blank: blankCount(db, req.params.key, { q: req.body?.q, filters: req.body?.filters }),
+  app.post<{ Params: { key: string }; Body: ScopedBody }>('/api/tags/:key/blank', { schema: { body: scopedBody } }, async (req, reply) => ({
+    blank: await reads.run('blankCount', [req.params.key, { q: req.body?.q, filters: req.body?.filters }], untilClosed(reply)),
   }));
 
   app.put<{ Body: { filterKeys: string[] } }>(

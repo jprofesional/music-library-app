@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { api, type AlbumSortKey, type ResultType, type SearchResponse, type TagFilter, type TagKey } from '../api';
+import { api, isAborted, type AlbumSortKey, type ResultType, type SearchResponse, type TagFilter, type TagKey } from '../api';
 import { useApp } from '../app-context';
 import { errorMessage } from '../i18n/errors';
 import { useNumberFormat } from '../i18n/format';
@@ -43,25 +43,30 @@ export function SearchView() {
 
   useEffect(() => {
     const id = ++reqId.current;
+    // Typing or changing a filter cancels the requests of the previous search, so the core drops that work.
+    const outdated = new AbortController();
     setLoading(true);
     const timer = setTimeout(async () => {
       try {
-        const r = await api.search({ q, filters, types, sort, songSort, limit: PAGE, counts: false });
+        const r = await api.search({ q, filters, types, sort, songSort, limit: PAGE, counts: false }, outdated.signal);
         if (id !== reqId.current) return;
         setRes(r);
         setCounts(null);
         setError(null);
         setLoading(false);
-        const c = await api.searchCounts({ q, filters, types });
+        const c = await api.searchCounts({ q, filters, types }, outdated.signal);
         if (id === reqId.current) setCounts(c);
       } catch (e) {
-        if (id === reqId.current) {
+        if (id === reqId.current && !isAborted(e)) {
           setError(e);
           setLoading(false);
         }
       }
     }, 200);
-    return () => clearTimeout(timer);
+    return () => {
+      clearTimeout(timer);
+      outdated.abort();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [q, filters, types, sort, songSort.key, songSort.dir, libraryVersion]);
 

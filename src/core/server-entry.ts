@@ -13,6 +13,7 @@
 //   MLA_MUSIC_DIRS  comma-separated folders added to the library at startup
 //   MLA_SCAN_ON_START  if "1", run an incremental scan at startup
 //   MLA_READ_ONLY   if "1", metadata editing is turned off (music files are never changed)
+//   MLA_READ_WORKERS  worker threads for searches (default 2; 0 = searches run on the main thread)
 import { fileURLToPath } from 'node:url';
 import { dirname, join, resolve } from 'node:path';
 import { existsSync } from 'node:fs';
@@ -23,7 +24,8 @@ import { createApp } from './server.js';
 const here = dirname(fileURLToPath(import.meta.url));
 const env = process.env;
 
-const db = openDatabase(resolve(env.MLA_DB ?? 'data/library.db'));
+const dbPath = resolve(env.MLA_DB ?? 'data/library.db');
+const db = openDatabase(dbPath);
 for (const dir of (env.MLA_MUSIC_DIRS ?? '').split(',').map((d) => d.trim()).filter(Boolean)) {
   if (existsSync(dir)) addFolder(db, dir);
   else console.warn(`MLA_MUSIC_DIRS: folder not found, skipped: ${dir}`);
@@ -36,6 +38,8 @@ const uiDir = env.MLA_UI_DIR ?? [join(here, '../ui'), resolve('dist/ui')].find((
 let allowedHosts: string[] | undefined;
 const { app, scanner } = createApp({
   db,
+  dbPath,
+  readWorkers: env.MLA_READ_WORKERS ? Number(env.MLA_READ_WORKERS) : undefined,
   uiDir,
   token: env.MLA_TOKEN || undefined,
   get allowedHosts() {

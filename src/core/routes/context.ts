@@ -1,7 +1,9 @@
 // What the route modules share: the services they use and the JSON schemas several of them need.
+import type { FastifyReply } from 'fastify';
 import type { DB } from '../db.js';
 import type { EditService } from '../edits.js';
 import type { LookupService } from '../lookup.js';
+import type { ReadPool } from '../read-pool.js';
 import { MBID } from '../musicbrainz.js';
 import type { Scanner } from '../scanner.js';
 import { SONG_SORT_KEYS, TAG_COLUMN_PREFIX } from '../search.js';
@@ -11,6 +13,20 @@ export interface RouteContext {
   scanner: Scanner;
   edits: EditService;
   lookup: LookupService;
+  /** The slow reads (searches, filter values), run in worker threads. */
+  reads: ReadPool;
+}
+
+/**
+ * A signal that fires when the client stops waiting for this response (e.g. the UI moved on to a newer search), so
+ * the read behind it can be dropped.
+ */
+export function untilClosed(reply: FastifyReply): AbortSignal {
+  const controller = new AbortController();
+  reply.raw.once('close', () => {
+    if (!reply.raw.writableFinished) controller.abort();
+  });
+  return controller.signal;
 }
 
 export const idParam = { type: 'object', properties: { id: { type: 'integer' } }, required: ['id'] } as const;

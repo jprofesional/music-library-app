@@ -20,6 +20,15 @@ await build({
   define: { 'process.env.MLA_APP_VERSION': JSON.stringify(version) },
 });
 
+// Worker thread for the core's searches (src/core/read-pool.ts), loaded from next to server.js.
+await build({
+  ...common,
+  entryPoints: ['src/core/read-worker.ts'],
+  outfile: 'dist/core/read-worker.js',
+  format: 'esm',
+  packages: 'external',
+});
+
 await build({
   ...common,
   entryPoints: ['src/electron/main.ts'],

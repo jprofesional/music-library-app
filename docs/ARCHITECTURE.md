@@ -56,7 +56,13 @@ Logic that can be tested without a browser lives in plain modules next to the co
   `folders` and `dirs` (the folder filter, ADR-6), `playlists`, `settings`, and the edit history.
 - **Settings:** WAL mode (readers don't wait for the writer), `synchronous = NORMAL`, foreign keys on.
 - **Synchronous API:** `node:sqlite` runs each query on the calling thread. While a query runs, the core answers
-  nothing else. This is the main cause of the "frozen" moments measured in [section 5](#5-performance).
+  nothing else. This was the main cause of the "frozen" moments measured in [section 5](#5-performance).
+- **Read workers** (`read-pool.ts`, `read-worker.ts`, `reads.ts`): the slow reads (search, counts, filter values,
+  Blank, folder tree, the tag-name count of a full recount) run in 2 worker threads (`MLA_READ_WORKERS`), each with
+  its own read-only connection; WAL lets them read while the main thread writes. A read the UI no longer waits for
+  (its request was cancelled) is dropped: taken out of the queue, or its worker is stopped and replaced. With an
+  in-memory database (tests), or if the workers keep failing to start, the reads run on the main connection. In the
+  packaged app the worker file is unpacked next to the asar archive.
 
 ### 3.2 Scanning and indexing
 
@@ -138,13 +144,17 @@ Each step is measured with the benchmark and kept only if it helps:
    of the current search, and `POST /api/tags/:key/blank` its Blank count, in a second request because it is slower.
    The filter's own selection is left out of the scope. The Folder filter's counts are not scoped yet.
 3. **Database reads off the core's main thread:** a small pool of worker threads for searches, so they never wait for
-   a scan or an edit, and outdated searches can be dropped.
+   a scan or an edit, and outdated searches can be dropped. Done (see 3.1). On the 1M library, with nine slow requests
+   running at once (Blank counts, counts, filter values), a tiny request waited up to 3–5 s with the reads on the main
+   thread, and at most 4 ms with 2 workers; the nine took about as long in total. The slow part of a full recount (the
+   tag-name count) runs in a worker too, and its albums are recounted in chunks, so a full rescan no longer stops the
+   app for 17 s at the end.
 4. **Long jobs in chunks:** full recalculations and folder removals split into smaller transactions.
    Done: normal scans now update the totals only for the songs they added, changed or removed, as edits do, and
    recount albums 2,000 at a time with a pause in between (every album of a 1M library: 5 s, no pause longer than
    137 ms). A full rescan still recalculates everything, which also corrects any drift; that recalculation itself went
    from 63 s to 17 s by reading the tags table in order (`NOT INDEXED`) instead of through an index. Removing a library
-   folder still runs in one transaction; it moves to the background with step 3.
+   folder still runs in one transaction on the main thread (one delete statement for all its songs).
 5. **SQLite settings:** `cache_size`, `mmap_size`, `PRAGMA optimize`.
 
 **Query statistics (found while measuring step 5):** the app never ran `ANALYZE`, so SQLite had no statistics about
@@ -154,7 +164,8 @@ enough here: they make every tag name look rare, and text search took 11 s. So t
 100,000 songs, 16–33 s at 1M):
 - at the end of a scan, when there are no statistics yet or a tenth of the songs or more changed;
 - when a database without statistics is opened, if it has up to 50,000 songs. Larger ones wait for their next scan;
-  once searches run in worker threads (step 3), this can run in the background instead.
+  running it in the background would need a worker with a write connection, which would hold the database's write
+  lock for that long; not done.
 
 Bigger cache and memory-map sizes made no measurable difference and were not kept.
 
@@ -237,7 +248,7 @@ Decided 2026-12-20 (ADR-11). One commit per step:
 | Benchmark script | done |
 | Database: totals only for what changed | done: saving one song 19–35 s → 2 ms at 1M songs |
 | Database: counts in a separate request; filter counts within the search | done |
-| Database: reads in worker threads | |
+| Database: reads in worker threads | done: a tiny request waited up to 3–5 s behind slow searches, now ≤ 4 ms |
 | Database: long jobs in chunks | done: full totals 63 s → 17 s; scans update only what changed, in chunks (longest pause 137 ms at 1M); folder removal not chunked yet |
 | Database: SQLite settings | done: cache and memory-map sizes gave nothing measurable (not kept); query statistics (ANALYZE) added: one search 147 s → 0.3 s at 1M |
 | Split `server.ts` into route files by area | done: `server.ts` 760 → 105 lines, routes in `src/core/routes/` (35–146 lines each) |
