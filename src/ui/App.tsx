@@ -10,7 +10,7 @@ import { ScanButton } from './components/ScanButton';
 import { SearchView } from './components/SearchView';
 import { SettingsView } from './components/SettingsView';
 import { RenameDialog } from './components/RenameDialog';
-import { TableEditor } from './components/TableEditor';
+import { TableEditor } from './components/table-editor/TableEditor';
 import { TagEditor } from './components/TagEditor';
 import { TrackInfo } from './components/TrackInfo';
 import { api } from './api';
