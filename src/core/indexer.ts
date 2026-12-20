@@ -156,10 +156,15 @@ export async function reindexTracks(db: DB, trackIds: number[]): Promise<number[
       failed.push(row.id);
     }
   }
+  storeRereadTracks(db, parsed);
+  return failed;
+}
+
+/** Stores tracks that were read again (by reindexTracks, or by the benchmark) and refreshes albums and tag lists. */
+export function storeRereadTracks(db: DB, parsed: (ParsedFile & { scanId: number })[]): void {
   const indexer = new TrackIndexer(db);
   transaction(db, () => {
     for (const p of parsed) indexer.write(p, p.scanId);
   });
   rebuildAggregates(db);
-  return failed;
 }

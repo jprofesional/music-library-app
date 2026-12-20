@@ -189,7 +189,7 @@ Decided 2026-12-20 (ADR-11). One commit per step:
 |---|---|
 | Docker test version reachable only from the same computer (security fix, separate PR) | done |
 | This document | done |
-| Benchmark script | |
+| Benchmark script | done |
 | Database: totals only for what changed | |
 | Database: counts in a separate request | |
 | Database: reads in worker threads | |
