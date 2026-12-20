@@ -34,6 +34,11 @@ Features to discuss and possibly add. An item here is an idea, not a commitment.
 | [BL-22](#bl-22-languages-of-the-app) | Languages of the app | English and Spanish: accepted (FR-30 to FR-32) · new languages: idea | – |
 | [BL-23](#bl-23-review-the-apps-architecture) | Review the app's architecture | idea | – |
 | [BL-24](#bl-24-evaluate-bun) | Evaluate Bun | idea | BL-23 (maybe) |
+| [BL-25](#bl-25-instructions-for-using-the-app) | Instructions for using the app | idea | – |
+| [BL-26](#bl-26-accessibility-options) | Accessibility options | idea | – |
+| [BL-27](#bl-27-advanced-player-mode) | Advanced player mode | idea | – |
+| [BL-28](#bl-28-connections-with-radio-station-software) | Connections with radio station software (investigate) | idea | – |
+| [BL-29](#bl-29-manage-custom-tags-create-rename-delete) | Manage custom tags (create, rename, delete) | idea | BL-10 (maybe) |
 
 ---
 
@@ -740,3 +745,114 @@ using it, for all or part of the project, would help, and what it would cost.
 - **What it costs:** another tool for contributors to install, CI and release workflow changes, Dependabot support,
   and how mature and well maintained Bun is compared with Node and npm.
 - **Licenses (BL-17):** Bun's license and those of anything it would bring in.
+
+## BL-25: Instructions for using the app
+
+**Status:** idea · **Added:** 2026-12-19
+
+The [README](../README.md) explains how to install, build and test the app, but there are no instructions for people
+who use it: adding music folders, searching and filtering, playing, playlists, editing tags (single songs, the table
+editor, online lookup), undoing edits and the settings.
+
+**Questions to discuss:**
+- **Where:** a user guide in the repository (e.g. `docs/USER_GUIDE.md`), a page on a project website, help inside the
+  app (a Help section or page, linked from the About section, BL-21), or several of these?
+- **Inside the app:** short hints where they are needed (tooltips, empty states such as "no music folders yet",
+  a first-run tour), or only a link to the guide? Help inside the app must work offline and send nothing (the app
+  makes no network connections that are not turned on, see [PRIVACY.md](../PRIVACY.md)).
+- **What it covers:** a quick start, then a section per feature? Also troubleshooting (a scan that misses files,
+  read-only files, the warnings shown for unsigned installers) and where the app keeps its data.
+- **Pictures:** screenshots or short recordings? They go out of date as the app changes, and need one set per
+  language and maybe per color scheme (BL-8).
+- **Languages:** English and Spanish like the app, and later the languages of BL-22?
+- **Keeping it current:** every change users notice already gets a CHANGELOG line; should it also update the guide in
+  the same change?
+
+## BL-26: Accessibility options
+
+**Status:** idea · **Added:** 2026-12-20
+
+Make sure everyone can use the app, including people who use a screen reader, only a keyboard, large text or high
+contrast, and add settings where the system's own options are not enough. Some pieces are already in other items:
+high contrast in the color schemes (BL-8) and keyboard access to the Settings sections (BL-9).
+
+**Questions to discuss:**
+- **Target:** follow a standard such as WCAG 2.2 level AA, and check it with automated tests (e.g. axe) plus manual
+  checks with VoiceOver (macOS), NVDA or Narrator (Windows) and Orca (Linux)?
+- **Settings to add:** text size or zoom, reduced motion, a high-contrast scheme, larger click targets, always-visible
+  keyboard focus? Which ones should simply follow the operating system's settings?
+- **Keyboard:** every action reachable without a mouse (song list, filters, table editor, player, drag-and-drop
+  alternatives for reordering the queue and columns), and keyboard shortcuts that can be listed and maybe changed.
+- **Screen readers:** announcements for the current song, scan progress, saved edits and errors; labels for icon
+  buttons; the song list and table editor read as tables.
+- **Colour:** nothing shown by colour alone (changed cells, lookup suggestions, locks in BL-10), and colour-blind-safe
+  presets for the accent colour.
+- **Review first:** an audit of today's app to list the problems, before new options are chosen?
+
+## BL-27: Advanced player mode
+
+**Status:** idea · **Added:** 2026-12-20
+
+Today the player plays, pauses and stops, with a play queue (FR-20 to FR-22). An advanced mode would add features for
+people who want more control over playback, while the simple player stays the default.
+
+**Questions to discuss:**
+- **Who it is for:** careful listening at home, DJs, radio presenters (see BL-28)? The answer decides the features.
+- **Features to consider:**
+  - gapless playback and crossfade between songs;
+  - volume levelling with ReplayGain tags (by song or by album), and an equalizer;
+  - a waveform or seek bar with cue points, A-B loop, playback speed;
+  - a second audio output to pre-listen ("cue") on headphones while the main output plays;
+  - shuffle and repeat modes, "stop after this song", play history;
+  - choosing the audio output device, and exclusive or bit-perfect output.
+- **What is possible:** the UI plays songs with a plain HTML audio element. Crossfade, levelling and an equalizer
+  can be built with Web Audio; some features (bit-perfect output, some devices, certain formats) may need native code,
+  which affects ADR-1 and BL-23.
+- **How it is switched on:** a setting, a separate "advanced" view of the player, or features turned on one by one?
+- **Tags it may write:** ReplayGain values or cue points saved in the files, or kept only in the app's database
+  (files change only when the user saves, NFR-5)?
+
+## BL-28: Connections with radio station software
+
+**Status:** idea (to investigate) · **Added:** 2026-12-20
+
+Find out whether the app could work alongside radio station software (playout and automation systems such as RadioDJ,
+Rivendell, mAirList, ZaraRadio, or streaming servers such as AzuraCast and Icecast), and what would be useful. This item
+is a study first; anything to build gets its own item.
+
+**Questions to discuss:**
+- **Which programs:** which ones are used by the people this is for, and on which systems? Free and open-source ones
+  first (NFR-1)?
+- **What kind of connection:**
+  - preparing music: tagging and cleaning files that the playout software then reads (does it need special tags, such
+    as intro/outro times, cue points, categories, energy or tempo?);
+  - exchanging playlists and logs (M3U, XML or the program's own format), both ways;
+  - reading the playout program's database or library, to search and tag what it plays;
+  - "now playing" information, or controlling the playout software from the app.
+- **Privacy and security:** any network connection is off by default, explained in [PRIVACY.md](../PRIVACY.md) and
+  approved first. Writing into another program's database or files needs strong safeguards (BL-10).
+- **Formats and licenses:** are the programs' file formats and databases documented and free to use (BL-17)?
+- **Related:** advanced player features for presenters (BL-27), shared playlists (BL-3).
+
+## BL-29: Manage custom tags (create, rename, delete)
+
+**Status:** idea · **Added:** 2026-12-20 · **Depends on:** BL-10 (maybe)
+
+Today every tag in the files is read and searchable (FR-3, FR-13), and any field of a song can be edited, custom ones
+included (FR-42). What is missing is a place to manage custom tags as a whole: see which ones exist in the library and
+create, rename or delete them across many songs at once.
+
+**Questions to discuss:**
+- **What a custom tag is:** a field written in the files (ID3 `TXXX`, a Vorbis comment, an MP4 freeform atom), a value
+  kept only in the app's database (e.g. personal ratings or categories that never touch the files), or both?
+- **The operations:**
+  - **list:** every custom tag in the library, with the number of songs that have it;
+  - **create:** define a new tag, maybe with a type (text, number, date, yes/no, a fixed list of values) and a
+    translated display name, so it can be a filter, a column (FR-65) and a field in the editors;
+  - **rename:** change a tag's name in every file that has it (e.g. `MOOD` to `Mood`, or merging two spellings);
+  - **delete:** remove the tag from every file, or only hide it in the app.
+- **Safety:** renaming or deleting can change thousands of files. A preview with the number of files, the edit history
+  and undo (FR-45), respecting locks (BL-10) and read-only files.
+- **Formats:** how a custom name is written in each format, and what happens with names a format can't store.
+- **Speed:** listing tags and changing them across millions of songs (NFR-4).
+- **Where:** a section in Settings, or a tag manager page of its own?
