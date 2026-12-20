@@ -14,6 +14,11 @@ How to keep it (see also [Installers and releases](README.md#installers-and-rele
 
 ## Unreleased
 
+### Changed
+
+- **Faster saves on large libraries:** saving tags, renaming files or undoing an edit no longer recounts every album
+  and tag in the library. With a million songs, the app used to stop answering for 20 seconds or more after each save.
+
 ## 1.0.0 - 2026-12-16
 
 ### Added

@@ -4,8 +4,8 @@ import { stat } from 'node:fs/promises';
 import { basename, relative } from 'node:path';
 import type { StatementSync } from 'node:sqlite';
 import { transaction, type DB } from './db.js';
-import { albumKey, rebuildAggregates } from './library.js';
-import { readMetadata, searchText, type ExtractedMetadata } from './metadata.js';
+import { AggregateChanges, albumKey, applyAggregateChanges } from './library.js';
+import { readMetadata, searchText, type ExtractedMetadata, type TagValue } from './metadata.js';
 
 export interface ParsedFile {
   path: string;
@@ -32,7 +32,11 @@ export class TrackIndexer {
   private readonly touchTrack: StatementSync;
   private readonly albumCache = new Map<string, number>();
 
-  constructor(db: DB) {
+  /**
+   * @param changes when given, collects the albums and tag names that each write changes, so their totals can be
+   *   updated afterwards with applyAggregateChanges (used for edits; a scan recalculates everything at the end).
+   */
+  constructor(db: DB, private readonly changes?: AggregateChanges) {
     this.insertTrack = db.prepare(`
       INSERT INTO tracks(folder_id, path, rel_path, filename, size, mtime, format, duration, bitrate, title, artist,
         album, album_artist, album_id, track_no, disc_no, year, genre, scan_id, error, added_at)
@@ -56,18 +60,21 @@ export class TrackIndexer {
     this.touchTrack = db.prepare('UPDATE tracks SET size=$size, mtime=$mtime, scan_id=$scan_id WHERE id = $id');
   }
 
-  /** Whether the stored track already has these values and tags (size, date and scan id aside). */
-  private isStored(id: number, params: Record<string, unknown>, tags: { key: string; value: string; num?: number | null }[]): boolean {
+  /** The stored track and its tags, or null if there is no such track. */
+  private stored(id: number): { row: Record<string, unknown>; tags: TagValue[] } | null {
     const row = this.storedTrack.get(id) as Record<string, unknown> | undefined;
-    if (!row) return false;
+    return row ? { row, tags: this.storedTags.all(id) as unknown as TagValue[] } : null;
+  }
+
+  /** Whether the stored track already has these values and tags (size, date and scan id aside). */
+  private static isSame(stored: { row: Record<string, unknown>; tags: TagValue[] }, params: Record<string, unknown>, tags: TagValue[]): boolean {
     for (const [k, v] of Object.entries(params)) {
       if (k === 'scan_id' || k === 'size' || k === 'mtime') continue;
-      if ((row[k] ?? null) !== (v ?? null)) return false;
+      if ((stored.row[k] ?? null) !== (v ?? null)) return false;
     }
-    const stored = this.storedTags.all(id) as { key: string; value: string; num: number | null }[];
     return (
-      stored.length === tags.length &&
-      stored.every((s, i) => s.key === tags[i].key && s.value === tags[i].value && s.num === (tags[i].num ?? null))
+      stored.tags.length === tags.length &&
+      stored.tags.every((s, i) => s.key === tags[i].key && s.value === tags[i].value && s.num === (tags[i].num ?? null))
     );
   }
 
@@ -100,12 +107,15 @@ export class TrackIndexer {
     const tags = m?.tags ?? [];
     let id: number;
     let result: 'added' | 'updated';
+    let before: { albumId: number | null; tags: TagValue[] } | null = null;
     if (p.existingId !== null) {
       id = p.existingId;
-      if (this.isStored(id, params, tags)) {
+      const stored = this.stored(id);
+      if (stored && TrackIndexer.isSame(stored, params, tags)) {
         this.touchTrack.run({ id, size: p.size, mtime: p.mtime, scan_id: scanId });
         return 'unchanged';
       }
+      if (stored) before = { albumId: (stored.row.album_id as number | null) ?? null, tags: stored.tags };
       this.updateTrack.run({ ...params, id });
       this.deleteTags.run(id);
       this.deleteFts.run(id);
@@ -116,6 +126,7 @@ export class TrackIndexer {
     }
     for (const t of tags) this.insertTag.run(id, t.key, t.value, t.num);
     this.insertFts.run(id, searchText(p.relPath, tags));
+    this.changes?.record(before, { albumId: params.album_id, tags });
     return result;
   }
 }
@@ -160,11 +171,15 @@ export async function reindexTracks(db: DB, trackIds: number[]): Promise<number[
   return failed;
 }
 
-/** Stores tracks that were read again (by reindexTracks, or by the benchmark) and refreshes albums and tag lists. */
+/**
+ * Stores tracks that were read again (by reindexTracks, or by the benchmark) and updates the totals of the albums and
+ * tag names they touch, in the same transaction. Only those are recalculated, not the whole library (NFR-12).
+ */
 export function storeRereadTracks(db: DB, parsed: (ParsedFile & { scanId: number })[]): void {
-  const indexer = new TrackIndexer(db);
+  const changes = new AggregateChanges();
+  const indexer = new TrackIndexer(db, changes);
   transaction(db, () => {
     for (const p of parsed) indexer.write(p, p.scanId);
+    applyAggregateChanges(db, changes);
   });
-  rebuildAggregates(db);
 }

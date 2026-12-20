@@ -190,7 +190,7 @@ Decided 2026-12-20 (ADR-11). One commit per step:
 | Docker test version reachable only from the same computer (security fix, separate PR) | done |
 | This document | done |
 | Benchmark script | done |
-| Database: totals only for what changed | |
+| Database: totals only for what changed | done: saving one song 19–35 s → 2 ms at 1M songs |
 | Database: counts in a separate request | |
 | Database: reads in worker threads | |
 | Database: long jobs in chunks | |
