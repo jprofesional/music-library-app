@@ -3,16 +3,15 @@
 // the ⋯ button) for the column menu. One layout is shared by every list; album pages leave out the Album column.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { api, DEFAULT_SONG_COLUMNS, displayTitle, formatDuration, type SongColumn, type SongSort, type Track } from '../api';
-import { useApp } from '../app-context';
-import { tagLabel } from '../i18n/tagLabel';
-import { usePlayer } from '../player';
-import {
-  BUILT_IN_COLUMNS, isTagColumn, MAX_COLUMNS, MIN_WIDTH, moveColumn, nextSort, NUMERIC_COLUMNS, setWidth, sortTracks, tagColumn,
-  tagKeyOf, toggleColumn, type TagValues,
-} from '../song-columns';
-import { AddToPlaylist } from './common';
-import { AddQueueIcon, CloseIcon, DownIcon, EditIcon, InfoIcon, PlayIcon, RenameIcon, TableIcon, TrashIcon, UpIcon } from './icons';
+import { api, DEFAULT_SONG_COLUMNS, displayTitle, formatDuration, type SongColumn, type SongSort, type Track } from '../../api';
+import { useApp } from '../../app-context';
+import { tagLabel } from '../../i18n/tagLabel';
+import { usePlayer } from '../../player';
+import { isTagColumn, nextSort, NUMERIC_COLUMNS, setWidth, sortTracks, tagKeyOf, type TagValues } from '../../song-columns';
+import { AddToPlaylist } from '../common';
+import { AddQueueIcon, CloseIcon, DownIcon, EditIcon, InfoIcon, PlayIcon, RenameIcon, TableIcon, TrashIcon, UpIcon } from '../icons';
+import { ColumnMenu } from './ColumnMenu';
+import { useColumnDrag } from './useColumnDrag';
 
 interface Props {
   tracks: Track[];
@@ -42,8 +41,6 @@ export function SongTable({ tracks, showAlbum = true, showTrackNo = false, sort,
     return shown.length ? shown : [{ id: 'title', width: null }];
   }, [saved, showAlbum]);
   const saveColumns = (next: SongColumn[]) => saveUi({ songColumns: next });
-  const [liveWidth, setLiveWidth] = useState<{ id: string; width: number } | null>(null);
-  const [drag, setDrag] = useState<{ from: number; to: number } | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
 
   // Values of tag columns, fetched for the listed songs.
@@ -111,60 +108,7 @@ export function SongTable({ tracks, showAlbum = true, showTrackNo = false, sort,
 
   // --- Header interactions -------------------------------------------------------------------------
   const label = (id: string) => (isTagColumn(id) ? tagLabel(tagKeyOf(id)) : t(`table.columns.${id}` as 'table.columns.title'));
-  const startResize = (e: React.MouseEvent, col: SongColumn) => {
-    e.preventDefault();
-    e.stopPropagation();
-    const th = (e.currentTarget as HTMLElement).parentElement!;
-    const startX = e.clientX;
-    const startW = th.getBoundingClientRect().width;
-    let width = startW;
-    const move = (ev: MouseEvent) => {
-      width = Math.max(MIN_WIDTH, startW + ev.clientX - startX);
-      setLiveWidth({ id: col.id, width });
-    };
-    const up = () => {
-      window.removeEventListener('mousemove', move);
-      window.removeEventListener('mouseup', up);
-      setLiveWidth(null);
-      if (Math.abs(width - startW) >= 2) saveColumns(setWidth(saved, col.id, width));
-    };
-    window.addEventListener('mousemove', move);
-    window.addEventListener('mouseup', up);
-  };
-  /** Index in the saved list of a shown column (album pages hide one, so indexes differ). */
-  const savedIndex = (shownIndex: number) =>
-    shownIndex >= columns.length ? saved.length : saved.findIndex((c) => c.id === columns[shownIndex].id);
-  // Dragging a header moves its column (mouse events, like the table editor; a click without moving sorts).
-  const headRow = useRef<HTMLTableRowElement>(null);
-  const dragged = useRef(false);
-  const startMove = (e: React.MouseEvent, from: number) => {
-    if (e.button !== 0) return;
-    e.preventDefault(); // no text selection while dragging
-    const startX = e.clientX;
-    let to: number | null = null;
-    const gapAt = (x: number) => {
-      const heads = [...(headRow.current?.querySelectorAll<HTMLElement>('th.col-head') ?? [])];
-      const i = heads.findIndex((h) => x < h.getBoundingClientRect().left + h.getBoundingClientRect().width / 2);
-      return i < 0 ? heads.length : i;
-    };
-    const move = (ev: MouseEvent) => {
-      if (to === null && Math.abs(ev.clientX - startX) < 6) return;
-      to = gapAt(ev.clientX);
-      dragged.current = true;
-      setDrag({ from, to });
-    };
-    const up = () => {
-      window.removeEventListener('mousemove', move);
-      window.removeEventListener('mouseup', up);
-      setDrag(null);
-      if (to !== null) saveColumns(moveColumn(saved, savedIndex(from), savedIndex(to)));
-      // The click that ends a drag must not also sort.
-      setTimeout(() => (dragged.current = false));
-    };
-    window.addEventListener('mousemove', move);
-    window.addEventListener('mouseup', up);
-  };
-  const widthOf = (c: SongColumn) => (liveWidth?.id === c.id ? liveWidth.width : c.width);
+  const { headRow, drag, dragged, startMove, startResize, widthOf } = useColumnDrag(columns, saved, saveColumns);
   const actionsWidth = (onMove || onRemove ? 190 : 110) + (canEdit ? 30 : 0);
   const minWidth = 34 + 48 + actionsWidth + columns.reduce((n, c) => n + (widthOf(c) ?? 110), 0);
 
@@ -385,124 +329,4 @@ export function SongTable({ tracks, showAlbum = true, showTrackNo = false, sort,
 function sortRows(tracks: Track[], sort: SongSort | null, tags: TagValues) {
   const indexed = tracks.map((track, index) => ({ ...track, __index: index }));
   return sortTracks(indexed, sort, tags).map((tr) => ({ track: tr as Track, index: tr.__index }));
-}
-
-/** Column menu: show, hide and order columns, add any tag as a column, or go back to the default layout. */
-function ColumnMenu({
-  at,
-  columns,
-  label,
-  onChange,
-  onClose,
-  sortedInPage,
-  onClearSort,
-}: {
-  at: { x: number; y: number };
-  columns: SongColumn[];
-  label: (id: string) => string;
-  onChange: (columns: SongColumn[]) => void;
-  onClose: () => void;
-  sortedInPage: boolean;
-  onClearSort: () => void;
-}) {
-  const { t } = useTranslation();
-  const ref = useRef<HTMLDivElement>(null);
-  const [tagKeys, setTagKeys] = useState<{ key: string; label: string }[]>([]);
-  const [newTag, setNewTag] = useState('');
-  const closeRef = useRef(onClose);
-  closeRef.current = onClose;
-
-  useEffect(() => {
-    const onClose = () => closeRef.current();
-    void api.tags().then((r) => setTagKeys(r.keys.map((k) => ({ key: k.key, label: tagLabel(k.key, k.label) }))), () => undefined);
-    const onDown = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && onClose();
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
-    document.addEventListener('mousedown', onDown);
-    document.addEventListener('keydown', onKey);
-    ref.current?.querySelector<HTMLElement>('input:not(:disabled), button:not(:disabled)')?.focus();
-    return () => {
-      document.removeEventListener('mousedown', onDown);
-      document.removeEventListener('keydown', onKey);
-    };
-  }, []);
-
-  // Keep the menu inside the window.
-  const style = { left: Math.max(8, Math.min(at.x - 300, window.innerWidth - 320)), top: Math.max(8, Math.min(at.y, window.innerHeight - 440)) };
-  const shownIds = new Set(columns.map((c) => c.id));
-  const hidden = BUILT_IN_COLUMNS.filter((id) => !shownIds.has(id));
-  const addable = tagKeys.filter((k) => !shownIds.has(tagColumn(k.key)));
-  const addTag = () => {
-    const typed = newTag.trim();
-    const key = tagKeys.find((k) => k.key === typed || k.label === typed)?.key ?? typed;
-    if (!key) return;
-    onChange(toggleColumn(columns, tagColumn(key)));
-    setNewTag('');
-  };
-  const isDefault = JSON.stringify(columns) === JSON.stringify(DEFAULT_SONG_COLUMNS);
-
-  return (
-    <div className="column-menu" ref={ref} style={style} role="dialog" aria-label={t('table.menu.title')}>
-      <div className="muted small upper">{t('table.menu.shown')}</div>
-      <ul>
-        {columns.map((c, i) => (
-          <li key={c.id}>
-            <label className="check-row">
-              <input type="checkbox" checked disabled={columns.length === 1} onChange={() => onChange(toggleColumn(columns, c.id))} />
-              <span className="ellipsis">{label(c.id)}</span>
-            </label>
-            <button className="icon-btn" aria-label={t('table.menu.moveLeft', { column: label(c.id) })} title={t('table.menu.moveLeft', { column: label(c.id) })} disabled={i === 0} onClick={() => onChange(moveColumn(columns, i, i - 1))}>
-              <UpIcon width={16} height={16} />
-            </button>
-            <button className="icon-btn" aria-label={t('table.menu.moveRight', { column: label(c.id) })} title={t('table.menu.moveRight', { column: label(c.id) })} disabled={i === columns.length - 1} onClick={() => onChange(moveColumn(columns, i, i + 2))}>
-              <DownIcon width={16} height={16} />
-            </button>
-          </li>
-        ))}
-      </ul>
-      {hidden.length > 0 && (
-        <>
-          <div className="muted small upper">{t('table.menu.more')}</div>
-          <ul>
-            {hidden.map((id) => (
-              <li key={id}>
-                <label className="check-row">
-                  <input type="checkbox" checked={false} disabled={columns.length >= MAX_COLUMNS} onChange={() => onChange(toggleColumn(columns, id))} />
-                  <span className="ellipsis">{label(id)}</span>
-                </label>
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
-      <form
-        className="inline-form"
-        onSubmit={(e) => {
-          e.preventDefault();
-          addTag();
-        }}
-      >
-        <input list="song-column-tags" value={newTag} onChange={(e) => setNewTag(e.target.value)} placeholder={t('table.menu.addTag')} aria-label={t('table.menu.addTag')} />
-        <datalist id="song-column-tags">
-          {addable.map((k) => (
-            <option key={k.key} value={k.key}>
-              {k.label}
-            </option>
-          ))}
-        </datalist>
-        <button className="btn small" type="submit" disabled={!newTag.trim() || columns.length >= MAX_COLUMNS}>
-          {t('table.menu.add')}
-        </button>
-      </form>
-      <div className="row wrap column-menu-foot">
-        {sortedInPage && (
-          <button className="link-btn" onClick={onClearSort}>
-            {t('table.menu.ownOrder')}
-          </button>
-        )}
-        <button className="link-btn" disabled={isDefault} onClick={() => onChange(DEFAULT_SONG_COLUMNS)}>
-          {t('table.menu.reset')}
-        </button>
-      </div>
-    </div>
-  );
 }

@@ -9,7 +9,7 @@ import { AlbumGrid } from './AlbumGrid';
 import { Empty, Spinner } from './common';
 import { FilterBar } from './FilterBar';
 import { AddQueueIcon, PlayIcon, SearchIcon, TableIcon } from './icons';
-import { SongTable } from './SongTable';
+import { SongTable } from './song-table/SongTable';
 
 const PAGE = 60;
 const ALBUM_SORTS: AlbumSortKey[] = ['artist', 'album', 'year', 'recent'];

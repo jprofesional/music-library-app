@@ -5,7 +5,7 @@ import { useApp } from '../app-context';
 import { usePlayer } from '../player';
 import { Empty } from './common';
 import { AddQueueIcon, ListIcon, PlayIcon, TrashIcon } from './icons';
-import { SongTable } from './SongTable';
+import { SongTable } from './song-table/SongTable';
 
 export function PlaylistView({ id }: { id: number }) {
   const { refreshPlaylists, go, notify, libraryVersion } = useApp();
