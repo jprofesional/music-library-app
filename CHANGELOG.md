@@ -18,6 +18,9 @@ How to keep it (see also [Installers and releases](README.md#installers-and-rele
 
 - **Faster saves on large libraries:** saving tags, renaming files or undoing an edit no longer recounts every album
   and tag in the library. With a million songs, the app used to stop answering for 20 seconds or more after each save.
+- **Faster scans on large libraries:** a scan updates the album and tag counts only for the songs it added, changed or
+  removed, and the app keeps answering while it does. A full rescan still recounts everything, now about four times
+  faster.
 
 ### Fixed
 

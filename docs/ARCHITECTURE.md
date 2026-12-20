@@ -105,7 +105,10 @@ operations. Use it before accepting a new sort, filter, join or database change:
 npx tsx scripts/bench.ts --tracks 1000000 --db /path/to/scratch/bench-1m.db
 ```
 
-The database is kept between runs (building 1M songs takes a few minutes); pass a new path to rebuild it.
+The database is kept between runs (building 1M songs takes a few minutes); pass a new path to rebuild it. Timings
+depend on how much of the database file the operating system keeps in its cache: on a busy computer the same search
+can take ten times longer than on the run before. Compare runs made one after the other, and look for large
+differences.
 
 ### 5.2 Baseline (2026-12-20, before the BL-23 changes)
 
@@ -132,6 +135,11 @@ Each step is measured with the benchmark and kept only if it helps:
 3. **Database reads off the core's main thread:** a small pool of worker threads for searches, so they never wait for
    a scan or an edit, and outdated searches can be dropped.
 4. **Long jobs in chunks:** full recalculations and folder removals split into smaller transactions.
+   Done: normal scans now update the totals only for the songs they added, changed or removed, as edits do, and
+   recount albums 2,000 at a time with a pause in between (every album of a 1M library: 5 s, no pause longer than
+   137 ms). A full rescan still recalculates everything, which also corrects any drift; that recalculation itself went
+   from 63 s to 17 s by reading the tags table in order (`NOT INDEXED`) instead of through an index. Removing a library
+   folder still runs in one transaction; it moves to the background with step 3.
 5. **SQLite settings:** `cache_size`, `mmap_size`, `PRAGMA optimize`.
 
 **Query statistics (found while measuring step 5):** the app never ran `ANALYZE`, so SQLite had no statistics about
@@ -204,7 +212,7 @@ Decided 2026-12-20 (ADR-11). One commit per step:
 | Database: totals only for what changed | done: saving one song 19–35 s → 2 ms at 1M songs |
 | Database: counts in a separate request | |
 | Database: reads in worker threads | |
-| Database: long jobs in chunks | |
+| Database: long jobs in chunks | done: full totals 63 s → 17 s; scans update only what changed, in chunks (longest pause 137 ms at 1M); folder removal not chunked yet |
 | Database: SQLite settings | done: cache and memory-map sizes gave nothing measurable (not kept); query statistics (ANALYZE) added: one search 147 s → 0.3 s at 1M |
 | Split `server.ts` into route files by area | |
 | Split `TableEditor.tsx`; partly split `SongTable.tsx` and `edits.ts`; maybe `TagEditor.tsx` | |

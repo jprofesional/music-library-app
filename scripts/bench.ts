@@ -12,7 +12,7 @@ import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { analyze, openDatabase, transaction, type DB } from '../src/core/db.js';
 import { storeRereadTracks, TrackIndexer, type ParsedFile } from '../src/core/indexer.js';
-import { addFolder, rebuildAggregates } from '../src/core/library.js';
+import { AggregateChanges, addFolder, applyAggregateChangesInChunks, rebuildAggregates } from '../src/core/library.js';
 import { blankCount, search, tagValues } from '../src/core/search.js';
 
 const { values: args } = parseArgs({
@@ -81,9 +81,27 @@ function editOneSong(db: DB, round: number): void {
   storeRereadTracks(db, [{ ...song, path: row.path, existingId: id, scanId: 1 }]);
 }
 
+/** Recounting every album in chunks, as after a first scan. Reports the longest time other requests had to wait. */
+async function allAlbumsInChunks(db: DB): Promise<string> {
+  const changes = new AggregateChanges();
+  for (const { id } of db.prepare('SELECT id FROM albums').all() as { id: number }[]) changes.albums.add(id);
+  let longest = 0;
+  let last = performance.now();
+  const timer = setInterval(() => {
+    const now = performance.now();
+    longest = Math.max(longest, now - last);
+    last = now;
+  }, 1);
+  await applyAggregateChangesInChunks(db, changes);
+  clearInterval(timer);
+  longest = Math.max(longest, performance.now() - last);
+  return `longest wait ${Math.round(longest)} ms`;
+}
+
 const operations: [string, (db: DB, round: number) => unknown][] = [
   ['Save one song\'s tags (database part)', editOneSong],
   ['Album and tag totals, whole library', (db) => rebuildAggregates(db)],
+  ['Every album recounted in chunks (first scan)', allAlbumsInChunks],
   ['Search page, no text or filter', (db) => search(db, { limit: 100 })],
   ['Text search "love7"', (db) => search(db, { q: 'love7', limit: 100 })],
   ['Text search "love7", page 500', (db) => search(db, { q: 'love7', limit: 100, offset: 50_000 })],
@@ -102,15 +120,16 @@ const db = openDatabase(dbPath);
 if (fresh) build(db);
 const songCount = (db.prepare('SELECT count(*) AS n FROM tracks').get() as { n: number }).n;
 
-const results: { operation: string; ms: number }[] = [];
+const results: { operation: string; ms: number; note?: string }[] = [];
 for (const [operation, run] of operations) {
   let ms = 0;
+  let note: unknown;
   for (let round = 1; round <= rounds; round++) {
     const started = performance.now();
-    run(db, round);
+    note = await run(db, round);
     ms = performance.now() - started;
   }
-  results.push({ operation, ms: Math.round(ms) });
+  results.push({ operation, ms: Math.round(ms), ...(typeof note === 'string' ? { note } : {}) });
 }
 db.close();
 
@@ -119,5 +138,5 @@ if (args.json) {
 } else {
   console.log(`${songCount.toLocaleString('en')} songs · ${dbPath}`);
   const width = Math.max(...results.map((r) => r.operation.length));
-  for (const r of results) console.log(`${r.operation.padEnd(width)}  ${String(r.ms).padStart(7)} ms`);
+  for (const r of results) console.log(`${r.operation.padEnd(width)}  ${String(r.ms).padStart(7)} ms${r.note ? `  (${r.note})` : ''}`);
 }
