@@ -73,7 +73,8 @@ src/core/      Node + TypeScript: scanner (music-metadata), SQLite (node:sqlite,
 src/ui/        React + Vite: search, filters, player, queue, playlists, settings
 src/ui/public/locales/  one translation file per language (en.json, es.json)
 src/electron/  Electron shell: runs the core in a utility process, opens the UI, auto-updates
-tests/         Vitest tests for scanner and API (generate tagged MP3 fixtures on the fly)
+tests/         Vitest unit tests: core, UI logic, translations (generate tagged MP3 fixtures on the fly)
+e2e/           Playwright UI acceptance tests, in a browser and in the desktop app
 ```
 
 The core listens on `127.0.0.1` on a random port, protected by a per-session token and a Host-header check.
@@ -88,6 +89,9 @@ npm install
 npm run fixtures        # creates ./sample-music with tagged test MP3s
 npm run dev             # core server + Vite UI at http://localhost:5173
 npm test                # unit/API tests
+npm run test:coverage   # the same, with a coverage report in coverage/
+npx playwright install chromium   # once, for the UI acceptance tests
+npm run test:e2e        # build, then the UI acceptance tests (browser and desktop app)
 npm run typecheck
 npm run electron        # build and run the desktop app
 ```

@@ -197,3 +197,16 @@ background, in pieces (the largest takes 22 s) or through an automatic scan all 
   kept planning without the statistics a scan had gathered until the app restarted.
 - **Risk:** the measurements come from a uniform synthetic library; the estimate is the same average a full ANALYZE
   stores, and the next scan replaces it anyway.
+
+## ADR-14 (2026-12-21): Coverage report and UI acceptance tests
+From backlog BL-30. ADR-1 planned browser tests with Playwright; they are added now.
+- **Coverage:** `@vitest/coverage-v8` (MIT), `npm run test:coverage`, summary by area on the CI run's page. A report,
+  not a rule: a minimum or a "must not drop" check can come later, once the numbers have been followed for a while.
+- **Acceptance tests:** `@playwright/test` (Apache-2.0), in `e2e/`. Browser tests start the built core on a fresh copy
+  of the synthetic sample albums for each test (so they can edit files), in Playwright's Chromium; Electron tests start
+  the desktop app with `--user-data-dir` pointing at a scratch folder. Never the user's library or app data.
+- **Where:** every pull request on Linux; all three systems in the Release workflow, before publishing.
+- **Not covered:** the system folder picker (a native dialog; folders are added by path instead), auto-update (off in
+  development builds), online lookup (a network service; its unit tests use a stand-in for it).
+- **Development only:** Playwright and its browser download are used in development and CI; nothing changes in the app,
+  so PRIVACY.md is unchanged.

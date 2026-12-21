@@ -70,6 +70,9 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run check:electron-taglib # taglib-wasm under Electron's own Node (the packaged app's)
+      # UI acceptance tests (BL-30) on every system before publishing; Electron needs a display on Linux.
+      - run: npx playwright install --with-deps chromium
+      - run: ${{ runner.os == 'Linux' && 'xvfb-run -a ' || '' }}npm run test:e2e
       - run: npm run release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -107,6 +110,9 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run check:electron-taglib # taglib-wasm under Electron's own Node (the packaged app's)
+      # UI acceptance tests (BL-30) before publishing.
+      - run: npx playwright install chromium
+      - run: npm run test:e2e
 
       # --- Unsigned (until SignPath is configured) ---
       - name: Build and publish (unsigned)

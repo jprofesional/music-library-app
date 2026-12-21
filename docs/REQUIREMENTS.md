@@ -242,6 +242,10 @@ music library (mostly MP3).
   `scripts/bench.ts` (see [ARCHITECTURE.md](ARCHITECTURE.md)).
 - **NFR-13** Maintainable: the code follows the guidelines in [ARCHITECTURE.md](ARCHITECTURE.md) (readable code, files
   split by responsibility).
+- **NFR-14** Tested: unit tests (vitest) for the core and the UI's logic, with a coverage report (no minimum), and UI
+  acceptance tests (Playwright) that use the screens and the desktop app the way a person does, on the synthetic
+  sample albums only. They run for every pull request on Linux, and on Linux, macOS and Windows before each release
+  (ADR-14).
 - **NFR-8** No database files on macOS Docker bind mounts. Use named volumes instead,
   because SQLite gets corrupted on bind mounts (seen with Navidrome during the Option A
   evaluation).

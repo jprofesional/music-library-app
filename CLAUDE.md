@@ -11,12 +11,14 @@ Repo: `github.com/jprofesional/music-library-app`. Docs: [README](README.md), [d
   (`lookup.ts`, `musicbrainz.ts`).
 - `src/ui/`: React UI, i18next. Locales in `src/ui/public/locales/{en,es}.json`.
 - `src/electron/`: main process, auto-update (electron-updater).
-- `tests/`: vitest (`core`, `ui`, `i18n`, `scripts`). `scripts/`: build, release notes, Windows signing helpers.
+- `tests/`: vitest (`core`, `ui`, `i18n`, `scripts`). `e2e/`: Playwright UI acceptance tests (browser and
+  Electron). `scripts/`: build, release notes, Windows signing helpers.
 - `.github/workflows/`: `ci.yml`, `release.yml` (tag-triggered), `release-retry.yml`, Dependabot auto-merge.
 
 ## Commands
 
-- `npm run typecheck`, `npm test`, `npm run build` (esbuild + vite). Run all three before saying work is done.
+- `npm run typecheck`, `npm test`, `npm run build` (esbuild + vite). Run all three before saying work is done; after
+  UI or Electron changes, also `npm run test:e2e` (Playwright, `e2e/`). `npm run test:coverage` for the coverage report.
 - `npm run check:electron-taglib`: taglib-wasm under Electron's Node. Run after dependency changes.
 - Desktop app: `npm run build && npx electron .`. Stop the previous instance first (only one you started).
 - Browser testing: build, then run the core on the sample library, e.g.
