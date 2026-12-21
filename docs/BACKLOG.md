@@ -32,7 +32,7 @@ Features to discuss and possibly add. An item here is an idea, not a commitment.
 | [BL-20](#bl-20-edit-history-with-several-profiles) | Edit history with several profiles | idea | BL-18 |
 | [BL-21](#bl-21-about-section) | About section | idea | – |
 | [BL-22](#bl-22-languages-of-the-app) | Languages of the app | English and Spanish: accepted (FR-30 to FR-32) · new languages: idea | – |
-| [BL-23](#bl-23-review-the-apps-architecture) | Review the app's architecture | accepted, in progress (NFR-12, NFR-13, ADR-11) | – |
+| [BL-23](#bl-23-review-the-apps-architecture) | Review the app's architecture | accepted, done (NFR-12, NFR-13, FR-19, ADR-11) | – |
 | [BL-24](#bl-24-evaluate-bun) | Evaluate Bun | rejected for now | – |
 | [BL-25](#bl-25-instructions-for-using-the-app) | Instructions for using the app | idea | – |
 | [BL-26](#bl-26-accessibility-options) | Accessibility options | idea | – |
@@ -699,8 +699,13 @@ back to English.
 
 ## BL-23: Review the app's architecture
 
-**Status:** accepted, in progress, see NFR-12 and NFR-13 in the requirements, ADR-11 and
-[ARCHITECTURE.md](ARCHITECTURE.md) · **Added:** 2026-12-19 · **Decided:** 2026-12-20
+**Status:** accepted and done, see NFR-12, NFR-13 and FR-19 in the requirements, ADR-11 and
+[ARCHITECTURE.md](ARCHITECTURE.md) · **Added:** 2026-12-19 · **Decided:** 2026-12-20 · **Done:** 2026-12-21
+
+**Left for later** (noted in ARCHITECTURE.md): removing a library folder still runs in one transaction; databases
+over 50,000 songs without statistics get them only at their next scan; the Folder filter's counts are not scoped to
+the search yet; for profiles (BL-18), sorting by a tag column and unscoped filter values need their own fast path.
+
 
 **Decided (2026-12-20):** the review found the details in [ARCHITECTURE.md](ARCHITECTURE.md) (section 8 tracks the
 steps). One commit per step; each change is measured and kept only if it helps.
