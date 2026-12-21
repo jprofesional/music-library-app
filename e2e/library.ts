@@ -37,12 +37,19 @@ async function startCore(): Promise<Library & { stop(): Promise<void> }> {
       MLA_MUSIC_DIRS: lib.music,
       MLA_SCAN_ON_START: '1',
       MLA_LOCAL_ONLY: '1',
+      MLA_LOG: '1', // its requests, to tell which ones are still open if it is slow to stop
     },
     stdio: ['ignore', 'pipe', 'inherit'],
   });
-  const exited = new Promise<void>((done) => core.once('exit', () => done()));
+  let exitedNow = false;
+  const exited = new Promise<void>((done) =>
+    core.once('exit', () => {
+      exitedNow = true;
+      done();
+    }),
+  );
+  let out = '';
   const url = await new Promise<string>((done, fail) => {
-    let out = '';
     core.stdout!.on('data', (chunk: Buffer) => {
       out += chunk.toString();
       const match = /listening on (http:\/\/\S+)/.exec(out);
@@ -60,11 +67,37 @@ async function startCore(): Promise<Library & { stop(): Promise<void> }> {
     dir: lib.dir,
     music: lib.music,
     async stop() {
+      // The core waits for requests still being answered before it stops. The page is still open at this point, so
+      // give it a few seconds; if it takes longer, say which requests were open (as a GitHub warning in CI) and stop it.
       core.kill();
-      await exited;
+      await Promise.race([exited, new Promise((r) => setTimeout(r, STOP_WAIT_MS))]);
+      if (!exitedNow) {
+        const message = `The core took over ${STOP_WAIT_MS / 1000} s to stop; requests not finished: ${openRequests(out).join(', ') || 'none'}`;
+        console.log(process.env.GITHUB_ACTIONS ? `::warning title=Core slow to stop::${message}` : message);
+        core.kill('SIGKILL');
+        await exited;
+      }
       lib.remove();
     },
   };
+}
+
+const STOP_WAIT_MS = 5000;
+
+/** Requests the core's log shows as received but not answered (Fastify's JSON log lines). */
+function openRequests(log: string): string[] {
+  const open = new Map<string, string>();
+  for (const line of log.split('\n')) {
+    if (!line.startsWith('{')) continue;
+    try {
+      const entry = JSON.parse(line) as { msg?: string; reqId?: string; req?: { method: string; url: string } };
+      if (entry.msg === 'incoming request' && entry.reqId && entry.req) open.set(entry.reqId, `${entry.req.method} ${entry.req.url}`);
+      else if (entry.msg === 'request completed' && entry.reqId) open.delete(entry.reqId);
+    } catch {
+      // not a log line
+    }
+  }
+  return [...open.values()];
 }
 
 export const test = base.extend<{ library: Library }>({
