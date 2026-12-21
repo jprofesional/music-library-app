@@ -1,0 +1,51 @@
+// What the route modules share: the services they use and the JSON schemas several of them need.
+import type { FastifyReply } from 'fastify';
+import type { DB } from '../db.js';
+import type { EditService } from '../edits.js';
+import type { LookupService } from '../lookup.js';
+import type { ReadPool } from '../read-pool.js';
+import { MBID } from '../musicbrainz.js';
+import type { Scanner } from '../scanner.js';
+import { SONG_SORT_KEYS, TAG_COLUMN_PREFIX } from '../search.js';
+
+export interface RouteContext {
+  db: DB;
+  scanner: Scanner;
+  edits: EditService;
+  lookup: LookupService;
+  /** The slow reads (searches, filter values), run in worker threads. */
+  reads: ReadPool;
+}
+
+/**
+ * A signal that fires when the client stops waiting for this response (e.g. the UI moved on to a newer search), so
+ * the read behind it can be dropped.
+ */
+export function untilClosed(reply: FastifyReply): AbortSignal {
+  const controller = new AbortController();
+  reply.raw.once('close', () => {
+    if (!reply.raw.writableFinished) controller.abort();
+  });
+  return controller.signal;
+}
+
+export const idParam = { type: 'object', properties: { id: { type: 'integer' } }, required: ['id'] } as const;
+export const SORT_BY = { enum: ['count', 'name'] } as const;
+export const SORT_DIR = { enum: ['asc', 'desc'] } as const;
+// A song-list column: a built-in id, or "tag:" and any tag key.
+export const SONG_COLUMN_ID = {
+  type: 'string',
+  maxLength: 204,
+  pattern: `^(${SONG_SORT_KEYS.join('|')}|${TAG_COLUMN_PREFIX}.+)$`,
+} as const;
+export const SONG_SORT = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['key', 'dir'],
+  properties: { key: SONG_COLUMN_ID, dir: SORT_DIR },
+} as const;
+export const SOURCE_ID = { type: 'string', pattern: '^[a-z0-9-]{1,40}$' } as const;
+// Release ids are kept to MusicBrainz ids for now; a new source with other ids widens this.
+export const RELEASE_ID = { type: 'string', pattern: MBID.source } as const;
+/** Most columns the song list can have (BL-5). */
+export const MAX_SONG_COLUMNS = 40;

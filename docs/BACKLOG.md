@@ -32,13 +32,14 @@ Features to discuss and possibly add. An item here is an idea, not a commitment.
 | [BL-20](#bl-20-edit-history-with-several-profiles) | Edit history with several profiles | idea | BL-18 |
 | [BL-21](#bl-21-about-section) | About section | idea | – |
 | [BL-22](#bl-22-languages-of-the-app) | Languages of the app | English and Spanish: accepted (FR-30 to FR-32) · new languages: idea | – |
-| [BL-23](#bl-23-review-the-apps-architecture) | Review the app's architecture | idea | – |
+| [BL-23](#bl-23-review-the-apps-architecture) | Review the app's architecture | accepted, done (NFR-12, NFR-13, FR-19, ADR-11) | – |
 | [BL-24](#bl-24-evaluate-bun) | Evaluate Bun | rejected for now | – |
 | [BL-25](#bl-25-instructions-for-using-the-app) | Instructions for using the app | idea | – |
 | [BL-26](#bl-26-accessibility-options) | Accessibility options | idea | – |
 | [BL-27](#bl-27-advanced-player-mode) | Advanced player mode | idea | – |
 | [BL-28](#bl-28-connections-with-radio-station-software) | Connections with radio station software (investigate) | idea | – |
 | [BL-29](#bl-29-manage-custom-tags-create-rename-delete) | Manage custom tags (create, rename, delete) | idea | BL-10 (maybe) |
+| [BL-30](#bl-30-test-coverage-and-ui-acceptance-tests) | Test coverage and UI acceptance tests | idea | – |
 
 ---
 
@@ -698,7 +699,32 @@ back to English.
 
 ## BL-23: Review the app's architecture
 
-**Status:** idea · **Added:** 2026-12-19
+**Status:** accepted and done, see NFR-12, NFR-13 and FR-19 in the requirements, ADR-11 and
+[ARCHITECTURE.md](ARCHITECTURE.md) · **Added:** 2026-12-19 · **Decided:** 2026-12-20 · **Done:** 2026-12-21
+
+**Left for later** (noted in ARCHITECTURE.md): removing a library folder still runs in one transaction; databases
+over 50,000 songs without statistics get them only at their next scan; the Folder filter's counts are not scoped to
+the search yet; for profiles (BL-18), sorting by a tag column and unscoped filter values need their own fast path.
+
+
+**Decided (2026-12-20):** the review found the details in [ARCHITECTURE.md](ARCHITECTURE.md) (section 8 tracks the
+steps). One commit per step; each change is measured and kept only if it helps.
+- **Architecture document:** `docs/ARCHITECTURE.md`, with the code guidelines (readable code; split files by
+  responsibility, not length).
+- **Local connection:** kept. Desktop app found safe; the Docker test version was published on every network
+  interface and is now reachable only from the same computer (a separate security fix); the Host check is on in
+  development too.
+- **Database:** a benchmark script; totals updated only for what changed; result counts in a separate request (the full
+  number is kept); searches in worker threads; long jobs in chunks; SQLite settings. Filter counts (FR-19): counted
+  within the current search each time a filter is opened, Blank included, with a greyed loading symbol until the new
+  numbers arrive.
+- **Files:** split `server.ts` by area and `TableEditor.tsx`; partly split `SongTable.tsx` and `edits.ts`; maybe
+  `TagEditor.tsx`; keep `musicbrainz.ts`, `search.ts` and `LookupDialog.tsx` whole. Consider subfolders.
+- **Profiles (BL-18):** compared in the document. Profiles hold no sensitive data. Shared folders are scanned once:
+  one shared library, each profile seeing its own folders through a hidden folder filter (option b), measured with
+  the benchmark; song–profile links (option a) only if the measurements call for it. Final decision in BL-18.
+- **Tests:** coverage and UI acceptance tests moved to BL-30.
+- **Bun:** not now (BL-24).
 
 The app grew quickly from the proof of concept (BL-0) to many features. Before larger items such as profiles (BL-18)
 or mobile (BL-16), review how it is built and decide whether parts of it should change. The outcome may well be
@@ -862,3 +888,20 @@ create, rename or delete them across many songs at once.
 - **Formats:** how a custom name is written in each format, and what happens with names a format can't store.
 - **Speed:** listing tags and changing them across millions of songs (NFR-4).
 - **Where:** a section in Settings, or a tag manager page of its own?
+
+## BL-30: Test coverage and UI acceptance tests
+
+**Status:** idea · **Added:** 2026-12-20 (moved out of BL-23)
+
+The app has unit tests for the core and for the UI's logic (vitest), but no coverage figures and no tests that use the
+screens the way a person does. ADR-1 planned Playwright tests in a browser; they were never added.
+
+**Questions to discuss:**
+- **Coverage:** `@vitest/coverage-v8` and an `npm run test:coverage` script, with the report shown in CI. Start with no
+  minimum, then a rule that coverage must not drop?
+- **UI acceptance tests:** Playwright, mostly in a browser against the core with the synthetic sample albums (search,
+  filters, playing, editing a copy, undo), plus a few that start the real Electron app (start-up, folder picker,
+  single instance)?
+- **Where they run:** every pull request on Linux, and macOS and Windows only before releases? How long may they take?
+- **Never the user's library:** only the synthetic sample albums, like the other tests that touch files.
+- **Licenses:** Playwright is Apache-2.0 and downloads its own browsers in CI (BL-17).

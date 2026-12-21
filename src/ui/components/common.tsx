@@ -111,6 +111,12 @@ export function AddToPlaylist({ tracks, label }: { tracks: () => Promise<Track[]
   );
 }
 
+/** A small greyed-out loading symbol, e.g. in place of a number that is still being counted. */
+export function Spinner() {
+  const { t } = useTranslation();
+  return <span className="count-spinner" role="status" aria-label={t('common.loading')} />;
+}
+
 export function Empty({ children }: { children: ReactNode }) {
   return <div className="empty">{children}</div>;
 }

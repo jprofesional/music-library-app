@@ -2,7 +2,7 @@
 
 Free, open-source (MIT) Electron + TypeScript desktop app for searching, playing and tagging large music libraries.
 Repo: `github.com/jprofesional/music-library-app`. Docs: [README](README.md), [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md),
-[docs/DECISIONS.md](docs/DECISIONS.md) (ADRs), [docs/BACKLOG.md](docs/BACKLOG.md), [CHANGELOG.md](CHANGELOG.md).
+[docs/DECISIONS.md](docs/DECISIONS.md) (ADRs), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/BACKLOG.md](docs/BACKLOG.md), [CHANGELOG.md](CHANGELOG.md).
 
 ## Layout
 
@@ -43,7 +43,7 @@ Repo: `github.com/jprofesional/music-library-app`. Docs: [README](README.md), [d
 - Schema changes bump `SCHEMA_VERSION`, add a migration that also works on existing databases, and extend the upgrade
   test in `tests/core/folders.test.ts`.
 - Performance matters (NFR-4: up to millions of tracks): benchmark queries on a large synthetic database before
-  accepting a new sort, filter or join.
+  accepting a new sort, filter or join: `npx tsx scripts/bench.ts --tracks 1000000 --db <scratch>/bench-1m.db`.
 
 ## Privacy and security (do not relax)
 

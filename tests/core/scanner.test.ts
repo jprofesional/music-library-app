@@ -2,8 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mkdtempSync, rmSync, statSync, unlinkSync, utimesSync, renameSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { openDatabase, type DB } from '../../src/core/db.js';
-import { addFolder } from '../../src/core/library.js';
+import { hasStatistics, openDatabase, type DB } from '../../src/core/db.js';
+import { addFolder, rebuildAggregates } from '../../src/core/library.js';
 import { Scanner } from '../../src/core/scanner.js';
 import { writeSampleLibrary, writeSong } from '../helpers/fixtures.js';
 
@@ -49,6 +49,27 @@ describe('Scanner', () => {
     expect(status.added).toBe(6);
     const untagged = db.prepare("SELECT title, filename FROM tracks WHERE filename LIKE 'untagged%'").get() as { title: string | null };
     expect(untagged.title).toBeNull();
+  });
+
+  it('gathers statistics for query plans after a scan, and again only when many songs changed', async () => {
+    expect(hasStatistics(db)).toBe(false);
+    await new Scanner(db).start();
+    expect(hasStatistics(db)).toBe(true);
+    db.exec("UPDATE sqlite_stat1 SET stat = 'marker' WHERE idx = 'tags_track'");
+    await new Scanner(db).start(); // nothing changed: the statistics are kept
+    expect(db.prepare("SELECT stat FROM sqlite_stat1 WHERE idx = 'tags_track'").get()).toEqual({ stat: 'marker' });
+  });
+
+  it('gives a small database without statistics its statistics when it is opened', async () => {
+    const file = join(dir, 'old.db');
+    const old = openDatabase(file);
+    addFolder(old, join(dir, 'music'));
+    await new Scanner(old).start();
+    old.exec('DROP TABLE sqlite_stat1'); // as in databases from earlier versions
+    old.close();
+    const reopened = openDatabase(file);
+    expect(hasStatistics(reopened)).toBe(true);
+    reopened.close();
   });
 
   it('stores common and custom (TXXX) tags', async () => {
@@ -107,6 +128,31 @@ describe('Scanner', () => {
     // A full rescan re-reads every file but only counts the ones whose tags really changed.
     status = await scanner.start(true);
     expect(status).toMatchObject({ added: 0, updated: 0, unchanged: 6, removed: 0 });
+  });
+
+  it('keeps album and tag totals right on an incremental scan, without recalculating everything', async () => {
+    const totals = () => ({
+      albums: db.prepare('SELECT id, name, year, track_count, cover_track_id FROM albums ORDER BY id').all(),
+      tagKeys: db.prepare('SELECT key, track_count, numeric FROM tag_keys ORDER BY key').all(),
+    });
+    const scanner = new Scanner(db);
+    await scanner.start();
+    const music = join(dir, 'music');
+    writeSong(music, { file: 'New/new_song.mp3', tags: { title: 'Brand New', artist: 'Someone', album: 'Fresh', bpm: '128' } });
+    const changed = join(music, 'Unsorted/untagged_track_42.mp3');
+    writeSong(music, { file: 'Unsorted/untagged_track_42.mp3', tags: { title: 'Now Tagged', album: 'Raíces', artist: 'Marisol Vega' } });
+    utimesSync(changed, new Date(), new Date(Date.now() + 5000));
+    unlinkSync(join(music, 'Compilations/Synthwave Nights Vol. 2/02_chrome_sunset.mp3'));
+    // Not recalculated by an incremental scan (a full one would repair it): only what the scan changed is added.
+    const { track_count: titles } = db.prepare("SELECT track_count FROM tag_keys WHERE key = 'title'").get() as { track_count: number };
+    db.exec("UPDATE tag_keys SET track_count = track_count + 1000 WHERE key = 'title'");
+    await scanner.start();
+    const incremental = totals();
+    expect(incremental.tagKeys).toContainEqual(expect.objectContaining({ key: 'title', track_count: titles + 1000 + 2 - 1 }));
+    db.exec("UPDATE tag_keys SET track_count = track_count - 1000 WHERE key = 'title'");
+    const afterRepair = totals();
+    rebuildAggregates(db);
+    expect(afterRepair).toEqual(totals());
   });
 
   it('full rescan finds tag changes that kept the file date and size', async () => {

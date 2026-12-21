@@ -62,6 +62,12 @@ music library (mostly MP3).
   - It combines with the search text and the other filters, and can be hidden or moved in Settings like the tag
     filters. It is shown first by default.
   - It stays fast with millions of songs (NFR-4): see ADR-6.
+- **FR-19** Filter value counts follow the search: when a filter is opened, its values and its Blank count are counted
+  among the songs that match the search text and the other filters (not the filter's own selection, so more values
+  can still be added). Values no matching song has are left out, except selected ones. Until the new numbers arrive,
+  the last ones shown stay, with a greyed-out loading symbol in place of each count. The numbers of songs and albums
+  found also arrive after the first results, with the same symbol meanwhile (NFR-12). The Folder filter's counts are
+  still for the whole library.
 - **[proposed] FR-15** An album is identified by its Album and Album Artist tags. If Album
   Artist is missing, the Artist tag is used instead.
 
@@ -225,6 +231,11 @@ music library (mostly MP3).
 - **NFR-6** Source code in git, ready to be pushed to GitHub or similar later.
 - **[proposed] NFR-7** Single user, no login required for now. Designed so that
   authentication can be added later.
+- **NFR-12** Responsive: searching, browsing and playback keep answering while a scan or an edit runs, and saving the
+  tags of a few songs does not hold up the rest of the app, also with millions of songs (NFR-4). Measured with
+  `scripts/bench.ts` (see [ARCHITECTURE.md](ARCHITECTURE.md)).
+- **NFR-13** Maintainable: the code follows the guidelines in [ARCHITECTURE.md](ARCHITECTURE.md) (readable code, files
+  split by responsibility).
 - **NFR-8** No database files on macOS Docker bind mounts. Use named volumes instead,
   because SQLite gets corrupted on bind mounts (seen with Navidrome during the Option A
   evaluation).

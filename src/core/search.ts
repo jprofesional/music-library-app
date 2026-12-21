@@ -29,7 +29,15 @@ export interface SearchRequest {
   songSort?: SongSort;
   limit?: number;
   offset?: number;
+  /**
+   * Whether to count all matches (default true). The UI asks for the first page without them and gets the numbers
+   * with searchCounts in a second request, so results show without waiting for the count (1-2 s at 1M songs).
+   */
+  counts?: boolean;
 }
+
+/** The parts of a search that select songs: the text and the filters. Used to count filter values within a search. */
+export type SearchScope = Pick<SearchRequest, 'q' | 'filters'>;
 
 export interface SongSort {
   key: string;
@@ -68,8 +76,9 @@ export interface AlbumRow {
 }
 
 export interface SearchResponse {
-  songs?: { total: number; items: TrackRow[] };
-  albums?: { total: number; items: AlbumRow[] };
+  /** total is null when the request asked for no counts; more says whether another page follows. */
+  songs?: { total: number | null; more: boolean; items: TrackRow[] };
+  albums?: { total: number | null; more: boolean; items: AlbumRow[] };
 }
 
 const TRACK_COLUMNS = `t.id, t.path, t.rel_path, t.filename, t.title, t.artist, t.album, t.album_artist, t.album_id,
@@ -196,36 +205,50 @@ export function search(db: DB, req: SearchRequest): SearchResponse {
   const offset = Math.max(req.offset ?? 0, 0);
   const sort = req.sort ?? 'artist';
   const { sql: where, params } = matchClause(req);
+  const counts = req.counts !== false ? searchCounts(db, req) : null;
   const res: SearchResponse = {};
 
+  // One row more than asked tells whether another page follows, without counting.
   if (types.includes('song')) {
-    const total = (db.prepare(`SELECT count(*) AS n FROM tracks t WHERE ${where}`).get(...params) as { n: number }).n;
     const tagKey = req.songSort?.key.startsWith(TAG_COLUMN_PREFIX) ? req.songSort.key.slice(TAG_COLUMN_PREFIX.length) : null;
     let items: TrackRow[];
     if (tagKey && where === '1') {
-      items = songsByTag(db, tagKey, req.songSort!.dir, limit, offset);
+      items = songsByTag(db, tagKey, req.songSort!.dir, limit + 1, offset);
     } else {
       const order = songOrder(db, req);
       items = db
         .prepare(`SELECT ${TRACK_COLUMNS} FROM tracks t WHERE ${where} ORDER BY ${order.sql} LIMIT ? OFFSET ?`)
-        .all(...params, ...order.params, limit, offset) as unknown as TrackRow[];
+        .all(...params, ...order.params, limit + 1, offset) as unknown as TrackRow[];
     }
-    res.songs = { total, items };
+    res.songs = { total: counts?.songs ?? null, more: items.length > limit, items: items.slice(0, limit) };
   }
 
   if (types.includes('album')) {
-    const matched = `SELECT t.album_id, count(*) AS matched FROM tracks t WHERE t.album_id IS NOT NULL AND ${where} GROUP BY t.album_id`;
-    const total = (db.prepare(`SELECT count(*) AS n FROM (${matched})`).get(...params) as { n: number }).n;
     const items = db
       .prepare(
         `SELECT a.id, a.name, a.artist, a.year, a.track_count, a.cover_track_id, m.matched AS matched_tracks
-         FROM (${matched}) m JOIN albums a ON a.id = m.album_id
+         FROM (${matchedAlbums(where)}) m JOIN albums a ON a.id = m.album_id
          ORDER BY ${ALBUM_ORDER[sort]} LIMIT ? OFFSET ?`,
       )
-      .all(...params, limit, offset) as unknown as AlbumRow[];
-    res.albums = { total, items };
+      .all(...params, limit + 1, offset) as unknown as AlbumRow[];
+    res.albums = { total: counts?.albums ?? null, more: items.length > limit, items: items.slice(0, limit) };
   }
   return res;
+}
+
+const matchedAlbums = (where: string) =>
+  `SELECT t.album_id, count(*) AS matched FROM tracks t WHERE t.album_id IS NOT NULL AND ${where} GROUP BY t.album_id`;
+
+/** Number of songs and albums that match a search (only the result types it asks for). */
+export function searchCounts(db: DB, req: SearchRequest): { songs?: number; albums?: number } {
+  const types = req.types?.length ? req.types : (['song', 'album'] as ResultType[]);
+  const { sql: where, params } = matchClause(req);
+  const counts: { songs?: number; albums?: number } = {};
+  if (types.includes('song')) counts.songs = (db.prepare(`SELECT count(*) AS n FROM tracks t WHERE ${where}`).get(...params) as { n: number }).n;
+  if (types.includes('album')) {
+    counts.albums = (db.prepare(`SELECT count(*) AS n FROM (${matchedAlbums(where)})`).get(...params) as { n: number }).n;
+  }
+  return counts;
 }
 
 /**
@@ -294,8 +317,20 @@ export type ValueSort = 'count' | 'name';
 export type SortDir = 'asc' | 'desc';
 
 /**
+ * The songs of a search scope as a condition on `tags g`, for counting a filter's values within the search. The
+ * filter's own selection is left out, so its other values keep their counts and can still be added. Null when the
+ * scope selects every song.
+ */
+function scopeClause(scope: SearchScope | undefined, key: string): { sql: string; params: SQLInputValue[] } | null {
+  const filters = (scope?.filters ?? []).filter((f) => f.key !== key);
+  const { sql, params } = matchClause({ q: scope?.q, filters });
+  return sql === '1' ? null : { sql: `g.track_id IN (SELECT t.id FROM tracks t WHERE ${sql})`, params };
+}
+
+/**
  * Distinct values of a tag with their track counts. Sorted by count or by name; for numeric tags (year, BPM…)
- * "name" means by numeric value. Ties fall back to the name, A to Z.
+ * "name" means by numeric value. Ties fall back to the name, A to Z. With a `scope`, only the songs of that search
+ * are counted (other filters and text), and values none of them has are left out.
  */
 export function tagValues(
   db: DB,
@@ -304,6 +339,7 @@ export function tagValues(
   limit = 100,
   sort: ValueSort = 'count',
   dir: SortDir = sort === 'count' ? 'desc' : 'asc',
+  scope?: SearchScope,
 ): { value: string; count: number }[] {
   const lim = Math.min(Math.max(limit, 1), 1000);
   const d = dir === 'asc' ? 'ASC' : 'DESC';
@@ -314,17 +350,30 @@ export function tagValues(
       : numeric
         ? `min(num) IS NULL, min(num) ${d}, value COLLATE NOCASE ${d}`
         : `value COLLATE NOCASE ${d}`;
-  const where = prefix ? `key = ? AND value LIKE ? ESCAPE '\\'` : 'key = ?';
-  const params: SQLInputValue[] = prefix ? [key, `%${prefix.replace(/[\\%_]/g, (c) => `\\${c}`)}%`] : [key];
+  const conditions = ['g.key = ?'];
+  const params: SQLInputValue[] = [key];
+  if (prefix) {
+    conditions.push(`g.value LIKE ? ESCAPE '\\'`);
+    params.push(`%${prefix.replace(/[\\%_]/g, (c) => `\\${c}`)}%`);
+  }
+  const inScope = scopeClause(scope, key);
+  if (inScope) {
+    conditions.push(inScope.sql);
+    params.push(...inScope.params);
+  }
   return db
-    .prepare(`SELECT value, count(*) AS count FROM tags WHERE ${where} GROUP BY value ORDER BY ${order} LIMIT ?`)
+    .prepare(`SELECT value, count(*) AS count FROM tags g WHERE ${conditions.join(' AND ')} GROUP BY value ORDER BY ${order} LIMIT ?`)
     .all(...params, lim) as { value: string; count: number }[];
 }
 
-/** Number of songs that don't have this tag. */
-export function blankCount(db: DB, key: string): number {
+/** Number of songs that don't have this tag; with a `scope`, among the songs of that search (as in tagValues). */
+export function blankCount(db: DB, key: string, scope?: SearchScope): number {
+  const filters = (scope?.filters ?? []).filter((f) => f.key !== key);
+  const { sql, params } = matchClause({ q: scope?.q, filters });
   return (
-    db.prepare('SELECT count(*) AS n FROM tracks WHERE id NOT IN (SELECT track_id FROM tags WHERE key = ?)').get(key) as { n: number }
+    db
+      .prepare(`SELECT count(*) AS n FROM tracks t WHERE ${sql} AND t.id NOT IN (SELECT track_id FROM tags WHERE key = ?)`)
+      .get(...params, key) as { n: number }
   ).n;
 }
 

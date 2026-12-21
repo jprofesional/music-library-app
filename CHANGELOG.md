@@ -14,6 +14,28 @@ How to keep it (see also [Installers and releases](README.md#installers-and-rele
 
 ## Unreleased
 
+### Changed
+
+- **Faster saves on large libraries:** saving tags, renaming files or undoing an edit no longer recounts every album
+  and tag in the library. With a million songs, the app used to stop answering for 20 seconds or more after each save.
+- **Faster scans on large libraries:** a scan updates the album and tag counts only for the songs it added, changed or
+  removed, and the app keeps answering while it does. A full rescan still recounts everything, now about four times
+  faster.
+- **Filter counts follow your search:** when you open a filter, the number next to each value (and next to Blank)
+  counts only the songs that match your search text and your other filters, and values none of them has are left
+  out. A small grey symbol shows while the numbers are being counted.
+- **Results show sooner:** the first songs and albums appear without waiting for their total, which follows a moment
+  later.
+- **The app keeps answering during long searches:** searches run in the background, so playing, browsing and saving
+  don't wait for them, and a search you've already changed is dropped instead of finished. A full rescan of a large
+  library no longer stops the app while it recounts albums and tags.
+
+### Fixed
+
+- **Slow searches on large libraries:** some searches, such as text and a filter sorted by a tag column, could take
+  minutes with a million songs. The app now keeps the database's statistics up to date after each scan, and those
+  searches take well under a second. Large libraries get this at their next scan.
+
 ### Security
 
 - **Docker test version:** it's now reachable only from the computer running it. Before, Docker published it on every

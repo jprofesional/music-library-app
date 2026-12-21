@@ -71,7 +71,12 @@ export interface SearchRequest {
   songSort?: SongSort;
   limit?: number;
   offset?: number;
+  /** false: no totals in the response (they come from api.searchCounts). */
+  counts?: boolean;
 }
+
+/** The text and filters of a search: what a filter's value counts are taken within. */
+export type SearchScope = Pick<SearchRequest, 'q' | 'filters'>;
 
 /** Song list column (BL-5): a built-in id or "tag:<key>". */
 export interface SongColumn {
@@ -88,8 +93,9 @@ export interface SongSort {
 export type AlbumSortKey = 'artist' | 'album' | 'year' | 'recent';
 
 export interface SearchResponse {
-  songs?: { total: number; items: Track[] };
-  albums?: { total: number; items: Album[] };
+  /** total is null when the search asked for no counts; more says whether another page follows. */
+  songs?: { total: number | null; more: boolean; items: Track[] };
+  albums?: { total: number | null; more: boolean; items: Album[] };
 }
 
 export interface TagKey {
@@ -331,9 +337,11 @@ if (urlToken) {
 }
 const token = sessionStorage.getItem(TOKEN_KEY) ?? '';
 
-async function request<T>(method: string, url: string, body?: unknown): Promise<T> {
+/** `signal` cancels the request when its answer is no longer needed; the core then drops the work behind it. */
+async function request<T>(method: string, url: string, body?: unknown, signal?: AbortSignal): Promise<T> {
   const res = await fetch(url, {
     method,
+    signal,
     headers: { ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}), ...(token ? { 'x-mla-token': token } : {}) },
     body: body !== undefined ? JSON.stringify(body) : undefined,
   });
@@ -346,19 +354,31 @@ async function request<T>(method: string, url: string, body?: unknown): Promise<
 
 const withToken = (url: string) => (token ? `${url}?token=${encodeURIComponent(token)}` : url);
 
+/** Whether an error only says that a request was cancelled because its answer was no longer needed. */
+export const isAborted = (err: unknown) => err instanceof DOMException && err.name === 'AbortError';
+
 export const api = {
-  search: (req: SearchRequest) => request<SearchResponse>('POST', '/api/search', req),
+  search: (req: SearchRequest, signal?: AbortSignal) => request<SearchResponse>('POST', '/api/search', req, signal),
+  /** Number of matching songs and albums (for searches made with counts: false). */
+  searchCounts: (req: SearchRequest, signal?: AbortSignal) =>
+    request<{ songs?: number; albums?: number }>('POST', '/api/search/counts', req, signal),
   /** Ids of every matching song, up to the edit limit. */
   searchIds: (req: SearchRequest) => request<{ ids: number[]; total: number }>('POST', '/api/search/ids', req),
   tags: () => request<{ keys: TagKey[]; filterKeys: string[] }>('GET', '/api/tags'),
   /** Values of tag columns for the listed songs: values[trackId][key]. */
   trackTagValues: (ids: number[], keys: string[]) =>
     request<{ values: Record<number, Record<string, string[]>> }>('POST', '/api/tracks/tag-values', { ids, keys }),
-  tagValues: (key: string, prefix: string, sort: ValueSort, dir: SortDir) =>
-    request<{ values: { value: string; count: number }[]; blank: number; range: { min: number | null; max: number | null } }>(
-      'GET',
-      `/api/tags/${encodeURIComponent(key)}/values?prefix=${encodeURIComponent(prefix)}&limit=200&sort=${sort}&dir=${dir}`,
+  /** A tag's values counted within a search (its text and other filters). */
+  tagValuesIn: (key: string, scope: SearchScope, prefix: string, sort: ValueSort, dir: SortDir, signal?: AbortSignal) =>
+    request<{ values: { value: string; count: number }[]; range: { min: number | null; max: number | null } }>(
+      'POST',
+      `/api/tags/${encodeURIComponent(key)}/values`,
+      { ...scope, prefix, limit: 200, sort, dir },
+      signal,
     ),
+  /** Songs without a tag, within a search. */
+  blankIn: (key: string, scope: SearchScope, signal?: AbortSignal) =>
+    request<{ blank: number }>('POST', `/api/tags/${encodeURIComponent(key)}/blank`, scope, signal),
   /** The library folders, or the folders inside `parent`. */
   folderTree: (parent?: string) =>
     request<{ folders: FolderNode[] }>('GET', `/api/folder-tree${parent === undefined ? '' : `?parent=${encodeURIComponent(parent)}`}`),

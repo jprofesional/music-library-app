@@ -77,7 +77,7 @@ tests/         Vitest tests for scanner and API (generate tagged MP3 fixtures on
 ```
 
 The core listens on `127.0.0.1` on a random port, protected by a per-session token and a Host-header check.
-No native modules: SQLite comes with Node/Electron.
+No native modules: SQLite comes with Node/Electron. More in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Development
 

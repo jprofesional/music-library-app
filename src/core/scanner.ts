@@ -1,8 +1,11 @@
 import { opendir, stat } from 'node:fs/promises';
 import { join, relative } from 'node:path';
-import { transaction, type DB } from './db.js';
+import { analyze, hasStatistics, transaction, type DB } from './db.js';
 import { TrackIndexer, type ParsedFile } from './indexer.js';
-import { listFolders, rebuildAggregates } from './library.js';
+import {
+  AggregateChanges, applyAggregateChangesInChunks, listFolders, rebuildAggregatesInChunks, recordRemovedTracks, tagKeyTotals,
+} from './library.js';
+import type { ReadPool } from './read-pool.js';
 import { isAudioFile, readMetadata, type ExtractedMetadata } from './metadata.js';
 
 /** Machine-readable scan phase; the UI translates it. */
@@ -55,7 +58,11 @@ export class Scanner {
   private status: ScanStatus = idleStatus();
   private running: Promise<ScanStatus> | null = null;
 
-  constructor(private readonly db: DB) {}
+  /** @param reads where the slow read of a full recount runs (a worker thread, when there are any) */
+  constructor(
+    private readonly db: DB,
+    private readonly reads?: ReadPool,
+  ) {}
 
   getStatus(): ScanStatus {
     return { ...this.status, errors: [...this.status.errors] };
@@ -82,7 +89,10 @@ export class Scanner {
 
     const findTrack = db.prepare('SELECT id, size, mtime FROM tracks WHERE path = ?');
     const touch = db.prepare('UPDATE tracks SET scan_id = ? WHERE id = ?');
-    const indexer = new TrackIndexer(db);
+    // What this scan changes in the album and tag totals. A full scan recalculates them all at the end instead, which
+    // also corrects anything that drifted.
+    const changes = new AggregateChanges();
+    const indexer = new TrackIndexer(db, full ? undefined : changes);
 
     let pendingWrites: ParsedFile[] = [];
     let pendingTouches: number[] = [];
@@ -157,6 +167,7 @@ export class Scanner {
         // Remove tracks of this folder that were not seen in this scan.
         s.phase = 'cleaning';
         transaction(db, () => {
+          if (!full) recordRemovedTracks(db, changes, 'folder_id = ? AND scan_id <> ?', [folder.id, scanId]);
           db.prepare('DELETE FROM track_fts WHERE rowid IN (SELECT id FROM tracks WHERE folder_id = ? AND scan_id <> ?)').run(folder.id, scanId);
           const res = db.prepare('DELETE FROM tracks WHERE folder_id = ? AND scan_id <> ?').run(folder.id, scanId);
           s.removed += Number(res.changes);
@@ -164,7 +175,14 @@ export class Scanner {
       }
       s.phase = 'aggregating';
       s.folder = null;
-      rebuildAggregates(db);
+      if (full) {
+        const reads = this.reads;
+        await rebuildAggregatesInChunks(db, async () => (reads ? reads.run('tagKeyTotals', []) : tagKeyTotals(db)));
+      }
+      else await applyAggregateChangesInChunks(db, changes);
+      // Statistics for query plans: when there are none yet, or a tenth of the songs or more changed.
+      const { n: total } = db.prepare('SELECT count(*) AS n FROM tracks').get() as { n: number };
+      if (!hasStatistics(db) || (s.added + s.updated + s.removed) * 10 >= total) analyze(db);
       s.phase = 'done';
     } catch (err) {
       s.phase = 'failed';

@@ -85,6 +85,7 @@ describe('folder tree', () => {
 
     removeFolder(db, (db.prepare('SELECT id FROM folders').get() as { id: number }).id);
     expect(db.prepare('SELECT count(*) AS n FROM dirs').get()).toEqual({ n: 0 });
+    expect(db.prepare('SELECT (SELECT count(*) FROM albums) + (SELECT count(*) FROM tag_keys) AS n').get()).toEqual({ n: 0 });
   });
 });
 
