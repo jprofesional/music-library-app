@@ -99,6 +99,7 @@
       "expand": "Show folders inside {{name}}",
       "collapse": "Hide folders inside {{name}}",
       "noMatch": "No folders match",
+      "noSongs": "No folder has songs that match your search",
       "none": "Add a library folder in Settings to use this filter.",
       "settingsHint": "Filter by library folder"
     }

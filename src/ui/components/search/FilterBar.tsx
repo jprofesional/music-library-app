@@ -96,7 +96,13 @@ export function FilterBar({ tagKeys, filterKeys, q, filters, onFilters, types, o
             >
               {(close) =>
                 k.key === FOLDER_FILTER_KEY ? (
-                  <FolderFilterEditor label={label} value={active} onChange={(f) => setFilter(k.key, f)} close={close} />
+                  <FolderFilterEditor
+                    label={label}
+                    value={active}
+                    scope={{ q, filters }}
+                    onChange={(f) => setFilter(k.key, f)}
+                    close={close}
+                  />
                 ) : (
                   <FilterEditor
                     tag={k}

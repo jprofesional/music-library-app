@@ -1,10 +1,21 @@
 // Folder filter (FR-18): a folder tree with song counts, a search box that finds folders at any depth, and an
 // "Include subfolders" option. The filter's values are folder paths; several folders are OR-ed.
-import { useEffect, useState, type ReactNode } from 'react';
+// The counts follow the search (FR-19): only songs matching the search text and the other filters are counted, and
+// folders with none are left out (except the chosen ones and the folders that lead to them).
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { api, FOLDER_FILTER_KEY, type FolderNode, type TagFilter } from '../../api';
+import { api, FOLDER_FILTER_KEY, isAborted, type FolderNode, type SearchScope, type TagFilter } from '../../api';
 import { useNumberFormat } from '../../i18n/format';
+import { Spinner } from '../common';
 import { DownIcon } from '../icons';
+
+/**
+ * The folders shown last time, by parent ('' for the library folders). The tree has the same folders whatever the
+ * search, so they show at once when the filter opens, with a loading symbol in place of their counts until the new
+ * ones arrive.
+ */
+const lastShown = new Map<string, FolderNode[]>();
+const ROOTS = '';
 
 /** Last part of a folder path, for the filter chip. */
 export function folderName(path: string): string {
@@ -15,28 +26,64 @@ export function folderName(path: string): string {
 interface Props {
   label: string;
   value?: TagFilter;
+  /** The search text and filters: only their songs are counted (the folder filter's own selection is left out). */
+  scope: SearchScope;
   onChange(f: TagFilter | null): void;
   close(): void;
 }
 
-export function FolderFilterEditor({ label, value, onChange, close }: Props) {
+export function FolderFilterEditor({ label, value, scope, onChange, close }: Props) {
   const { t, i18n } = useTranslation();
   const nf = useNumberFormat();
   const [query, setQuery] = useState('');
   const [found, setFound] = useState<FolderNode[] | null>(null);
-  const [roots, setRoots] = useState<FolderNode[]>([]);
-  const [children, setChildren] = useState<Record<string, FolderNode[]>>({});
+  const [findingFolders, setFindingFolders] = useState(false);
+  // Folders by parent (ROOTS for the library folders), and the parents whose counts are still being fetched.
+  const [lists, setLists] = useState<Record<string, FolderNode[]>>(() => ({ [ROOTS]: lastShown.get(ROOTS) ?? [] }));
+  const [counting, setCounting] = useState<Set<string>>(() => new Set([ROOTS]));
   const [open, setOpen] = useState<Set<string>>(new Set());
+  // Requests still running are dropped when the filter closes.
+  const pending = useRef(new Set<AbortController>());
+  useEffect(() => () => pending.current.forEach((c) => c.abort()), []);
+  const roots = lists[ROOTS] ?? [];
   // Remembered here while nothing is picked; once folders are picked, the filter carries it.
   const [subfoldersDraft, setSubfoldersDraft] = useState(true);
   const selected = new Set(value?.values ?? []);
   const subfolders = selected.size ? value?.subfolders !== false : subfoldersDraft;
 
+  /** Runs a request that is dropped if the filter closes first; aborted requests resolve to null. */
+  async function fetchOrDrop<T>(run: (signal: AbortSignal) => Promise<T>): Promise<T | null> {
+    const controller = new AbortController();
+    pending.current.add(controller);
+    try {
+      return await run(controller.signal);
+    } catch (e) {
+      if (isAborted(e)) return null;
+      throw e;
+    } finally {
+      pending.current.delete(controller);
+    }
+  }
+
+  /** Fetches the folders inside `parent` (or the library folders) with counts within the search. */
+  async function load(parent: string) {
+    setCounting((prev) => new Set(prev).add(parent));
+    const r = await fetchOrDrop((signal) => api.folderTree(parent === ROOTS ? undefined : parent, scope, signal));
+    if (!r) return;
+    lastShown.set(parent, r.folders);
+    setLists((prev) => ({ ...prev, [parent]: r.folders }));
+    setCounting((prev) => {
+      const next = new Set(prev);
+      next.delete(parent);
+      return next;
+    });
+    return r.folders;
+  }
+
   useEffect(() => {
-    void api.folderTree().then((r) => {
-      setRoots(r.folders);
+    void load(ROOTS).then((folders) => {
       // With a single library folder, show what is inside it right away.
-      if (r.folders.length === 1 && r.folders[0].hasChildren) void expand(r.folders[0].path);
+      if (folders?.length === 1 && folders[0].hasChildren) void expand(folders[0].path);
     });
   }, []);
 
@@ -45,15 +92,22 @@ export function FolderFilterEditor({ label, value, onChange, close }: Props) {
       setFound(null);
       return;
     }
-    const timer = setTimeout(() => void api.findFolders(query).then((r) => setFound(r.folders)), 150);
+    const timer = setTimeout(() => {
+      setFindingFolders(true);
+      void fetchOrDrop((signal) => api.findFolders(query, scope, signal)).then((r) => {
+        if (!r) return;
+        setFound(r.folders);
+        setFindingFolders(false);
+      });
+    }, 150);
     return () => clearTimeout(timer);
   }, [query]);
 
   async function expand(path: string) {
     setOpen((prev) => new Set(prev).add(path));
-    if (!children[path]) {
-      const r = await api.folderTree(path);
-      setChildren((prev) => ({ ...prev, [path]: r.folders }));
+    if (!lists[path]) {
+      setLists((prev) => ({ ...prev, [path]: lastShown.get(path) ?? [] }));
+      await load(path);
     }
   }
   const collapse = (path: string) =>
@@ -76,7 +130,11 @@ export function FolderFilterEditor({ label, value, onChange, close }: Props) {
     if (selected.size) update(selected, on);
   };
 
-  const row = (node: FolderNode, depth: number, showRel: boolean) => {
+  // Folders without songs in the search are left out, unless chosen or on the way to a chosen folder.
+  const leadsToChosen = (path: string) => [...selected].some((s) => s === path || s.startsWith(path + '/') || s.startsWith(path + '\\'));
+  const visible = (nodes: FolderNode[], fresh: boolean) => (fresh ? nodes.filter((n) => n.songs > 0 || leadsToChosen(n.path)) : nodes);
+
+  const row = (node: FolderNode, depth: number, showRel: boolean, waiting: boolean) => {
     const isOpen = open.has(node.path);
     const count = subfolders ? node.songs : node.own;
     return (
@@ -99,14 +157,19 @@ export function FolderFilterEditor({ label, value, onChange, close }: Props) {
             {node.name}
             {showRel && node.rel !== node.name && <span className="muted small"> · {node.rel}</span>}
           </span>
-          <span className={`muted small ${count ? '' : 'zero'}`}>{nf(count)}</span>
+          <span className={`muted small ${count || waiting ? '' : 'zero'}`}>{waiting ? <Spinner /> : nf(count)}</span>
         </label>
       </div>
     );
   };
 
-  const tree = (nodes: FolderNode[], depth: number): ReactNode[] =>
-    nodes.flatMap((n) => [row(n, depth, false), ...(open.has(n.path) && children[n.path] ? tree(children[n.path], depth + 1) : [])]);
+  const tree = (parent: string, depth: number): ReactNode[] => {
+    const waiting = counting.has(parent);
+    const nodes = visible(lists[parent] ?? [], !waiting);
+    if (waiting && !nodes.length) return [<div key={`${parent}-loading`} className="muted small pad" style={{ paddingLeft: depth * 16 }}><Spinner /></div>];
+    return nodes.flatMap((n) => [row(n, depth, false, waiting), ...(open.has(n.path) && lists[n.path] ? tree(n.path, depth + 1) : [])]);
+  };
+  const foundShown = found && visible(found, true);
 
   return (
     <div className="filter-editor folder-editor">
@@ -123,9 +186,16 @@ export function FolderFilterEditor({ label, value, onChange, close }: Props) {
         autoFocus
       />
       <div className="value-list">
-        {found ? found.map((n) => row(n, 0, true)) : tree(roots, 0)}
-        {(found ? !found.length : !roots.length) && (
-          <div className="muted small pad">{t(found ? 'filters.folder.noMatch' : 'filters.folder.none')}</div>
+        {foundShown ? foundShown.map((n) => row(n, 0, true, false)) : tree(ROOTS, 0)}
+        {findingFolders && !foundShown && (
+          <div className="muted small pad">
+            <Spinner />
+          </div>
+        )}
+        {(foundShown ? !foundShown.length : !counting.has(ROOTS) && !visible(roots, true).length) && (
+          <div className="muted small pad">
+            {t(foundShown ? 'filters.folder.noMatch' : roots.length ? 'filters.folder.noSongs' : 'filters.folder.none')}
+          </div>
         )}
       </div>
       <div className="editor-foot">

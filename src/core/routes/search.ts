@@ -4,7 +4,7 @@ import type { FastifyInstance } from 'fastify';
 import { setSetting } from '../db.js';
 import { MAX_FILES_PER_EDIT } from '../edits.js';
 import { getFilterKeys, listTagKeys, type SearchRequest, type SearchScope, type SortDir, type ValueSort } from '../search.js';
-import { MAX_SONG_COLUMNS, SONG_SORT, untilClosed, type RouteContext } from './context.js';
+import { FILTERS, MAX_SONG_COLUMNS, SONG_SORT, untilClosed, type RouteContext } from './context.js';
 
 export function searchRoutes(app: FastifyInstance, { db, reads }: RouteContext): void {
   const searchBody = {
@@ -17,22 +17,7 @@ export function searchRoutes(app: FastifyInstance, { db, reads }: RouteContext):
       limit: { type: 'integer', minimum: 1, maximum: 500 },
       offset: { type: 'integer', minimum: 0 },
       counts: { type: 'boolean' },
-      filters: {
-        type: 'array',
-        maxItems: 50,
-        items: {
-          type: 'object',
-          properties: {
-            key: { type: 'string' },
-            values: { type: 'array', items: { type: 'string' }, maxItems: 500 },
-            blank: { type: 'boolean' },
-            subfolders: { type: 'boolean' },
-            min: { type: 'number' },
-            max: { type: 'number' },
-          },
-          required: ['key'],
-        },
-      },
+      filters: FILTERS,
     },
   } as const;
   app.post<{ Body: SearchRequest }>('/api/search', { schema: { body: searchBody } }, async (req, reply) =>

@@ -52,3 +52,22 @@ export const SOURCE_ID = { type: 'string', pattern: '^[a-z0-9-]{1,40}$' } as con
 export const RELEASE_ID = { type: 'string', pattern: MBID.source } as const;
 /** Most columns the song list can have (BL-5). */
 export const MAX_SONG_COLUMNS = 40;
+
+/** The filters of a search (search.ts TagFilter), as the search routes and the folder tree accept them. */
+export const FILTERS = {
+  type: 'array',
+  maxItems: 50,
+  items: {
+    type: 'object',
+    properties: {
+      key: { type: 'string' },
+      values: { type: 'array', items: { type: 'string' }, maxItems: 500 },
+      blank: { type: 'boolean' },
+      subfolders: { type: 'boolean' },
+      min: { type: 'number' },
+      max: { type: 'number' },
+    },
+    required: ['key'],
+  },
+} as const;
+

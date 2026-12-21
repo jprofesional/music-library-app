@@ -7,7 +7,7 @@ import { findFolders, listFolderChildren } from '../../src/core/folders.js';
 import { FolderRemoval } from '../../src/core/folder-removal.js';
 import { addFolder, removeFolder } from '../../src/core/library.js';
 import { Scanner } from '../../src/core/scanner.js';
-import { search, type TagFilter } from '../../src/core/search.js';
+import { search, songsInScope, type SearchScope, type TagFilter } from '../../src/core/search.js';
 import { writeSampleLibrary, writeSong } from '../helpers/fixtures.js';
 
 let dir: string;
@@ -64,6 +64,30 @@ describe('folder tree', () => {
     expect(findFolders(db, 'compil').map((f) => [f.name, f.songs, f.own])).toEqual([['Compilations', 2, 0]]);
     expect(findFolders(db, 'zzz')).toEqual([]);
     expect(findFolders(db, '  ')).toEqual([]);
+  });
+
+  it('counts only the songs of a search, leaving out its own selection (FR-19)', () => {
+    const synthwave = { filters: [{ key: 'genre', values: ['Synthwave'] }] };
+    const within = (scope: SearchScope) => songsInScope(db, scope, '@folder');
+    expect(listFolderChildren(db, undefined, within(synthwave)).map((r) => [r.name, r.songs, r.own])).toEqual([['music', 2, 0]]);
+    // Every folder is still listed, so the tree keeps its shape; the counts follow the search.
+    expect(counts(listFolderChildren(db, music, within({ q: 'aurora' })))).toEqual([
+      { name: 'Aurora Lane', songs: 3, own: 1, hasChildren: true },
+      { name: 'Compilations', songs: 0, own: 0, hasChildren: true },
+      { name: 'Marisol Vega', songs: 0, own: 0, hasChildren: true },
+      { name: 'Unsorted', songs: 0, own: 0, hasChildren: false },
+    ]);
+    expect(counts(listFolderChildren(db, p('Compilations'), within(synthwave)))).toEqual([
+      { name: 'Synthwave Nights Vol. 2', songs: 2, own: 2, hasChildren: false },
+    ]);
+    // The Folder filter's own selection doesn't narrow its counts; other filters and the text do.
+    const withFolder = { q: 'aurora', filters: [{ key: '@folder', values: [p('Marisol Vega')] }] };
+    expect(listFolderChildren(db, music, within(withFolder)).find((f) => f.name === 'Aurora Lane')?.songs).toBe(3);
+    expect(findFolders(db, 'live', 100, within({ q: 'lantern' })).map((f) => [f.name, f.songs, f.own])).toEqual([
+      ['Live at the Pier', 1, 1],
+    ]);
+    expect(findFolders(db, 'compil', 100, within({ q: 'aurora' })).map((f) => [f.name, f.songs])).toEqual([['Compilations', 0]]);
+    expect(within({ filters: [{ key: '@folder', values: [music] }] })).toBeNull();
   });
 
   it('keeps the counts up to date when songs are added, removed, moved or a library folder is removed', async () => {

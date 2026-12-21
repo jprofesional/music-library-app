@@ -100,6 +100,7 @@
       "expand": "Mostrar las carpetas dentro de {{name}}",
       "collapse": "Ocultar las carpetas dentro de {{name}}",
       "noMatch": "Ninguna carpeta coincide",
+      "noSongs": "Ninguna carpeta tiene canciones que coincidan con tu búsqueda",
       "none": "Añade una carpeta de la biblioteca en Ajustes para usar este filtro.",
       "settingsHint": "Filtrar por carpeta de la biblioteca"
     }

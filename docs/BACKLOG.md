@@ -710,7 +710,7 @@ back to English.
 
 **Left for later** (noted in ARCHITECTURE.md): removing a library folder still runs in one transaction (now BL-31); databases
 over 50,000 songs without statistics get them only at their next scan; the Folder filter's counts are not scoped to
-the search yet; for profiles (BL-18), sorting by a tag column and unscoped filter values need their own fast path.
+the search yet (done since, FR-19); for profiles (BL-18), sorting by a tag column and unscoped filter values need their own fast path.
 
 
 **Decided (2026-12-20):** the review found the details in [ARCHITECTURE.md](ARCHITECTURE.md) (section 8 tracks the

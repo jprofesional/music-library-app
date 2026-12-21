@@ -390,6 +390,22 @@ describe('song list columns (BL-5)', () => {
   });
 });
 
+describe('folder filter counts within a search (FR-19)', () => {
+  it('counts the folder tree and found folders within the search text and other filters', async () => {
+    const tree = (body: object) => app.inject({ method: 'POST', url: '/api/folder-tree', payload: body }).then((r) => r.json());
+    const music = join(dir, 'music');
+    expect((await tree({ q: 'midnight' })).folders.map((f: { songs: number }) => f.songs)).toEqual([1]);
+    const children = (await tree({ parent: music, filters: [{ key: 'genre', values: ['Synthwave'] }] })).folders;
+    expect(children.map((f: { name: string; songs: number }) => [f.name, f.songs])).toEqual([
+      ['Aurora Lane', 0], ['Compilations', 2], ['Marisol Vega', 0], ['Unsorted', 0],
+    ]);
+    expect((await tree({ find: 'raices', q: 'luna' })).folders.map((f: { songs: number }) => f.songs)).toEqual([1]);
+    // Without text or other filters: the whole library's counts.
+    expect((await tree({ filters: [{ key: '@folder', values: [music] }] })).folders[0].songs).toBe(6);
+    expect((await app.inject({ method: 'POST', url: '/api/folder-tree', payload: { find: 'x'.repeat(201) } })).statusCode).toBe(400);
+  });
+});
+
 describe('removing a library folder (BL-31)', () => {
   it('hides its songs at once, deletes them in the background and carries on after a restart', async () => {
     const music = join(dir, 'removal');
