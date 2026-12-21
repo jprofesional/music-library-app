@@ -23,7 +23,8 @@ How to keep it (see also [Installers and releases](README.md#installers-and-rele
   faster.
 - **Filter counts follow your search:** when you open a filter, the number next to each value (and next to Blank)
   counts only the songs that match your search text and your other filters, and values none of them has are left
-  out. A small grey symbol shows while the numbers are being counted.
+  out. The Folder filter does the same: each folder counts only the matching songs, and folders without any are
+  hidden. A small grey symbol shows while the numbers are being counted.
 - **Results show sooner:** the first songs and albums appear without waiting for their total, which follows a moment
   later.
 - **The app keeps answering during long searches:** searches run in the background, so playing, browsing and saving

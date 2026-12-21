@@ -153,7 +153,10 @@ Each step is measured with the benchmark and kept only if it helps:
    the page with a `more` flag (one extra row is read to know), and `/api/search/counts` gives the totals.
    **Filter counts (FR-19):** when a filter is opened, `POST /api/tags/:key/values` counts its values among the songs
    of the current search, and `POST /api/tags/:key/blank` its Blank count, in a second request because it is slower.
-   The filter's own selection is left out of the scope. The Folder filter's counts are not scoped yet.
+   The filter's own selection is left out of the scope. The Folder filter's counts follow the search too
+   (`POST /api/folder-tree`): the folder tree stays the same (from `dirs`) and the matching songs are counted per folder
+   by reading the `tracks_dir` index in order, 0.1-0.2 s at 1M songs for any search, where SQLite's own plan took 4.7 s
+   for a text found in 77,000 folders. Without search text or other filters, the counts still come from `dirs`.
 3. **Database reads off the core's main thread:** a small pool of worker threads for searches, so they never wait for
    a scan or an edit, and outdated searches can be dropped. Done (see 3.1). On the 1M library, with nine slow requests
    running at once (Blank counts, counts, filter values), a tiny request waited up to 3–5 s with the reads on the main

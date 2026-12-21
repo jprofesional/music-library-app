@@ -3,6 +3,7 @@
 import { basename, sep } from 'node:path';
 import type { SQLInputValue } from 'node:sqlite';
 import type { DB } from './db.js';
+import type { SongCondition } from './search.js';
 
 export interface FolderNode {
   /** Full path, without a trailing separator. This is the value stored in the filter. */
@@ -66,29 +67,64 @@ function libraryOf(roots: string[], key: string): string | undefined {
 
 const byName = (a: FolderNode, b: FolderNode) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
 
-/** Counts for one folder, from the dirs rows below it. */
-function nodeFor(db: DB, key: string, name: string, rel: string): FolderNode {
-  const own = (db.prepare('SELECT tracks FROM dirs WHERE path = ?').get(key) as { tracks: number } | undefined)?.tracks ?? 0;
-  const below = db.prepare('SELECT count(*) AS n, coalesce(sum(tracks), 0) AS songs FROM dirs WHERE path >= ? AND path < ?').get(
-    ...inside(key),
-  ) as { n: number; songs: number };
-  return { path: key, name, rel, songs: own + below.songs, own, hasChildren: below.n > 0 };
+/** Songs in a folder: directly in it (own), and in it and all its subfolders (songs). */
+type Count = (key: string) => { own: number; songs: number };
+
+/** Counts of every song in the library, from the dirs table. */
+function libraryCount(db: DB): Count {
+  const own = db.prepare('SELECT tracks FROM dirs WHERE path = ?');
+  const below = db.prepare('SELECT coalesce(sum(tracks), 0) AS songs FROM dirs WHERE path >= ? AND path < ?');
+  return (key) => {
+    const n = (own.get(key) as { tracks: number } | undefined)?.tracks ?? 0;
+    return { own: n, songs: n + (below.get(...inside(key)) as { songs: number }).songs };
+  };
 }
 
 /**
- * The folders inside `parent`, with their counts, sorted by name. Without a parent, the library folders.
- * Folders that only hold other folders (an artist folder with album folders) are included.
+ * Songs per folder that meet `songs` (e.g. a search), like the dirs rows; only the folders below `parent` when given.
+ * Reads the folder index in order and checks each song against the condition: at 1M songs 0.1-0.4 s whatever the
+ * search, where SQLite's own plan read every matching song's row and took 4.7 s for a text found in 77,000 folders.
  */
-export function listFolderChildren(db: DB, parent?: string): FolderNode[] {
-  const roots = libraryKeys(db);
-  if (parent === undefined) {
-    return roots.map((r) => nodeFor(db, r, basename(r) || r || sep, ''));
-  }
-  const key = folderKey(parent);
-  const root = libraryOf(roots, key);
-  if (root === undefined) return [];
+function dirsIn(db: DB, songs: SongCondition, parent?: string): DirRow[] {
+  const range = parent === undefined ? '' : 't.dir >= ? AND t.dir < ? AND';
+  return db
+    .prepare(`SELECT t.dir AS path, count(*) AS tracks FROM tracks t INDEXED BY tracks_dir WHERE ${range} ${songs.sql} GROUP BY t.dir`)
+    .all(...(parent === undefined ? [] : inside(parent)), ...songs.params) as unknown as DirRow[];
+}
+
+/** Counts of the songs that meet `songs`, for any folder: one query, then looked up in memory. */
+function countWithin(db: DB, songs: SongCondition): Count {
+  const rows = dirsIn(db, songs).sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+  const sums = [0];
+  for (const r of rows) sums.push(sums[sums.length - 1] + r.tracks);
+  // Index of the first row whose path is not below `bound` (rows and bounds compared the same way, in JavaScript).
+  const firstFrom = (bound: string) => {
+    let lo = 0;
+    let hi = rows.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (rows[mid].path < bound) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo;
+  };
+  return (key) => {
+    const at = firstFrom(key);
+    const own = rows[at]?.path === key ? rows[at].tracks : 0;
+    const [from, to] = inside(key).map(firstFrom);
+    return { own, songs: own + sums[to] - sums[from] };
+  };
+}
+
+/** A folder with its counts; whether it has subfolders comes from the whole library, so the tree is the same. */
+function nodeFor(db: DB, count: Count, key: string, name: string, rel: string): FolderNode {
+  const sub = db.prepare('SELECT 1 FROM dirs WHERE path >= ? AND path < ? LIMIT 1').get(...inside(key));
+  return { path: key, name, rel, ...count(key), hasChildren: !!sub };
+}
+
+/** The folders directly inside `key` and their counts, from dirs rows below it. */
+function childrenOf(rows: DirRow[], key: string, root: string): Map<string, FolderNode> {
   const prefix = key + sep;
-  const rows = db.prepare('SELECT path, tracks FROM dirs WHERE path >= ? AND path < ?').all(...inside(key)) as unknown as DirRow[];
   const children = new Map<string, FolderNode>();
   for (const row of rows) {
     const rest = row.path.slice(prefix.length);
@@ -104,6 +140,32 @@ export function listFolderChildren(db: DB, parent?: string): FolderNode[] {
     if (cut === -1) node.own += row.tracks;
     else node.hasChildren = true;
   }
+  return children;
+}
+
+/**
+ * The folders inside `parent`, with their counts, sorted by name. Without a parent, the library folders.
+ * Folders that only hold other folders (an artist folder with album folders) are included.
+ * With `songs` (the songs of a search, FR-19), only those songs are counted; the folders listed stay the same.
+ */
+export function listFolderChildren(db: DB, parent?: string, songs?: SongCondition | null): FolderNode[] {
+  const roots = libraryKeys(db);
+  if (parent === undefined) {
+    const count = songs ? countWithin(db, songs) : libraryCount(db);
+    return roots.map((r) => nodeFor(db, count, r, basename(r) || r || sep, ''));
+  }
+  const key = folderKey(parent);
+  const root = libraryOf(roots, key);
+  if (root === undefined) return [];
+  const rows = db.prepare('SELECT path, tracks FROM dirs WHERE path >= ? AND path < ?').all(...inside(key)) as unknown as DirRow[];
+  const children = childrenOf(rows, key, root);
+  if (songs) {
+    const counted = childrenOf(dirsIn(db, songs, key), key, root);
+    for (const node of children.values()) {
+      node.songs = counted.get(node.path)?.songs ?? 0;
+      node.own = counted.get(node.path)?.own ?? 0;
+    }
+  }
   return [...children.values()].sort(byName);
 }
 
@@ -112,9 +174,9 @@ const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCas
 
 /**
  * Folders whose own name contains the text (any depth, accents and case ignored), sorted by their path below the
- * library folder. At most `limit` results.
+ * library folder. At most `limit` results. With `songs`, only those songs are counted (as in listFolderChildren).
  */
-export function findFolders(db: DB, text: string, limit = 100): FolderNode[] {
+export function findFolders(db: DB, text: string, limit = 100, songs?: SongCondition | null): FolderNode[] {
   const needle = fold(text.trim());
   if (!needle) return [];
   const roots = libraryKeys(db);
@@ -132,11 +194,13 @@ export function findFolders(db: DB, text: string, limit = 100): FolderNode[] {
     }
     if (found.size >= limit) break;
   }
+  if (!found.size) return [];
+  const count = songs ? countWithin(db, songs) : libraryCount(db);
   return [...found]
     .slice(0, limit)
     .map(([key, { root }]) => {
       const rel = key.slice(root.length + sep.length);
-      return nodeFor(db, key, rel.slice(rel.lastIndexOf(sep) + 1), rel);
+      return nodeFor(db, count, key, rel.slice(rel.lastIndexOf(sep) + 1), rel);
     })
     .sort((a, b) => a.rel.localeCompare(b.rel, undefined, { numeric: true, sensitivity: 'base' }));
 }

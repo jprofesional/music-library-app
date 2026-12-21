@@ -2,7 +2,8 @@
 import type { FastifyInstance } from 'fastify';
 import { stat } from 'node:fs/promises';
 import { addFolder, listFolders, removeFolder } from '../library.js';
-import { idParam, untilClosed, type RouteContext } from './context.js';
+import type { TagFilter } from '../search.js';
+import { FILTERS, idParam, untilClosed, type RouteContext } from './context.js';
 
 export function libraryRoutes(app: FastifyInstance, { db, scanner, edits, reads, removal }: RouteContext): void {
   app.get('/api/health', async () => ({ ok: true }));
@@ -54,5 +55,33 @@ export function libraryRoutes(app: FastifyInstance, { db, scanner, edits, reads,
         ? await reads.run('findFolders', [req.query.q], untilClosed(reply))
         : await reads.run('listFolderChildren', [req.query.parent], untilClosed(reply)),
     }),
+  );
+
+  // The same, counting only the songs of a search (its text and other filters, FR-19), when the filter is opened.
+  app.post<{ Body: { parent?: string; find?: string; q?: string; filters?: TagFilter[] } }>(
+    '/api/folder-tree',
+    {
+      schema: {
+        body: {
+          type: 'object',
+          additionalProperties: false,
+          properties: {
+            parent: { type: 'string', maxLength: 4096 },
+            find: { type: 'string', maxLength: 200 },
+            q: { type: 'string', maxLength: 500 },
+            filters: FILTERS,
+          },
+        },
+      },
+    },
+    async (req, reply) => {
+      const { parent, find, q, filters } = req.body ?? {};
+      const scope = { q, filters };
+      return {
+        folders: find
+          ? await reads.run('findFoldersIn', [find, scope], untilClosed(reply))
+          : await reads.run('folderChildrenIn', [parent, scope], untilClosed(reply)),
+      };
+    },
   );
 }

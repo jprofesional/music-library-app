@@ -332,9 +332,24 @@ export type SortDir = 'asc' | 'desc';
  * scope selects every song.
  */
 function scopeClause(db: DB, scope: SearchScope | undefined, key: string): { sql: string; params: SQLInputValue[] } | null {
+  const songs = songsInScope(db, scope, key);
+  return songs && { sql: `g.track_id IN (SELECT t.id FROM tracks t WHERE ${songs.sql})`, params: songs.params };
+}
+
+/** A condition on songs (tracks alias t). */
+export interface SongCondition {
+  sql: string;
+  params: SQLInputValue[];
+}
+
+/**
+ * The songs of a search scope, leaving out the selection of the filter `key` (see scopeClause), as a condition on
+ * tracks alias t. Null when the scope selects every song.
+ */
+export function songsInScope(db: DB, scope: SearchScope | undefined, key: string): SongCondition | null {
   const filters = (scope?.filters ?? []).filter((f) => f.key !== key);
   const { sql, params } = matchClause(db, { q: scope?.q, filters });
-  return sql === '1' ? null : { sql: `g.track_id IN (SELECT t.id FROM tracks t WHERE ${sql})`, params };
+  return sql === '1' ? null : { sql, params };
 }
 
 /**

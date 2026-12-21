@@ -387,10 +387,12 @@ export const api = {
   /** Songs without a tag, within a search. */
   blankIn: (key: string, scope: SearchScope, signal?: AbortSignal) =>
     request<{ blank: number }>('POST', `/api/tags/${encodeURIComponent(key)}/blank`, scope, signal),
-  /** The library folders, or the folders inside `parent`. */
-  folderTree: (parent?: string) =>
-    request<{ folders: FolderNode[] }>('GET', `/api/folder-tree${parent === undefined ? '' : `?parent=${encodeURIComponent(parent)}`}`),
-  findFolders: (q: string) => request<{ folders: FolderNode[] }>('GET', `/api/folder-tree?q=${encodeURIComponent(q)}`),
+  /** The library folders, or the folders inside `parent`, counting the songs of a search (FR-19). */
+  folderTree: (parent: string | undefined, scope: SearchScope, signal?: AbortSignal) =>
+    request<{ folders: FolderNode[] }>('POST', '/api/folder-tree', { parent, ...scope }, signal),
+  /** Folders whose name contains `find`, counting the songs of a search. */
+  findFolders: (find: string, scope: SearchScope, signal?: AbortSignal) =>
+    request<{ folders: FolderNode[] }>('POST', '/api/folder-tree', { find, ...scope }, signal),
   setFilterKeys: (filterKeys: string[]) => request<{ filterKeys: string[] }>('PUT', '/api/settings/filters', { filterKeys }),
   track: (id: number) => request<Track & { tags: { key: string; label: string; value: string }[] }>('GET', `/api/tracks/${id}`),
   album: (id: number) => request<Album & { tracks: Track[] }>('GET', `/api/albums/${id}`),
