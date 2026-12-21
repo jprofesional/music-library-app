@@ -236,6 +236,22 @@ the fix is in those two queries (e.g. reading the tag index in order and skippin
 and keeping per-profile counts of filter values). To be done in BL-18; option a stays the fallback if more cases show
 up.
 
+**Fast paths when songs are left out by library folder (2026-12-21).** Removing a library folder (BL-31) already
+leaves songs out the way a profile would: by library folder (`folders.id`), through `visibleSongsClause` in
+`library.ts`. Measured at 1M songs with one of the 4 library folders left out:
+- **Sorting by a tag column** keeps its fast path (the tag index read in order, skipping the songs left out): 3–27 ms.
+  The 2.9 s above came from limiting the songs with the Folder filter's path ranges, which turns that path off.
+- **The condition is a set of song ids** (`t.id NOT IN (SELECT id FROM tracks WHERE folder_id IN (…))`, built from the
+  folder index) instead of a test of each song's folder, so queries can still be answered from indexes alone. The
+  search page's counts: 5.1 s → 0.4 s; the Folder filter within a genre: 0.7 s → 0.3 s.
+- **Filter values with nothing else selected** read the tag's values in index order and check each song against that
+  set (`+g.track_id IN …`, so SQLite doesn't start from the songs and look up each one's tags): 5.2 s → 0.5 s.
+
+So profiles (BL-18) should leave songs out by library folder, with the same condition (the set of the profile's songs,
+or of the songs left out when that is smaller), not with the Folder filter's path ranges. The timings above were taken
+with part of the database out of the disk cache (any query reading every song took about 4 s), so they are higher
+than with a warm cache, before and after alike.
+
 ## 7. Code guidelines
 
 - **Readable first:** code should be, within reason, easy for another developer to read and change. Prefer clear

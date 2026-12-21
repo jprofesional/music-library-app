@@ -608,7 +608,8 @@ sharing playlists between profiles and how unavailable songs look (BL-3).
 
 **From BL-31:** removing a folder marks it as removed and its songs are deleted in the background. With profiles, a
 folder removed from one profile's settings is only hidden for that profile; its songs are deleted only when no profile
-has the folder any more.
+has the folder any more. The songs a profile doesn't see should be left out by library folder, the way a folder being
+removed is, which keeps the fast paths of ARCHITECTURE.md section 6 (not with the Folder filter's path ranges).
 
 **Questions still open:**
 - **Reset file:** which file to delete and from where, decided when building it; and how the docs explain the reset.
@@ -710,7 +711,8 @@ back to English.
 
 **Left for later** (noted in ARCHITECTURE.md): removing a library folder still runs in one transaction (now BL-31); databases
 over 50,000 songs without statistics get them only at their next scan; the Folder filter's counts are not scoped to
-the search yet (done since, FR-19); for profiles (BL-18), sorting by a tag column and unscoped filter values need their own fast path.
+the search yet (done since, FR-19); for profiles (BL-18), sorting by a tag column and unscoped filter values need their own fast path
+(done since for songs left out by library folder, ARCHITECTURE.md section 6).
 
 
 **Decided (2026-12-20):** the review found the details in [ARCHITECTURE.md](ARCHITECTURE.md) (section 8 tracks the
@@ -936,7 +938,8 @@ tag), 7 s reading the songs to correct the album and tag totals, 5.5 s writing t
 **Measured** at 1M songs (250,000 in the removed folder): marking the folder takes under 1 ms; the delete then takes
 80–100 s in all, with pauses of about 80 ms (rarely over 300 ms) instead of one 44 s stop. While the delete runs, two
 kinds of reads are slower, as with any limit on the songs (ARCHITECTURE.md, section 6): album counts and filter values
-with nothing selected take 3–5 s instead of under 0.1 s. They run in the read workers, so the app keeps answering.
+with nothing selected took 3–5 s instead of under 0.1 s; after the fast paths that followed, about 0.5 s. They run in
+the read workers, so the app keeps answering.
 
 ## BL-32: More ways to filter: songs in an album or not, and excluding values
 
