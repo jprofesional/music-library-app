@@ -40,6 +40,9 @@ How to keep it (see also [Installers and releases](README.md#installers-and-rele
 - **Slow searches on large libraries:** some searches, such as text and a filter sorted by a tag column, could take
   minutes with a million songs. The app now keeps the database's statistics up to date, and those searches take
   well under a second, from the first time you open the app after updating, without waiting for a scan.
+- **Docker test version stops promptly:** with the app open in a browser, stopping it could wait for a minute, and
+  Docker stopped it by force after 10 seconds, without closing the library database properly. It now stops within a
+  couple of seconds.
 
 ### Security
 
