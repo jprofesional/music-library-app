@@ -239,5 +239,9 @@ From backlog BL-18 (decided 2026-12-21; requirements FR-80 to FR-88).
   reloads the page, which empties the play queue. The desktop window opens with the last signed-in profile's colors.
 - **Built in four steps:** the core and database; signing in, the profile picker and passwords; the admin profile's
   screens (including changing and resetting passwords); profile data, "Delete my data" and the Windows uninstaller.
-- **Kept small:** avatars from a built-in set; no automatic sign-out; the play queue belongs to the window, and play
+- **Admin screens** (step 3): add, rename, change the avatar, deactivate (its sessions end), reactivate, delete
+  (settings and playlists go; library folders no other profile has are removed in the background) and set or remove a
+  working profile's password. A fresh install starts with one unnamed working profile, like an upgrade, rather than
+  with the admin sign-in (confirmed 2026-12-21): a single person never has to deal with the admin profile.
+- **Kept small:** avatars from a built-in set (12 icons × 6 colors, pictures are BL-33); no automatic sign-out; the play queue belongs to the window, and play
   history is left for a later item; deactivated profiles keep their data until it is measured.

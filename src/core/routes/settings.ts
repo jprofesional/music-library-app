@@ -2,8 +2,8 @@
 // the schema refuses unknown settings (additionalProperties: false).
 import type { FastifyInstance } from 'fastify';
 import { getSetting, setSetting, type DB } from '../db.js';
-import { activeWorkingProfile, defaultProfile, getProfileSetting, setProfileSetting } from '../profiles.js';
-import { lastProfile } from './profiles.js';
+import { activeWorkingProfile, defaultProfile, firstWorkingProfile, getProfileSetting, setProfileSetting } from '../profiles.js';
+import { lastProfile, pickerLanguage } from './profiles.js';
 import type { SortDir, ValueSort } from '../search.js';
 import { MAX_SONG_COLUMNS, SONG_COLUMN_ID, SONG_SORT, SORT_BY, SORT_DIR, type RouteContext } from './context.js';
 
@@ -85,12 +85,16 @@ export function settingsRoutes(app: FastifyInstance, { db, profileOf }: RouteCon
   app.get('/api/settings/ui', async (req) => getUiSettings(db, profileOf(req)));
 
   // Before anyone signs in (the desktop window, the profile picker): the language and colors of the last working
-  // profile that signed in on this computer, or of the profile signed in automatically (BL-18).
+  // profile that signed in on this computer, or of the profile signed in automatically (BL-18). The admin can fix the
+  // language instead.
   app.get('/api/settings/startup', async () => {
-    const id = lastProfile(db);
-    const ui = getUiSettings(db, id !== null && activeWorkingProfile(db, id) ? id : defaultProfile(db));
-    const { language, colorScheme, accent, customColors, autoUpdate } = ui;
-    return { language, colorScheme, accent, customColors, autoUpdate };
+    const last = lastProfile(db);
+    const id = last !== null && activeWorkingProfile(db, last) ? last : firstWorkingProfile(db);
+    // No working profile at all (the admin deleted them): the defaults.
+    const ui = id === null ? { ...DEFAULT_UI_SETTINGS, autoUpdate: getSetting(db, 'autoUpdate', true) } : getUiSettings(db, id);
+    const { colorScheme, accent, customColors, autoUpdate } = ui;
+    const fixed = pickerLanguage(db);
+    return { language: fixed === 'last' ? ui.language : fixed, colorScheme, accent, customColors, autoUpdate };
   });
 
   app.put<{ Body: Partial<UiSettings> }>(

@@ -1,21 +1,26 @@
-// Settings → Profile (BL-18): the signed-in working profile's own password, which it can set, change or remove.
+// Settings → Profile (BL-18): the signed-in working profile's name and avatar, and its own password, which it can set,
+// change or remove.
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { api } from '../../api';
+import { api, type ProfileEntry } from '../../api';
 import { useApp } from '../../app-context';
+import { Avatar } from './Avatar';
 import { PasswordForm } from './PasswordForm';
+import { ProfileForm } from './ProfileForm';
 import { profileChanged } from './profile-session';
 
 export function ProfileSettings() {
   const { t } = useTranslation();
   const { notify } = useApp();
-  const [hasPassword, setHasPassword] = useState<boolean | null>(null);
+  const [profile, setProfile] = useState<ProfileEntry | null>(null);
+  const [renaming, setRenaming] = useState(false);
+  const hasPassword = !!profile?.hasPassword;
   const [editing, setEditing] = useState(false);
   const [current, setCurrent] = useState('');
   const [removing, setRemoving] = useState(false);
   const [error, setError] = useState('');
 
-  const load = () => api.session().then((s) => s.kind === 'working' && setHasPassword(s.profile.hasPassword));
+  const load = () => api.session().then((s) => s.kind === 'working' && setProfile(s.profile));
   const changed = async () => {
     await load();
     profileChanged();
@@ -23,11 +28,34 @@ export function ProfileSettings() {
   useEffect(() => {
     void load();
   }, []);
-  if (hasPassword === null) return null;
+  if (!profile) return null;
+  const name = profile.name ?? t('profiles.unnamed');
 
   return (
     <section className="card" id="settings-profile">
       <h2>{t('settings.profile.title')}</h2>
+      {renaming ? (
+        <ProfileForm
+          name={profile.name ?? ''}
+          avatar={profile.avatar}
+          submitLabel={t('common.save')}
+          onCancel={() => setRenaming(false)}
+          onSubmit={async (values) => {
+            await api.updateMyProfile({ name: values.name, avatar: values.avatar });
+            setRenaming(false);
+            notify(t('profiles.saved'));
+            await changed();
+          }}
+        />
+      ) : (
+        <div className="row">
+          <Avatar profile={profile} name={name} size={40} />
+          <strong>{name}</strong>
+          <button className="btn small" onClick={() => setRenaming(true)}>
+            {t('settings.profile.editNameAvatar')}
+          </button>
+        </div>
+      )}
       <p className="muted">{hasPassword ? t('settings.profile.hasPassword') : t('settings.profile.noPassword')}</p>
       {editing ? (
         <PasswordForm

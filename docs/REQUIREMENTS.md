@@ -205,26 +205,28 @@ music library (mostly MP3).
   announced as the current location. It is always shown; the playlists below it keep their own scrolling.
 
 ### 2.10 Local user profiles (from backlog BL-18, ADR-15)
-Built in steps; done so far: FR-83, FR-84, FR-85, the admin password (FR-81) and the profiles' own folders, settings,
-playlists and passwords (FR-82).
+Built in steps; done so far: FR-80 to FR-86 and FR-88. Left: FR-87 (profile data and uninstalling).
 - **FR-80** Several people can use the app on one computer, each in a profile of their own. Profiles belong to one
   install of the app: there is no online account, and other installs know nothing about them. Profiles and passwords
   only control what can be done in the app, and profile data isn't encrypted (it holds nothing personal or sensitive).
-- **FR-81** An **admin profile** is created on install and can't be deleted. It manages the profiles (create,
-  deactivate, reactivate, delete, reset a working profile's password) and the settings of the whole computer (updates,
-  start-up behaviour); it has no access to the library, playback, playlists or editing. Its password is mandatory: on a
+- **FR-81** An **admin profile** is created on install and can't be deleted. It manages the profiles (create, rename,
+  change the avatar, deactivate, reactivate, delete, set or remove a working profile's password) and the settings of
+  the whole computer (automatic updates, which each profile can also change in its Settings, and
+  the language before signing in: the last profile's, or a fixed one), and has no access to the library, playback,
+  playlists or editing. Its password is mandatory: on a
   fresh install it is `admin`, and the first admin sign-in asks for a new one. The admin can change it at any time. A
   lost admin password is reset by deleting `admin-password.json` in the app's data folder (README), after which the next
   admin sign-in asks for a new one.
 - **FR-82** **Working profiles** use everything else, each with its own settings (all but the computer's), library
   folders, filters and playlists. A password is optional but recommended, and each profile can set, change or remove
   its own in Settings. Passwords are stored only as slow hashes; a forgotten one is reset by the admin. Wrong passwords
-  aren't slowed down or locked for now. Each has an avatar from a built-in set.
+  aren't slowed down or locked for now. Each has a name and an avatar (one of 12 built-in icons on one of 6 colors),
+  which the profile and the admin can change.
 - **FR-83** **Starting:** a profile picker lists the working profiles (deactivated ones shown but not selectable) and
   links to the admin sign-in. It is skipped when there is exactly one active working profile without a password. A
-  fresh install starts with the admin sign-in, which asks to create a working profile if there is none. After an
-  upgrade from a version without profiles, the current settings, folders and playlists are a first working profile
-  without a password. Switching profiles needs no restart; a **Sign out** button goes back to the picker (no automatic
+  fresh install, like an upgrade from a version without profiles, starts with one working profile without a name or a
+  password (after an upgrade it gets the current settings, folders and playlists); when no working profile is left,
+  the admin is asked to add one. Switching profiles needs no restart; a **Sign out** button goes back to the picker (no automatic
   sign-out). Each sign-in is a session of its own, so two browser tabs of the Docker test version can use different
   profiles; sessions end when the app stops. A profile's library folders are scanned for changes as it signs in. The
   play queue belongs to the window and is emptied when the profile changes. Before anyone signs in, the window and the

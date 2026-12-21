@@ -444,7 +444,8 @@
       "set": "Poner contraseña",
       "change": "Cambiar contraseña",
       "remove": "Quitar contraseña",
-      "removed": "Contraseña quitada."
+      "removed": "Contraseña quitada.",
+      "editNameAvatar": "Cambiar nombre y avatar"
     }
   },
   "selection": {
@@ -809,6 +810,60 @@
     "passwordsDiffer": "Las dos contraseñas no coinciden.",
     "wrongCurrent": "La contraseña actual no es correcta.",
     "samePassword": "Elige una contraseña distinta de la predeterminada.",
-    "passwordFailed": "No se ha podido guardar la contraseña. Inténtalo de nuevo."
+    "passwordFailed": "No se ha podido guardar la contraseña. Inténtalo de nuevo.",
+    "name": "Nombre",
+    "avatar": "Avatar",
+    "avatarIcon": "Dibujo del avatar",
+    "avatarColor": "Color del avatar",
+    "nameEmpty": "Escribe un nombre.",
+    "saveFailed": "No se ha podido guardar. Inténtalo de nuevo.",
+    "saved": "Guardado.",
+    "passwordOptional": "Contraseña (opcional)",
+    "passwordRecommended": "Se recomienda una contraseña, para que nadie más abra este perfil por error.",
+    "noneYet": "Aún no hay perfiles. Añade uno para que alguien pueda usar la aplicación.",
+    "withPassword": "Con contraseña",
+    "withoutPassword": "Sin contraseña",
+    "edit": "Editar",
+    "editOf": "Editar {{name}}",
+    "password": "Contraseña",
+    "passwordOf": "Contraseña de {{name}}",
+    "deactivate": "Desactivar",
+    "deactivateOf": "Desactivar {{name}}",
+    "reactivate": "Reactivar",
+    "reactivateOf": "Reactivar {{name}}",
+    "delete": "Borrar",
+    "deleteOf": "Borrar {{name}}",
+    "confirmDelete": "¿Borrar el perfil «{{name}}»?\nSe borran sus ajustes y sus listas, y las canciones que solo tienen sus carpetas de música salen de la biblioteca. Los archivos de música nunca se borran.",
+    "wasDeactivated": "{{name}} está desactivado: lo conserva todo, pero no puede entrar.",
+    "wasReactivated": "{{name}} ya puede entrar de nuevo.",
+    "wasDeleted": "{{name}} se ha borrado.",
+    "wasAdded": "{{name}} se ha añadido.",
+    "add": "Añadir perfil",
+    "resetHint": "Pon una nueva contraseña a {{name}}, por ejemplo si la ha olvidado. Quien esté usando el perfil sale de él.",
+    "computer": "Este ordenador",
+    "pickerLanguage": "Idioma antes de entrar",
+    "pickerLanguageLast": "El idioma del último perfil",
+    "icons": {
+      "note": "Nota",
+      "headphones": "Auriculares",
+      "vinyl": "Disco",
+      "guitar": "Guitarra",
+      "piano": "Piano",
+      "microphone": "Micrófono",
+      "drum": "Tambor",
+      "star": "Estrella",
+      "heart": "Corazón",
+      "moon": "Luna",
+      "sun": "Sol",
+      "leaf": "Hoja"
+    },
+    "colors": {
+      "blue": "Azul",
+      "green": "Verde",
+      "purple": "Morado",
+      "orange": "Naranja",
+      "pink": "Rosa",
+      "teal": "Verde azulado"
+    }
   }
 }

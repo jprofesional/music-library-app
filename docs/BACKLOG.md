@@ -27,7 +27,7 @@ Features to discuss and possibly add. An item here is an idea, not a commitment.
 | [BL-15](#bl-15-user-profiles-with-their-own-settings) | User profiles with their own settings | merged into BL-18 | – |
 | [BL-16](#bl-16-mobile) | Mobile | idea (low priority) | – |
 | [BL-17](#bl-17-review-licenses) | Review licenses | idea | – |
-| [BL-18](#bl-18-local-user-profiles) | Local user profiles | accepted, in progress: steps 1 and 2 of 4 done (FR-80 to FR-88, ADR-15) | – |
+| [BL-18](#bl-18-local-user-profiles) | Local user profiles | accepted, in progress: steps 1 to 3 of 4 done (FR-80 to FR-88, ADR-15) | – |
 | [BL-19](#bl-19-keep-other-profiles-folders-up-to-date) | Keep other profiles' folders up to date | idea | BL-18 |
 | [BL-20](#bl-20-edit-history-with-several-profiles) | Edit history with several profiles | idea | BL-18 |
 | [BL-21](#bl-21-about-section) | About section | idea | – |
@@ -42,6 +42,7 @@ Features to discuss and possibly add. An item here is an idea, not a commitment.
 | [BL-30](#bl-30-test-coverage-and-ui-acceptance-tests) | Test coverage and UI acceptance tests | accepted, done (NFR-14, ADR-14) | – |
 | [BL-31](#bl-31-remove-library-folders-without-stopping-the-app) | Remove library folders without stopping the app | accepted (FR-6, ADR-12) | – |
 | [BL-32](#bl-32-more-ways-to-filter-songs-in-an-album-or-not-and-excluding-values) | More ways to filter: songs in an album or not, and excluding values | idea | – |
+| [BL-33](#bl-33-pictures-as-profile-avatars) | Pictures as profile avatars | idea | BL-18 |
 
 ---
 
@@ -549,7 +550,7 @@ dependencies included) still holds.
   built-in set; the same profiles in the Docker test version; deactivated profiles keep their data for now; the admin
   password in a file of its own, deleted to reset it.
 - **Steps:** (1) core and database, done 2026-12-21; (2) signing in, profile picker and passwords, done 2026-12-21;
-  (3) the admin profile's screens; (4) profile data, "Delete my data" and the Windows uninstaller.
+  (3) the admin profile's screens, done 2026-12-21; (4) profile data, "Delete my data" and the Windows uninstaller.
 
 **Decided for step 2 (2026-12-21):**
 - **Scope:** step 2 also has the admin side of the core (its sign-in, the password file, the first password change,
@@ -559,6 +560,15 @@ dependencies included) still holds.
   signed in automatically.
 - **Wrong passwords:** no delay or lock for now; to be added later if needed.
 - **Reset file:** `admin-password.json`, next to the library database in the app's data folder (README).
+
+**Decided for step 3 (2026-12-21):**
+- **Avatars:** 12 built-in music icons, each on one of 6 colors; pictures are BL-33.
+- **Name and avatar:** changed by the profile itself (Settings → Profile) and by the admin.
+- **Automatic updates:** in every profile's Settings, as before, and in the admin's "This computer" section too.
+- **Start-up settings of the admin:** only the language before signing in (the last profile's, or a fixed one).
+- **Fresh install:** it starts with one working profile without a name or password, signed in automatically, as an
+  upgrade does, instead of with the admin sign-in; the admin is asked to add a profile only when none is left.
+  Confirmed 2026-12-21 (FR-83).
 
 Several people use the app on the same computer, each in their own profile with their own settings, library folders
 and playlists. An admin profile manages the profiles and the settings that belong to the whole computer.
@@ -589,8 +599,10 @@ and playlists. An admin profile manages the profiles and the settings that belon
   tag editor fields, online lookup, and its **library folders**. Also its own playlists, play queue and play history.
 
 **Starting the app:**
-- **Fresh install:** sign in to the admin profile (password `admin`). If there are no working profiles yet, the admin
-  is asked to create one.
+- **Fresh install:** ~~sign in to the admin profile (password `admin`). If there are no working profiles yet, the
+  admin is asked to create one.~~ Changed on 2026-12-21 (step 3): a fresh install starts with one working profile
+  without a name or password, signed in automatically, like an upgrade; the admin is asked to add one only when none
+  is left.
 - **Upgrading** from a version without profiles: the current settings, folders and playlists become a first working
   profile with no password, and the admin profile is created with the default password.
 - **Profile picker:** lists the working profiles; deactivated ones appear but can't be selected. A link signs in to
@@ -1013,4 +1025,18 @@ negative filter leaves them out instead: every genre except Christmas, every son
 - **Speed (NFR-4):** "not in" conditions can turn off the indexes searches rely on; measure with the benchmark script on
   1M songs before accepting each one.
 - **Saved filters:** if saved searches come (BL-14), they keep the exclusions too.
+
+## BL-33: Pictures as profile avatars
+
+**Status:** idea · **Added:** 2026-12-21 (from BL-18)
+
+Profiles pick their avatar from a built-in set of icons and colors (BL-18). Let them use a picture of their own instead.
+
+**Questions to discuss:**
+- **Where it comes from:** a file chosen on the computer only, or also a camera?
+- **How it is kept:** copied into the app's data folder (resized and cropped to a circle, so the original can move or
+  be deleted), or in the database?
+- **Size and formats:** which formats (PNG, JPEG, WebP), and the largest file accepted.
+- **Privacy:** pictures of people are personal data; profiles were meant to hold none (BL-18 ground rules). It stays on
+  the computer, isn't encrypted, and is deleted with the profile and by "Delete my data".
 

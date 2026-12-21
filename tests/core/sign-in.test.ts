@@ -34,7 +34,7 @@ afterEach(async () => {
 });
 
 type Json = Record<string, unknown>;
-const call = async (method: 'GET' | 'POST' | 'PUT' | 'DELETE', url: string, payload?: Json, session?: string) => {
+const call = async (method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', url: string, payload?: Json, session?: string) => {
   const res = await app.inject({ method, url, payload, headers: session ? { 'x-mla-session': session } : {} });
   return { status: res.statusCode, body: res.json() as Json };
 };
@@ -139,5 +139,77 @@ describe('signing in', () => {
     expect((await call('GET', '/api/settings/startup')).body).toMatchObject({ colorScheme: 'hc-dark', language: 'es' });
     await signIn({ profileId: first });
     expect((await call('GET', '/api/settings/startup')).body).toMatchObject({ colorScheme: 'system', language: 'system' });
+  });
+});
+
+describe('managing profiles (admin)', () => {
+  it('renames, changes the avatar, deactivates and reactivates a profile, signing it out', async () => {
+    const token = await admin();
+    const id = (await call('POST', '/api/admin/profiles', { name: 'Neon', avatar: 'vinyl:pink' }, token)).body.id as number;
+    expect((await call('POST', '/api/admin/profiles', { name: 'Bad', avatar: 'kazoo:red' }, token)).status).toBe(400);
+    const neon = await signIn({ profileId: id });
+
+    expect((await call('PATCH', `/api/admin/profiles/${id}`, { name: 'Neon Fields', avatar: 'star:teal' }, token)).body).toMatchObject({
+      name: 'Neon Fields',
+      avatar: 'star:teal',
+    });
+    expect((await call('PATCH', `/api/admin/profiles/${id}`, { active: false }, token)).body).toMatchObject({ active: false });
+    expect((await call('GET', '/api/session', undefined, neon)).body).toEqual({ kind: null });
+    expect((await call('POST', '/api/session', { profileId: id })).status).toBe(404);
+    await call('PATCH', `/api/admin/profiles/${id}`, { active: true }, token);
+    expect((await call('POST', '/api/session', { profileId: id })).status).toBe(200);
+    expect((await call('PATCH', '/api/admin/profiles/999', { name: 'X' }, token)).status).toBe(404);
+  });
+
+  it('resets a forgotten password', async () => {
+    const token = await admin();
+    const id = (await call('POST', '/api/admin/profiles', { name: 'Marisol', password: 'rio' }, token)).body.id as number;
+    await call('PUT', `/api/admin/profiles/${id}/password`, { password: 'raices' }, token);
+    expect((await call('POST', '/api/session', { profileId: id, password: 'rio' })).status).toBe(401);
+    expect((await call('POST', '/api/session', { profileId: id, password: 'raices' })).status).toBe(200);
+    await call('PUT', `/api/admin/profiles/${id}/password`, { password: null }, token);
+    expect((await call('POST', '/api/session', { profileId: id })).status).toBe(200);
+  });
+
+  it('deletes a profile with its playlists, and the songs no other profile sees', async () => {
+    const token = await admin();
+    const id = (await call('POST', '/api/admin/profiles', { name: 'Compilations' }, token)).body.id as number;
+    const theirs = await signIn({ profileId: id });
+    await call('POST', '/api/folders', { path: join(dir, 'music', 'Compilations') }, theirs);
+    // Their own folder, inside the first profile's: the songs stay for the first profile.
+    await app.inject({ method: 'POST', url: '/api/playlists', payload: { name: 'Synth' }, headers: { 'x-mla-session': theirs } });
+    const outside = join(dir, 'outside');
+    writeSampleLibrary(outside);
+    await call('POST', '/api/folders', { path: outside }, theirs);
+    await new Scanner(db).start(false, id);
+    expect(db.prepare('SELECT count(*) AS n FROM tracks').get()).toEqual({ n: 12 });
+
+    expect((await call('DELETE', `/api/admin/profiles/${id}`, undefined, token)).status).toBe(200);
+    expect((await call('GET', '/api/session', undefined, theirs)).body).toEqual({ kind: null });
+    expect(db.prepare('SELECT count(*) AS n FROM playlists').get()).toEqual({ n: 0 });
+    // The removal runs in the background: wait for it.
+    for (let i = 0; i < 50 && (db.prepare('SELECT count(*) AS n FROM folders WHERE removed_at IS NOT NULL').get() as { n: number }).n; i++) {
+      await new Promise((r) => setTimeout(r, 20));
+    }
+    expect(db.prepare('SELECT count(*) AS n FROM tracks').get()).toEqual({ n: 6 });
+    expect((await call('POST', '/api/search/counts', {})).body).toEqual({ songs: 6, albums: 3 });
+    expect((await call('DELETE', `/api/admin/profiles/${id}`, undefined, token)).status).toBe(404);
+  });
+
+  it('a profile renames itself and picks its avatar', async () => {
+    const token = await signIn({ profileId: first });
+    expect((await call('PATCH', '/api/session/profile', { name: 'Aurora', avatar: 'moon:blue' }, token)).body).toMatchObject({
+      name: 'Aurora',
+      avatar: 'moon:blue',
+    });
+    expect((await call('PATCH', '/api/session/profile', { name: '   ' }, token)).status).toBe(400);
+  });
+
+  it('sets the picker language and automatic updates for the whole computer', async () => {
+    const token = await admin();
+    expect((await call('GET', '/api/admin/settings', undefined, token)).body).toEqual({ autoUpdate: true, pickerLanguage: 'last' });
+    await call('PUT', '/api/admin/settings', { autoUpdate: false, pickerLanguage: 'es' }, token);
+    expect((await call('GET', '/api/settings/startup')).body).toMatchObject({ language: 'es', autoUpdate: false });
+    expect((await call('PUT', '/api/admin/settings', { pickerLanguage: 'es' })).status).toBe(403);
   });
 });

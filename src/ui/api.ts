@@ -435,7 +435,18 @@ export const api = {
   /** Sets, changes or (null) removes the signed-in profile's own password. */
   changePassword: (password: string | null, current?: string) =>
     request<{ ok: true }>('PUT', '/api/session/password', { password, current }),
+  /** The signed-in profile's own name and avatar. */
+  updateMyProfile: (changes: { name?: string; avatar?: string }) => request<ProfileEntry>('PATCH', '/api/session/profile', changes),
   adminProfiles: () => request<AdminProfile[]>('GET', '/api/admin/profiles'),
+  adminCreateProfile: (profile: { name: string; avatar?: string; password?: string | null }) =>
+    request<AdminProfile>('POST', '/api/admin/profiles', profile),
+  adminUpdateProfile: (id: number, changes: { name?: string; avatar?: string; active?: boolean }) =>
+    request<AdminProfile>('PATCH', `/api/admin/profiles/${id}`, changes),
+  /** Sets a new password for a working profile, or removes it (null). */
+  adminResetPassword: (id: number, password: string | null) => request<{ ok: true }>('PUT', `/api/admin/profiles/${id}/password`, { password }),
+  adminDeleteProfile: (id: number) => request<{ ok: true }>('DELETE', `/api/admin/profiles/${id}`),
+  adminSettings: () => request<ComputerSettings>('GET', '/api/admin/settings'),
+  saveAdminSettings: (settings: Partial<ComputerSettings>) => request<ComputerSettings>('PUT', '/api/admin/settings', settings),
   saveUiSettings: (settings: Partial<UiSettings>) => request<UiSettings>('PUT', '/api/settings/ui', settings),
   scan: (full = false) => request<ScanStatus>('POST', '/api/scan', { full }),
   scanStatus: () => request<ScanStatus>('GET', '/api/scan/status'),
@@ -491,6 +502,12 @@ export type SessionInfo =
   | { kind: 'working'; profile: ProfileEntry }
   | { kind: 'admin'; mustChangePassword: boolean }
   | { kind: null };
+
+/** Settings for the whole computer, set by the admin profile (BL-18). `pickerLanguage`: 'last' or a language code. */
+export interface ComputerSettings {
+  autoUpdate: boolean;
+  pickerLanguage: string;
+}
 
 export type StartupSettings = Pick<UiSettings, 'language' | 'colorScheme' | 'accent' | 'customColors' | 'autoUpdate'>;
 

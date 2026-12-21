@@ -429,7 +429,8 @@
       "set": "Set a password",
       "change": "Change password",
       "remove": "Remove password",
-      "removed": "Password removed."
+      "removed": "Password removed.",
+      "editNameAvatar": "Change name and avatar"
     }
   },
   "selection": {
@@ -781,6 +782,60 @@
     "passwordsDiffer": "The two passwords don't match.",
     "wrongCurrent": "The current password is wrong.",
     "samePassword": "Choose a password other than the default one.",
-    "passwordFailed": "Couldn't save the password. Try again."
+    "passwordFailed": "Couldn't save the password. Try again.",
+    "name": "Name",
+    "avatar": "Avatar",
+    "avatarIcon": "Avatar picture",
+    "avatarColor": "Avatar color",
+    "nameEmpty": "Type a name.",
+    "saveFailed": "Couldn't save. Try again.",
+    "saved": "Saved.",
+    "passwordOptional": "Password (optional)",
+    "passwordRecommended": "A password is recommended, so nobody else opens this profile by mistake.",
+    "noneYet": "There are no profiles yet. Add one so someone can use the app.",
+    "withPassword": "Password",
+    "withoutPassword": "No password",
+    "edit": "Edit",
+    "editOf": "Edit {{name}}",
+    "password": "Password",
+    "passwordOf": "Password of {{name}}",
+    "deactivate": "Deactivate",
+    "deactivateOf": "Deactivate {{name}}",
+    "reactivate": "Reactivate",
+    "reactivateOf": "Reactivate {{name}}",
+    "delete": "Delete",
+    "deleteOf": "Delete {{name}}",
+    "confirmDelete": "Delete the profile \"{{name}}\"?\nIts settings and playlists are deleted, and songs only its library folders have leave the library. Music files are never deleted.",
+    "wasDeactivated": "{{name}} is deactivated: it keeps everything, but can't sign in.",
+    "wasReactivated": "{{name}} can sign in again.",
+    "wasDeleted": "{{name}} was deleted.",
+    "wasAdded": "{{name}} was added.",
+    "add": "Add profile",
+    "resetHint": "Set a new password for {{name}}, for example if it was forgotten. Whoever is using the profile is signed out.",
+    "computer": "This computer",
+    "pickerLanguage": "Language before signing in",
+    "pickerLanguageLast": "The last profile's language",
+    "icons": {
+      "note": "Note",
+      "headphones": "Headphones",
+      "vinyl": "Record",
+      "guitar": "Guitar",
+      "piano": "Piano",
+      "microphone": "Microphone",
+      "drum": "Drum",
+      "star": "Star",
+      "heart": "Heart",
+      "moon": "Moon",
+      "sun": "Sun",
+      "leaf": "Leaf"
+    },
+    "colors": {
+      "blue": "Blue",
+      "green": "Green",
+      "purple": "Purple",
+      "orange": "Orange",
+      "pink": "Pink",
+      "teal": "Teal"
+    }
   }
 }
