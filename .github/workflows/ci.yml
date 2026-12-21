@@ -34,8 +34,36 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
+        if: runner.os != 'Linux'
+      # On Linux, with the coverage report on the run's summary page (a report, no minimum: ADR-14).
+      - run: npm run test:coverage
+        if: runner.os == 'Linux'
+      - run: node scripts/coverage-summary.mjs >> "$GITHUB_STEP_SUMMARY"
+        if: runner.os == 'Linux'
       - run: npm run check:electron-taglib # taglib-wasm under Electron's own Node (the packaged app's)
       - run: npm run build
+
+  # UI acceptance tests (BL-30): the UI in Chromium against the core, and the Electron app, on the sample albums.
+  # macOS and Windows run them in the Release workflow.
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          check-latest: true
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: xvfb-run -a npm run test:e2e # Electron needs a display
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: e2e-results
+          path: test-results/
+          retention-days: 7
 
   test-macos:
     if: github.event_name == 'workflow_dispatch' && inputs.macos

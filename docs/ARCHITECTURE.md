@@ -45,6 +45,7 @@ src/ui/         React UI: state and logic (api.ts, app-context, *-model.ts...) a
 src/ui/public/locales/  one translation file per language
 src/electron/   main process and preload bridge
 tests/          vitest: core, ui (logic only), i18n, scripts
+e2e/            Playwright: UI acceptance tests in a browser and in the Electron app (ADR-14)
 scripts/        build, release notes, fixtures, benchmark
 ```
 
@@ -276,6 +277,10 @@ than with a warm cache, before and after alike.
   into several files gets a folder of its own named after it (`table-editor/`, `song-table/`); screens are grouped by
   the part of the app they belong to (`components/search/`, `components/editing/`...). `src/core/` keeps the HTTP
   routes in `routes/`; its other modules stay at the top while they are few enough to scan at a glance.
+- **Tests:** logic gets unit tests in `tests/` (vitest); what a person does on the screens gets an acceptance test in
+  `e2e/` (Playwright). Acceptance tests find things the way a person or a screen reader does (role and name, see
+  `e2e/ui.ts`), start from a fresh copy of the sample albums, and check the result where it lands (the file on disk,
+  the saved setting after a reload).
 
 ## 8. Review (BL-23)
 

@@ -39,7 +39,7 @@ Features to discuss and possibly add. An item here is an idea, not a commitment.
 | [BL-27](#bl-27-advanced-player-mode) | Advanced player mode | idea | – |
 | [BL-28](#bl-28-connections-with-radio-station-software) | Connections with radio station software (investigate) | idea | – |
 | [BL-29](#bl-29-manage-custom-tags-create-rename-delete) | Manage custom tags (create, rename, delete) | idea | BL-10 (maybe) |
-| [BL-30](#bl-30-test-coverage-and-ui-acceptance-tests) | Test coverage and UI acceptance tests | idea | – |
+| [BL-30](#bl-30-test-coverage-and-ui-acceptance-tests) | Test coverage and UI acceptance tests | accepted, done (NFR-14, ADR-14) | – |
 | [BL-31](#bl-31-remove-library-folders-without-stopping-the-app) | Remove library folders without stopping the app | accepted (FR-6, ADR-12) | – |
 | [BL-32](#bl-32-more-ways-to-filter-songs-in-an-album-or-not-and-excluding-values) | More ways to filter: songs in an album or not, and excluding values | idea | – |
 
@@ -906,7 +906,22 @@ create, rename or delete them across many songs at once.
 
 ## BL-30: Test coverage and UI acceptance tests
 
-**Status:** idea · **Added:** 2026-12-20 (moved out of BL-23)
+**Status:** accepted and done, see NFR-14 in the requirements and ADR-14 · **Added:** 2026-12-20 (moved out of
+BL-23) · **Decided:** 2026-12-21 · **Done:** 2026-12-21
+
+**Decided (2026-12-21):**
+- **Coverage:** `@vitest/coverage-v8` and `npm run test:coverage`; the summary by area goes on the CI run's summary
+  page. A report only, no minimum for now.
+- **UI acceptance tests:** Playwright (`npm run test:e2e`, folder `e2e/`). Most run in Chromium against the core on a
+  fresh copy of the synthetic sample albums for each test; a few start the real Electron app with a scratch data
+  folder (start-up, its core, single instance). The system folder picker can't be driven, so folders are added by path.
+- **Where:** on Linux for every pull request (Electron under a virtual display); on Linux, macOS and Windows in the
+  Release workflow before publishing.
+- **First scenarios:** search and filters (with the scoped counts and the Folder filter), playback, editing tags and
+  undoing the edit (checked in the files), adding and removing a library folder, language and color scheme.
+
+At the start, the unit tests covered about 94 % of the core's lines, 13 % of the UI's (its logic modules; the screens
+are what the acceptance tests drive) and none of the Electron main process.
 
 The app has unit tests for the core and for the UI's logic (vitest), but no coverage figures and no tests that use the
 screens the way a person does. ADR-1 planned Playwright tests in a browser; they were never added.
