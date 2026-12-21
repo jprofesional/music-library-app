@@ -41,6 +41,7 @@ Features to discuss and possibly add. An item here is an idea, not a commitment.
 | [BL-29](#bl-29-manage-custom-tags-create-rename-delete) | Manage custom tags (create, rename, delete) | idea | BL-10 (maybe) |
 | [BL-30](#bl-30-test-coverage-and-ui-acceptance-tests) | Test coverage and UI acceptance tests | idea | – |
 | [BL-31](#bl-31-remove-library-folders-without-stopping-the-app) | Remove library folders without stopping the app | accepted (FR-6, ADR-12) | – |
+| [BL-32](#bl-32-more-ways-to-filter-songs-in-an-album-or-not-and-excluding-values) | More ways to filter: songs in an album or not, and excluding values | idea | – |
 
 ---
 
@@ -936,3 +937,38 @@ tag), 7 s reading the songs to correct the album and tag totals, 5.5 s writing t
 80–100 s in all, with pauses of about 80 ms (rarely over 300 ms) instead of one 44 s stop. While the delete runs, two
 kinds of reads are slower, as with any limit on the songs (ARCHITECTURE.md, section 6): album counts and filter values
 with nothing selected take 3–5 s instead of under 0.1 s. They run in the read workers, so the app keeps answering.
+
+## BL-32: More ways to filter: songs in an album or not, and excluding values
+
+**Status:** idea · **Added:** 2026-12-21
+
+Two additions to the search filters (FR-11, FR-16 to FR-19).
+
+**1. Songs that are part of an album, and songs that aren't.** A filter with two choices, "In an album" and "Not in an
+album", for example to find loose songs to tidy up.
+
+**2. Negative filters (excluding values).** Today a filter keeps the songs that have any of the chosen values. A
+negative filter leaves them out instead: every genre except Christmas, every song not in a given folder.
+
+**Questions to discuss:**
+- **What "part of an album" means:** the app groups songs into albums by their Album and Album Artist tags (FR-15), so
+  today a song is in an album when its Album tag isn't empty. The Album filter's **Blank** option (FR-17) already finds
+  the others. Is that enough with a clearer name, or should it mean more: e.g. an album with a single song (a single)
+  doesn't count, or a song with no track number doesn't count?
+- **Where it shows:** a filter of its own like the Folder filter (a reserved key that is not a tag), or a choice next to
+  the Songs / Albums switch?
+- **How to choose "exclude":** per value (each value can be included or excluded, e.g. a second click or a minus
+  sign), or per filter (a switch "is" / "is not" that applies to all its chosen values)? Can one filter include some
+  values and exclude others?
+- **Which filters:** every tag filter, Blank (exclude songs without the tag), number ranges (outside a range), and the
+  Folder filter (exclude a folder and its subfolders)?
+- **Songs with several values:** a song tagged both "Rock" and "Christmas": excluding Christmas leaves it out
+  (recommended, it is what most people expect), or keeps it because it also has Rock?
+- **Counts (FR-19):** the numbers next to the values of other filters count only the songs left after the exclusions;
+  an excluded value shows its count struck through, or the number of songs it removes?
+- **How it looks:** excluded values stand out (a different color or a crossed-out label, not by color alone for
+  accessibility, BL-26) in the filter list and in the chips above the results.
+- **Speed (NFR-4):** "not in" conditions can turn off the indexes searches rely on; measure with the benchmark script on
+  1M songs before accepting each one.
+- **Saved filters:** if saved searches come (BL-14), they keep the exclusions too.
+
