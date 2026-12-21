@@ -5,7 +5,7 @@ import { LookupError, type CoverImage } from '../lookup.js';
 import { idParam, RELEASE_ID, SOURCE_ID, type RouteContext } from './context.js';
 import { checkLookupOn } from './lookup.js';
 
-export function editRoutes(app: FastifyInstance, { db, edits, lookup }: RouteContext): void {
+export function editRoutes(app: FastifyInstance, { db, edits, lookup, profileOf }: RouteContext): void {
   const FIELD = '^[A-Z0-9_.:-](?:[A-Z0-9 _.:-]{0,62}[A-Z0-9_.:-])?$';
   const trackIdsSchema = { type: 'array', items: { type: 'integer' }, minItems: 1, maxItems: MAX_FILES_PER_EDIT } as const;
 
@@ -65,7 +65,7 @@ export function editRoutes(app: FastifyInstance, { db, edits, lookup }: RouteCon
       for (const { cover } of req.body.items) {
         const key = cover && `${cover.source}:${cover.releaseId}`;
         if (!cover || !key || covers.has(key)) continue;
-        checkLookupOn(db);
+        checkLookupOn(db, profileOf(req));
         const image = await lookup.cover(cover.source, cover.releaseId);
         if (!image) throw new LookupError('LOOKUP_NOT_FOUND', 'The release has no cover');
         covers.set(key, image);

@@ -6,12 +6,12 @@ import { LookupError, type LookupSong } from '../lookup.js';
 import { RELEASE_ID, SOURCE_ID, type RouteContext } from './context.js';
 import { getUiSettings } from './settings.js';
 
-/** Every lookup is refused unless the user turned it on, so nothing is sent anywhere by default. */
-export function checkLookupOn(db: DB): void {
-  if (!getUiSettings(db).onlineLookup) throw new LookupError('LOOKUP_OFF', 'Online lookup is turned off in Settings');
+/** Every lookup is refused unless the profile turned it on, so nothing is sent anywhere by default. */
+export function checkLookupOn(db: DB, profileId: number): void {
+  if (!getUiSettings(db, profileId).onlineLookup) throw new LookupError('LOOKUP_OFF', 'Online lookup is turned off in Settings');
 }
 
-export function lookupRoutes(app: FastifyInstance, { db, lookup }: RouteContext): void {
+export function lookupRoutes(app: FastifyInstance, { db, lookup, profileOf }: RouteContext): void {
   app.post<{ Body: { source: string; artist?: string; album?: string; title?: string; trackCount: number } }>(
     '/api/lookup/search',
     {
@@ -31,7 +31,7 @@ export function lookupRoutes(app: FastifyInstance, { db, lookup }: RouteContext)
       },
     },
     async (req) => {
-      checkLookupOn(db);
+      checkLookupOn(db, profileOf(req));
       const { source, ...query } = req.body;
       return { releases: await lookup.search(source, query) };
     },
@@ -68,7 +68,7 @@ export function lookupRoutes(app: FastifyInstance, { db, lookup }: RouteContext)
       },
     },
     async (req) => {
-      checkLookupOn(db);
+      checkLookupOn(db, profileOf(req));
       // Song lengths come from the library; titles and numbers from the table, which may hold unsaved edits.
       const durations = new Map<number, number | null>();
       const ids = req.body.songs.map((s) => s.trackId);
@@ -93,7 +93,7 @@ export function lookupRoutes(app: FastifyInstance, { db, lookup }: RouteContext)
       },
     },
     async (req, reply) => {
-      checkLookupOn(db);
+      checkLookupOn(db, profileOf(req));
       const cover = await lookup.cover(req.params.source, req.params.releaseId);
       if (!cover) return reply.code(404).send({ code: 'NOT_FOUND', error: 'No cover' });
       return reply.type(cover.mime).header('Cache-Control', 'private, max-age=3600').send(Buffer.from(cover.data));

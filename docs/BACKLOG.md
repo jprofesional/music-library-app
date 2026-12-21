@@ -27,7 +27,7 @@ Features to discuss and possibly add. An item here is an idea, not a commitment.
 | [BL-15](#bl-15-user-profiles-with-their-own-settings) | User profiles with their own settings | merged into BL-18 | – |
 | [BL-16](#bl-16-mobile) | Mobile | idea (low priority) | – |
 | [BL-17](#bl-17-review-licenses) | Review licenses | idea | – |
-| [BL-18](#bl-18-local-user-profiles) | Local user profiles | discussing (design agreed) | – |
+| [BL-18](#bl-18-local-user-profiles) | Local user profiles | accepted, in progress: step 1 of 4 done (FR-80 to FR-88, ADR-15) | – |
 | [BL-19](#bl-19-keep-other-profiles-folders-up-to-date) | Keep other profiles' folders up to date | idea | BL-18 |
 | [BL-20](#bl-20-edit-history-with-several-profiles) | Edit history with several profiles | idea | BL-18 |
 | [BL-21](#bl-21-about-section) | About section | idea | – |
@@ -533,8 +533,23 @@ dependencies included) still holds.
 
 ## BL-18: Local user profiles
 
-**Status:** discussing, design agreed 2026-12-18 (not in the requirements yet) · **Added:** 2026-12-18 · **Merges:**
-BL-1 and BL-15
+**Status:** accepted, in progress, see FR-80 to FR-88 in the requirements and ADR-15 · **Added:** 2026-12-18 ·
+**Design agreed:** 2026-12-18 · **Decided:** 2026-12-21 · **Merges:** BL-1 and BL-15
+
+**Decided (2026-12-21):**
+- **Storage:** one database for the songs, the profiles and their folders, settings and playlists. The Windows
+  uninstaller runs the app in a cleanup mode to delete only the profiles set to "delete".
+- **Nested folders:** each song belongs to the deepest library folder that contains it; a profile sees its folders and
+  the library folders inside them, by folder id (keeps the fast paths). Removing a folder inside another profile's
+  moves its songs to that folder, with their playlist entries.
+- **Default admin password:** the first admin sign-in asks for a new password. Changing it, and resetting a lost one,
+  are part of the admin screens.
+- **The rest:** each sign-in is a session of its own; the play queue belongs to the window (emptied when the profile
+  changes) and play history is left for a later item; a Sign out button and no automatic sign-out; avatars from a
+  built-in set; the same profiles in the Docker test version; deactivated profiles keep their data for now; the admin
+  password in a file of its own, deleted to reset it.
+- **Steps:** (1) core and database, done 2026-12-21; (2) signing in, profile picker and passwords; (3) the admin
+  profile's screens; (4) profile data, "Delete my data" and the Windows uninstaller.
 
 Several people use the app on the same computer, each in their own profile with their own settings, library folders
 and playlists. An admin profile manages the profiles and the settings that belong to the whole computer.
@@ -612,15 +627,11 @@ has the folder any more. The songs a profile doesn't see should be left out by l
 removed is, which keeps the fast paths of ARCHITECTURE.md section 6 (not with the Folder filter's path ranges).
 
 **Questions still open:**
-- **Reset file:** which file to delete and from where, decided when building it; and how the docs explain the reset.
+- **Reset file:** its name and place, decided when building step 3; and how the docs explain the reset.
 - **Deactivated profiles' data:** keep it, or remove it after some time? Decided once the disk space a profile uses is
   known.
-- **Default password:** everyone knows `admin`. Should the admin profile be reminded while it is still in use?
-- **Storage:** one database with the profiles inside, or a folder per profile next to a shared database of scanned
-  songs? Showing "where the profile is stored" suggests a folder per profile.
-- **Signing out:** a "Sign out" button, and should a profile sign out by itself after some idle time?
-- **Avatars:** chosen from a built-in set, or any picture?
-- **Test version in Docker** (NFR-3): profiles there too, or a single built-in profile?
+- **Window color at start-up:** the desktop window takes its colors from the settings before anyone signs in; with
+  several profiles, whose (the last one signed in)? Decided in step 2.
 
 ## BL-19: Keep other profiles' folders up to date
 

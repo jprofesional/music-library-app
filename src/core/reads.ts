@@ -17,8 +17,9 @@ function folderScope(db: DB, scope: SearchScope) {
   const others = (scope.filters ?? []).filter((f) => f.key !== FOLDER_FILTER_KEY);
   return scope.q?.trim() || others.length ? songsInScope(db, scope, FOLDER_FILTER_KEY) : null;
 }
-const folderChildrenIn = (db: DB, parent: string | undefined, scope: SearchScope) => listFolderChildren(db, parent, folderScope(db, scope));
-const findFoldersIn = (db: DB, text: string, scope: SearchScope) => findFolders(db, text, 100, folderScope(db, scope));
+const folderChildrenIn = (db: DB, parent: string | undefined, scope: SearchScope) =>
+  listFolderChildren(db, parent, folderScope(db, scope), scope.profile);
+const findFoldersIn = (db: DB, text: string, scope: SearchScope) => findFolders(db, text, 100, folderScope(db, scope), scope.profile);
 
 export const READS = {
   search,

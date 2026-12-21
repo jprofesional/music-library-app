@@ -6,25 +6,25 @@ import {
 } from '../playlists.js';
 import { idParam, type RouteContext } from './context.js';
 
-export function playlistRoutes(app: FastifyInstance, { db }: RouteContext): void {
+export function playlistRoutes(app: FastifyInstance, { db, profileOf }: RouteContext): void {
   const nameBody = { type: 'object', properties: { name: { type: 'string', minLength: 1, maxLength: 200 } }, required: ['name'] } as const;
 
-  app.get('/api/playlists', async () => listPlaylists(db));
+  app.get('/api/playlists', async (req) => listPlaylists(db, profileOf(req)));
 
-  app.post<{ Body: { name: string } }>('/api/playlists', { schema: { body: nameBody } }, async (req) => createPlaylist(db, req.body.name));
+  app.post<{ Body: { name: string } }>('/api/playlists', { schema: { body: nameBody } }, async (req) => createPlaylist(db, req.body.name, profileOf(req)));
 
   app.get<{ Params: { id: number } }>('/api/playlists/:id', { schema: { params: idParam } }, async (req, reply) => {
-    return getPlaylist(db, req.params.id) ?? reply.code(404).send({ code: 'NOT_FOUND', error: 'Not found' });
+    return getPlaylist(db, req.params.id, profileOf(req)) ?? reply.code(404).send({ code: 'NOT_FOUND', error: 'Not found' });
   });
 
   app.patch<{ Params: { id: number }; Body: { name: string } }>(
     '/api/playlists/:id',
     { schema: { params: idParam, body: nameBody } },
-    async (req, reply) => (renamePlaylist(db, req.params.id, req.body.name) ? { ok: true } : reply.code(404).send({ code: 'NOT_FOUND', error: 'Not found' })),
+    async (req, reply) => (renamePlaylist(db, req.params.id, req.body.name, profileOf(req)) ? { ok: true } : reply.code(404).send({ code: 'NOT_FOUND', error: 'Not found' })),
   );
 
   app.delete<{ Params: { id: number } }>('/api/playlists/:id', { schema: { params: idParam } }, async (req, reply) =>
-    deletePlaylist(db, req.params.id) ? { ok: true } : reply.code(404).send({ code: 'NOT_FOUND', error: 'Not found' }),
+    deletePlaylist(db, req.params.id, profileOf(req)) ? { ok: true } : reply.code(404).send({ code: 'NOT_FOUND', error: 'Not found' }),
   );
 
   app.post<{ Params: { id: number }; Body: { trackIds: number[] } }>(
@@ -40,8 +40,9 @@ export function playlistRoutes(app: FastifyInstance, { db }: RouteContext): void
       },
     },
     async (req, reply) => {
-      if (!getPlaylist(db, req.params.id)) return reply.code(404).send({ code: 'NOT_FOUND', error: 'Not found' });
-      return { added: addToPlaylist(db, req.params.id, req.body.trackIds) };
+      const profile = profileOf(req);
+      if (!getPlaylist(db, req.params.id, profile)) return reply.code(404).send({ code: 'NOT_FOUND', error: 'Not found' });
+      return { added: addToPlaylist(db, req.params.id, req.body.trackIds, profile) };
     },
   );
 
@@ -54,7 +55,7 @@ export function playlistRoutes(app: FastifyInstance, { db }: RouteContext): void
       },
     },
     async (req) => {
-      reorderPlaylist(db, req.params.id, req.body.itemIds);
+      reorderPlaylist(db, req.params.id, req.body.itemIds, profileOf(req));
       return { ok: true };
     },
   );
@@ -67,6 +68,6 @@ export function playlistRoutes(app: FastifyInstance, { db }: RouteContext): void
       },
     },
     async (req, reply) =>
-      removeFromPlaylist(db, req.params.id, req.params.itemId) ? { ok: true } : reply.code(404).send({ code: 'NOT_FOUND', error: 'Not found' }),
+      removeFromPlaylist(db, req.params.id, req.params.itemId, profileOf(req)) ? { ok: true } : reply.code(404).send({ code: 'NOT_FOUND', error: 'Not found' }),
   );
 }

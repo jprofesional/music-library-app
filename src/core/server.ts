@@ -8,6 +8,7 @@ import { EditRequestError, EditService } from './edits.js';
 import { FolderRemoval } from './folder-removal.js';
 import { LookupError, LookupService } from './lookup.js';
 import { musicBrainz } from './musicbrainz.js';
+import { automaticProfile } from './profiles.js';
 import { ReadAbortedError, ReadPool } from './read-pool.js';
 import { Scanner } from './scanner.js';
 import type { RouteContext } from './routes/context.js';
@@ -57,6 +58,13 @@ export function hostName(host: string | undefined): string {
   return colon === -1 ? h : h.slice(0, colon);
 }
 
+/** A request that needs a working profile, when none is signed in. */
+class NoProfileError extends Error {
+  constructor() {
+    super('No profile is signed in');
+  }
+}
+
 export function createApp(opts: AppOptions): { app: FastifyInstance; scanner: Scanner; edits: EditService } {
   const { db } = opts;
   const reads = new ReadPool(db, opts.dbPath, opts.readWorkers ?? 2);
@@ -100,6 +108,7 @@ export function createApp(opts: AppOptions): { app: FastifyInstance; scanner: Sc
     ALREADY_UNDONE: 409,
   };
   app.setErrorHandler((err, _req, reply) => {
+    if (err instanceof NoProfileError) return reply.code(401).send({ code: 'NO_PROFILE', error: err.message });
     // The client stopped waiting (a newer search replaced this one): nobody reads this answer.
     if (err instanceof ReadAbortedError) return reply.code(499).send({ code: 'ABORTED', error: err.message });
     if (err instanceof EditRequestError) {
@@ -110,7 +119,13 @@ export function createApp(opts: AppOptions): { app: FastifyInstance; scanner: Sc
   });
 
   // --- Routes, by area -----------------------------------------------------------------------------
-  const ctx: RouteContext = { db, scanner, edits, lookup, reads, removal };
+  // The working profile each request acts for (BL-18). Signing in comes later; until then, the automatic profile.
+  const profileOf = () => {
+    const id = automaticProfile(db);
+    if (id === null) throw new NoProfileError();
+    return id;
+  };
+  const ctx: RouteContext = { db, scanner, edits, lookup, reads, removal, profileOf };
   libraryRoutes(app, ctx);
   searchRoutes(app, ctx);
   settingsRoutes(app, ctx);

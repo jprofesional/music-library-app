@@ -3,11 +3,14 @@ import { mkdtempSync, rmSync, unlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, sep } from 'node:path';
 import { getSetting, openDatabase, setSetting, type DB } from '../../src/core/db.js';
+import { listPlaylists } from '../../src/core/playlists.js';
+import { automaticProfile, getProfileSetting, listProfiles } from '../../src/core/profiles.js';
+import { getUiSettings } from '../../src/core/routes/settings.js';
 import { findFolders, listFolderChildren } from '../../src/core/folders.js';
 import { FolderRemoval } from '../../src/core/folder-removal.js';
-import { addFolder, removeFolder } from '../../src/core/library.js';
+import { addFolder, listFolders, removeFolder } from '../../src/core/library.js';
 import { Scanner } from '../../src/core/scanner.js';
-import { search, songsInScope, type SearchScope, type TagFilter } from '../../src/core/search.js';
+import { getFilterKeys, search, songsInScope, type SearchScope, type TagFilter } from '../../src/core/search.js';
 import { writeSampleLibrary, writeSong } from '../helpers/fixtures.js';
 
 let dir: string;
@@ -150,7 +153,7 @@ describe('folder filter in search', () => {
 });
 
 describe('upgrading an existing library', () => {
-  it('fills the folder table, adds the folder filter to saved filters and dates the songs', () => {
+  it('fills the folder table, adds the folder filter, dates the songs and gives everything to a first profile', () => {
     const file = join(dir, 'lib.db');
     let old = openDatabase(file);
     addFolder(old, music);
@@ -164,18 +167,42 @@ describe('upgrading an existing library', () => {
       DROP TRIGGER dirs_track_insert; DROP TRIGGER dirs_track_delete; DROP TRIGGER dirs_track_move;
       DROP TABLE dirs; DROP INDEX tracks_dir; ALTER TABLE tracks DROP COLUMN dir; ALTER TABLE tracks DROP COLUMN added_at;
       ALTER TABLE folders DROP COLUMN removed_at;
-      UPDATE folders SET added_at = '2026-01-02 03:04:05'; PRAGMA user_version = 2;
+      UPDATE folders SET added_at = '2026-01-02 03:04:05';
+      PRAGMA foreign_keys = OFF; PRAGMA legacy_alter_table = ON;
+      DROP INDEX playlists_profile; ALTER TABLE playlists RENAME TO playlists_v6;
+      CREATE TABLE playlists (id INTEGER PRIMARY KEY, name TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now')));
+      DROP TABLE playlists_v6; DROP TABLE profile_settings; DROP TABLE profile_folders; DROP TABLE profiles;
+      PRAGMA foreign_keys = ON; PRAGMA legacy_alter_table = OFF;
+      INSERT INTO playlists(name) VALUES ('Road trip');
+      PRAGMA user_version = 2;
     `);
     setSetting(old, 'filterKeys', ['genre', 'year']);
+    setSetting(old, 'ui', { accent: 'green', autoUpdate: false });
     old.close();
 
     old = openDatabase(file);
-    expect(getSetting(old, 'filterKeys', [])).toEqual(['@folder', 'genre', 'year']);
+    expect(getFilterKeys(old)).toEqual(['@folder', 'genre', 'year']);
     expect(listFolderChildren(old, music).map((f) => [f.name, f.songs])).toEqual([['A', 1]]);
     // Version 4: songs already in the library count as added when their folder was added.
     expect(old.prepare('SELECT added_at FROM tracks').get()).toEqual({ added_at: Date.UTC(2026, 0, 2, 3, 4, 5) / 1000 });
     // Version 5: folders can be marked as being removed (BL-31); none is.
     expect(old.prepare('SELECT removed_at FROM folders').get()).toEqual({ removed_at: null });
+    // Version 6 (BL-18): an admin profile, and a first working profile without a password that gets the folders, the
+    // settings (but automatic updates, which belong to the computer) and the playlists. It is signed in automatically.
+    const profiles = listProfiles(old);
+    expect(profiles.map((pr) => [pr.kind, pr.name, pr.hasPassword, pr.active])).toEqual([
+      ['admin', null, false, true],
+      ['working', null, false, true],
+    ]);
+    const working = profiles[1].id;
+    expect(automaticProfile(old)).toBe(working);
+    expect(listFolders(old, working).map((f) => [f.path, f.track_count])).toEqual([[music, 1]]);
+    expect(getUiSettings(old, working)).toMatchObject({ accent: 'green', autoUpdate: false });
+    expect(getProfileSetting(old, working, 'ui', {})).toEqual({ accent: 'green' });
+    expect(getSetting(old, 'ui', null)).toBeNull();
+    expect(getSetting(old, 'filterKeys', null)).toBeNull();
+    expect(listPlaylists(old, working).map((pl) => pl.name)).toEqual(['Road trip']);
     old.close();
   });
 });

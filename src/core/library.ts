@@ -1,6 +1,7 @@
-import { resolve } from 'node:path';
+import { relative, resolve } from 'node:path';
 import { transaction, type DB } from './db.js';
-import type { TagValue } from './metadata.js';
+import { searchText, type TagValue } from './metadata.js';
+import { defaultProfile, enclosingFolder, hiddenFolderIds, isInside } from './profiles.js';
 
 export interface Folder {
   id: number;
@@ -9,33 +10,54 @@ export interface Folder {
   track_count: number;
 }
 
-/** The library folders (FR-1), without those being removed. */
-export function listFolders(db: DB): Folder[] {
-  return db
+/**
+ * A profile's library folders (FR-1), without those being removed. The song count includes the library folders inside
+ * it (other profiles' nested folders), whose songs the profile also sees.
+ */
+export function listFolders(db: DB, profileId = defaultProfile(db)): Folder[] {
+  const folders = db
     .prepare(
-      `SELECT f.id, f.path, f.added_at, (SELECT count(*) FROM tracks t WHERE t.folder_id = f.id) AS track_count
-       FROM folders f WHERE f.removed_at IS NULL ORDER BY f.path`,
+      `SELECT f.id, f.path, pf.added_at FROM profile_folders pf JOIN folders f ON f.id = pf.folder_id
+       WHERE pf.profile_id = ? AND f.removed_at IS NULL ORDER BY f.path`,
     )
-    .all() as unknown as Folder[];
+    .all(profileId) as unknown as Omit<Folder, 'track_count'>[];
+  const all = db.prepare('SELECT f.id, f.path, (SELECT count(*) FROM tracks t WHERE t.folder_id = f.id) AS n FROM folders f').all() as {
+    id: number;
+    path: string;
+    n: number;
+  }[];
+  return folders.map((f) => ({ ...f, track_count: all.filter((o) => isInside(o.path, f.path)).reduce((sum, o) => sum + o.n, 0) }));
 }
 
 /**
- * Adds a library folder. A folder being removed is simply kept: the songs not deleted yet are back at once, and the
- * next scan reads the others again.
+ * Adds a library folder to a profile. A folder another profile already has, or one being removed, is simply kept:
+ * the songs not deleted yet are back at once, and the next scan reads the others again.
  */
-export function addFolder(db: DB, path: string): Folder {
+export function addFolder(db: DB, path: string, profileId = defaultProfile(db)): Folder {
   const abs = resolve(path);
-  db.prepare('INSERT INTO folders(path) VALUES (?) ON CONFLICT(path) DO UPDATE SET removed_at = NULL').run(abs);
-  return listFolders(db).find((f) => f.path === abs)!;
+  transaction(db, () => {
+    const { id } = db
+      .prepare('INSERT INTO folders(path) VALUES (?) ON CONFLICT(path) DO UPDATE SET removed_at = NULL RETURNING id')
+      .get(abs) as { id: number };
+    db.prepare('INSERT INTO profile_folders(profile_id, folder_id) VALUES (?, ?) ON CONFLICT DO NOTHING').run(profileId, id);
+  });
+  return listFolders(db, profileId).find((f) => f.path === abs)!;
 }
 
 /**
- * Removes a library folder (BL-31). It is only marked here, which hides its songs everywhere at once; the songs are
- * deleted afterwards in the background, a chunk at a time (FolderRemoval), because deleting them all in one go held up
- * the app for 44 s at 250,000 songs. Returns false for an unknown folder.
+ * Removes a library folder from a profile. While another profile has it, nothing else changes. Otherwise it is marked
+ * as removed (BL-31), which hides its songs at once; afterwards, in the background (FolderRemoval), its songs move to
+ * the library folder that contains it, if there is one, or are deleted, a chunk at a time, because deleting 250,000
+ * songs in one go held up the app for 44 s. Returns false when the profile doesn't have the folder.
  */
-export function removeFolder(db: DB, id: number): boolean {
-  return db.prepare("UPDATE folders SET removed_at = datetime('now') WHERE id = ? AND removed_at IS NULL").run(id).changes > 0;
+export function removeFolder(db: DB, id: number, profileId = defaultProfile(db)): boolean {
+  return transaction(db, () => {
+    if (!db.prepare('DELETE FROM profile_folders WHERE profile_id = ? AND folder_id = ?').run(profileId, id).changes) return false;
+    if (!db.prepare('SELECT 1 FROM profile_folders WHERE folder_id = ? LIMIT 1').get(id)) {
+      db.prepare("UPDATE folders SET removed_at = datetime('now') WHERE id = ? AND removed_at IS NULL").run(id);
+    }
+    return true;
+  });
 }
 
 /** Folders that were removed and still have songs to delete (or their own row). */
@@ -47,19 +69,27 @@ export function removedFolders(db: DB): { id: number; path: string }[] {
 }
 
 /**
- * Deletes up to `limit` songs of a removed folder in one transaction, with the totals they leave. When none is left,
- * deletes the folder itself. Returns how many songs were deleted, or null when the folder is not being removed (any
- * more): it was added back meanwhile.
+ * Takes up to `limit` songs out of a removed folder in one transaction: they move to the library folder that contains
+ * it, if there is one (songs belong to the deepest library folder, so another profile's outer folder now has them, with
+ * their playlist entries), or they are deleted, with the totals they leave. When none is left, deletes the folder
+ * itself. Returns how many songs were taken out, or null when the folder is not being removed (any more): it was added
+ * back meanwhile.
  */
 export function deleteRemovedFolderSongs(db: DB, id: number, limit: number): number | null {
   return transaction(db, () => {
-    if (!db.prepare('SELECT 1 FROM folders WHERE id = ? AND removed_at IS NOT NULL').get(id)) return null;
+    const folder = db.prepare('SELECT path FROM folders WHERE id = ? AND removed_at IS NOT NULL').get(id) as { path: string } | undefined;
+    if (!folder) return null;
     const ids = (db.prepare('SELECT id FROM tracks WHERE folder_id = ? ORDER BY id LIMIT ?').all(id, limit) as { id: number }[]).map(
       (r) => r.id,
     );
     if (!ids.length) {
       db.prepare('DELETE FROM folders WHERE id = ?').run(id);
       return 0;
+    }
+    const outer = enclosingFolder(db, folder.path);
+    if (outer) {
+      moveTracksToFolder(db, ids, outer);
+      return ids.length;
     }
     const json = JSON.stringify(ids);
     const changes = new AggregateChanges();
@@ -72,13 +102,34 @@ export function deleteRemovedFolderSongs(db: DB, id: number, limit: number): num
 }
 
 /**
- * The condition (on tracks alias t) that leaves out the songs of removed folders, or null when no folder is being
- * removed, so that searches keep their usual plans then. Written as a set of song ids (built from the folder index)
- * rather than a test of each song's folder, so queries can still be answered from indexes alone: at 1M songs with a
- * quarter left out, counting albums takes 0.2 s instead of 4 s (reading every song's row).
+ * Moves songs to another library folder (the deepest one that contains them, see profiles.ts): their folder, their path
+ * relative to it and their search text, which includes that path. The files are not read again. Must run inside a
+ * transaction.
  */
-export function visibleSongsClause(db: DB): string | null {
-  const hidden = (db.prepare('SELECT id FROM folders WHERE removed_at IS NOT NULL').all() as { id: number }[]).map((r) => r.id);
+export function moveTracksToFolder(db: DB, ids: number[], folder: { id: number; path: string }): void {
+  const row = db.prepare('SELECT path FROM tracks WHERE id = ?');
+  const tags = db.prepare('SELECT key, value, num FROM tags WHERE track_id = ? ORDER BY rowid');
+  const update = db.prepare('UPDATE tracks SET folder_id = ?, rel_path = ? WHERE id = ?');
+  const deleteFts = db.prepare('DELETE FROM track_fts WHERE rowid = ?');
+  const insertFts = db.prepare('INSERT INTO track_fts(rowid, text) VALUES (?, ?)');
+  for (const id of ids) {
+    const { path } = row.get(id) as { path: string };
+    const relPath = relative(folder.path, path);
+    update.run(folder.id, relPath, id);
+    deleteFts.run(id);
+    insertFts.run(id, searchText(relPath, tags.all(id) as unknown as TagValue[]));
+  }
+}
+
+/**
+ * The condition (on tracks alias t) that leaves out the songs a profile doesn't see (other profiles' library folders,
+ * folders being removed), or null when it sees every song, so that searches keep their usual plans then. Written as a
+ * set of song ids (built from the folder index) rather than a test of each song's folder, so queries can still be
+ * answered from indexes alone: at 1M songs with a quarter left out, counting albums takes 0.2 s instead of 4 s (reading
+ * every song's row).
+ */
+export function visibleSongsClause(db: DB, profileId = defaultProfile(db)): string | null {
+  const hidden = hiddenFolderIds(db, profileId);
   return hidden.length ? `t.id NOT IN (SELECT id FROM tracks WHERE folder_id IN (${hidden.join(',')}))` : null;
 }
 

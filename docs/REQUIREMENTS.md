@@ -204,6 +204,43 @@ music library (mostly MP3).
   section is highlighted. The list is a labelled list of buttons (reachable with Tab) and the highlighted one is
   announced as the current location. It is always shown; the playlists below it keep their own scrolling.
 
+### 2.10 Local user profiles (from backlog BL-18, ADR-15)
+Built in steps; done so far: FR-84, FR-85 and the profiles' own folders, settings and playlists (FR-82).
+- **FR-80** Several people can use the app on one computer, each in a profile of their own. Profiles belong to one
+  install of the app: there is no online account, and other installs know nothing about them. Profiles and passwords
+  only control what can be done in the app, and profile data isn't encrypted (it holds nothing personal or sensitive).
+- **FR-81** An **admin profile** is created on install and can't be deleted. It manages the profiles (create,
+  deactivate, reactivate, delete, reset a working profile's password) and the settings of the whole computer (updates,
+  start-up behaviour); it has no access to the library, playback, playlists or editing. Its password is mandatory: on a
+  fresh install it is `admin`, and the first admin sign-in asks for a new one. The admin can change it at any time. A
+  lost admin password is reset by deleting a file in the app's data folder (named in the docs), after which the next
+  start asks for a new one.
+- **FR-82** **Working profiles** use everything else, each with its own settings (all but the computer's), library
+  folders, filters and playlists. A password is optional but recommended; passwords are stored only as slow hashes,
+  repeated wrong passwords add a growing delay, and a forgotten one is reset by the admin. Each has an avatar from a
+  built-in set.
+- **FR-83** **Starting:** a profile picker lists the working profiles (deactivated ones shown but not selectable) and
+  links to the admin sign-in. It is skipped when there is exactly one active working profile without a password. A
+  fresh install starts with the admin sign-in, which asks to create a working profile if there is none. After an
+  upgrade from a version without profiles, the current settings, folders and playlists are a first working profile
+  without a password. Switching profiles needs no restart; a **Sign out** button goes back to the picker (no automatic
+  sign-out). Each sign-in is a session of its own, so two browser tabs of the Docker test version can use different
+  profiles. The play queue belongs to the window and is emptied when the profile changes.
+- **FR-84** **Shared songs:** scanned songs are stored once. A profile sees the songs under its library folders,
+  including library folders of other profiles inside them (one has `Music`, another `Music/Rock`); each song belongs to
+  the deepest library folder that contains it. Only the signed-in profile's folders are scanned. Changes to files (tag
+  edits, renames) are seen by every profile that has them.
+- **FR-85** **Removing a library folder** hides it for that profile only while another profile still has it.
+  Otherwise its songs move to the library folder that contains it, if there is one (keeping their playlist entries),
+  or are deleted, in the background (FR-6).
+- **FR-86** **Deactivating** a profile keeps all its data until it is reactivated or deleted. **Deleting** it removes
+  its data, and the scanned songs no remaining profile's folders cover.
+- **FR-87** **Profile data:** each profile's Settings shows where its data is stored, a choice for its data when the
+  app is uninstalled (ask, keep or delete) and a "Delete my data now" button; the admin profile has the same for the
+  whole app. The Windows uninstaller follows each profile's choice (never during an auto-update); on macOS and Linux the
+  buttons and the docs cover it.
+- **FR-88** The Docker test version has the same profiles as the desktop app.
+
 ## 3. Non-functional requirements
 
 - **NFR-1** Free and open-source, both the app and all of its dependencies.
@@ -235,8 +272,8 @@ music library (mostly MP3).
 - **NFR-5** Music files are changed only when the user saves an edit or renames files (FR-40 to FR-48). Scanning
   and playback never modify them, and the app never deletes music files.
 - **NFR-6** Source code in git, ready to be pushed to GitHub or similar later.
-- **[proposed] NFR-7** Single user, no login required for now. Designed so that
-  authentication can be added later.
+- **NFR-7** Several local profiles on one computer, each with its own library folders, settings and playlists
+  (FR-80 to FR-88). Replaces "single user, no login" (BL-18).
 - **NFR-12** Responsive: searching, browsing and playback keep answering while a scan or an edit runs, and saving the
   tags of a few songs does not hold up the rest of the app, also with millions of songs (NFR-4). Measured with
   `scripts/bench.ts` (see [ARCHITECTURE.md](ARCHITECTURE.md)).
@@ -255,6 +292,7 @@ music library (mostly MP3).
 Some of these are under discussion in [BACKLOG.md](BACKLOG.md).
 
 - Transcoding
-- Multi-user / sharing
+- Sharing between installs or over a network (profiles are local to one install, FR-80); sharing playlists between
+  profiles is BL-3
 - Mobile apps
 - Advanced playback (gapless playback, equalizer, crossfade)

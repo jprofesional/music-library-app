@@ -2,6 +2,7 @@
 // the schema refuses unknown settings (additionalProperties: false).
 import type { FastifyInstance } from 'fastify';
 import { getSetting, setSetting, type DB } from '../db.js';
+import { defaultProfile, getProfileSetting, setProfileSetting } from '../profiles.js';
 import type { SortDir, ValueSort } from '../search.js';
 import { MAX_SONG_COLUMNS, SONG_COLUMN_ID, SONG_SORT, SORT_BY, SORT_DIR, type RouteContext } from './context.js';
 
@@ -56,17 +57,31 @@ const DEFAULT_UI_SETTINGS: UiSettings = {
   albumSort: 'artist',
 };
 
-export function getUiSettings(db: DB): UiSettings {
-  return { ...DEFAULT_UI_SETTINGS, ...getSetting<Partial<UiSettings>>(db, 'ui', {}) };
+/**
+ * A profile's UI settings (BL-18). Automatic updates belong to the whole computer and are stored apart (later set by the
+ * admin profile); everything else is the profile's own.
+ */
+export function getUiSettings(db: DB, profileId = defaultProfile(db)): UiSettings {
+  return {
+    ...DEFAULT_UI_SETTINGS,
+    ...getProfileSetting<Partial<UiSettings>>(db, profileId, 'ui', {}),
+    autoUpdate: getSetting(db, 'autoUpdate', DEFAULT_UI_SETTINGS.autoUpdate),
+  };
+}
+
+function saveUiSettings(db: DB, profileId: number, settings: UiSettings): void {
+  const { autoUpdate, ...own } = settings;
+  setSetting(db, 'autoUpdate', autoUpdate);
+  setProfileSetting(db, profileId, 'ui', own);
 }
 
 
 const HEX_COLOR = { type: 'string', pattern: '^#[0-9a-fA-F]{6}$' } as const;
 
-export function settingsRoutes(app: FastifyInstance, { db }: RouteContext): void {
+export function settingsRoutes(app: FastifyInstance, { db, profileOf }: RouteContext): void {
   // UI preferences (language, volume, automatic updates, colors). Stored in the database because the desktop app's web origin
   // (random port) changes on every launch, so browser storage would not persist.
-  app.get('/api/settings/ui', async () => getUiSettings(db));
+  app.get('/api/settings/ui', async (req) => getUiSettings(db, profileOf(req)));
 
   app.put<{ Body: Partial<UiSettings> }>(
     '/api/settings/ui',
@@ -129,8 +144,9 @@ export function settingsRoutes(app: FastifyInstance, { db }: RouteContext): void
       },
     },
     async (req) => {
-      const next = { ...getUiSettings(db), ...req.body };
-      setSetting(db, 'ui', next);
+      const profile = profileOf(req);
+      const next = { ...getUiSettings(db, profile), ...req.body };
+      saveUiSettings(db, profile, next);
       return next;
     },
   );

@@ -210,3 +210,30 @@ From backlog BL-30. ADR-1 planned browser tests with Playwright; they are added 
   development builds), online lookup (a network service; its unit tests use a stand-in for it).
 - **Development only:** Playwright and its browser download are used in development and CI; nothing changes in the app,
   so PRIVACY.md is unchanged.
+
+## ADR-15 (2026-12-21): Local user profiles in one database, songs seen by library folder
+From backlog BL-18 (decided 2026-12-21; requirements FR-80 to FR-88).
+- **One database:** the scanned songs, the profiles, their library folders (`profile_folders`), settings
+  (`profile_settings`) and playlists (`playlists.profile_id`) are in the one SQLite file. Settings for the whole
+  computer (automatic updates) stay in `settings`. Sharing playlists (BL-3), edit history (BL-20) and keeping other
+  profiles' folders up to date (BL-19) then work in one place. The Windows uninstaller, which can't open the database,
+  will run the app in a cleanup mode to delete only the profiles set to "delete".
+- **Which songs a profile sees:** each song belongs to the deepest library folder that contains it, whichever profile
+  added it; a profile sees its own library folders and every library folder inside them. Searches leave out the other
+  folders' songs by folder id, the condition measured in ARCHITECTURE.md section 6, so the fast paths stay. A scan of
+  an outer folder skips the library folders inside it; songs found under a newer, deeper folder move to it without
+  being read again. A folder no profile has any more is removed in the background (ADR-12): its songs move to the
+  library folder around it, keeping their playlist entries, or are deleted.
+- **Measured** at 1M songs (`b1m4.db`), a profile seeing 2 of the 4 library folders against one seeing all of
+  them: the search page's counts 62 → 500 ms, the Artist filter's values 66 → 432 ms, sorting by Composer 2 → 63 ms,
+  a genre filter 69 → 290 ms; text searches and the rest within a few hundred milliseconds (part of the database was
+  out of the disk cache, so the slowest reads took 5–10 s in both).
+- **Requests:** each request acts for the profile of its session, set by the server (never taken from the request
+  body). Each sign-in is a session of its own. Until signing in is built, the only working profile without a password
+  is used, and a request without a profile is refused (`NO_PROFILE`).
+- **Admin password:** in a file of its own in the app's data folder, so deleting that file resets it; the default
+  `admin` must be changed at the first admin sign-in.
+- **Built in four steps:** the core and database; signing in, the profile picker and passwords; the admin profile's
+  screens (including changing and resetting passwords); profile data, "Delete my data" and the Windows uninstaller.
+- **Kept small:** avatars from a built-in set; no automatic sign-out; the play queue belongs to the window, and play
+  history is left for a later item; deactivated profiles keep their data until it is measured.

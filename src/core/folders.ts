@@ -3,6 +3,7 @@
 import { basename, sep } from 'node:path';
 import type { SQLInputValue } from 'node:sqlite';
 import type { DB } from './db.js';
+import { defaultProfile } from './profiles.js';
 import type { SongCondition } from './search.js';
 
 export interface FolderNode {
@@ -54,8 +55,20 @@ interface DirRow {
   tracks: number;
 }
 
-function libraryKeys(db: DB): string[] {
-  return (db.prepare('SELECT path FROM folders WHERE removed_at IS NULL ORDER BY path').all() as { path: string }[]).map((f) => folderKey(f.path));
+/**
+ * A profile's library folders, the roots of its folder tree (a folder inside another of its own is shown inside it).
+ * Every song below them is one the profile sees (profiles.ts), so the counts from the dirs table are its own.
+ */
+function libraryKeys(db: DB, profileId: number): string[] {
+  const keys = (
+    db
+      .prepare(
+        `SELECT f.path FROM profile_folders pf JOIN folders f ON f.id = pf.folder_id
+         WHERE pf.profile_id = ? AND f.removed_at IS NULL ORDER BY f.path`,
+      )
+      .all(profileId) as { path: string }[]
+  ).map((f) => folderKey(f.path));
+  return keys.filter((k) => !keys.some((other) => other !== k && (other === '' ? k.startsWith(sep) : k.startsWith(other + sep))));
 }
 
 /** The library folder a path is in (the longest one, if library folders are nested). */
@@ -148,8 +161,13 @@ function childrenOf(rows: DirRow[], key: string, root: string): Map<string, Fold
  * Folders that only hold other folders (an artist folder with album folders) are included.
  * With `songs` (the songs of a search, FR-19), only those songs are counted; the folders listed stay the same.
  */
-export function listFolderChildren(db: DB, parent?: string, songs?: SongCondition | null): FolderNode[] {
-  const roots = libraryKeys(db);
+export function listFolderChildren(
+  db: DB,
+  parent?: string,
+  songs?: SongCondition | null,
+  profileId = defaultProfile(db),
+): FolderNode[] {
+  const roots = libraryKeys(db, profileId);
   if (parent === undefined) {
     const count = songs ? countWithin(db, songs) : libraryCount(db);
     return roots.map((r) => nodeFor(db, count, r, basename(r) || r || sep, ''));
@@ -176,10 +194,16 @@ const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCas
  * Folders whose own name contains the text (any depth, accents and case ignored), sorted by their path below the
  * library folder. At most `limit` results. With `songs`, only those songs are counted (as in listFolderChildren).
  */
-export function findFolders(db: DB, text: string, limit = 100, songs?: SongCondition | null): FolderNode[] {
+export function findFolders(
+  db: DB,
+  text: string,
+  limit = 100,
+  songs?: SongCondition | null,
+  profileId = defaultProfile(db),
+): FolderNode[] {
   const needle = fold(text.trim());
   if (!needle) return [];
-  const roots = libraryKeys(db);
+  const roots = libraryKeys(db, profileId);
   const found = new Map<string, { root: string }>();
   const rows = db.prepare('SELECT path FROM dirs ORDER BY path').all() as { path: string }[];
   for (const { path } of rows) {

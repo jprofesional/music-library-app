@@ -1,5 +1,5 @@
 // What the route modules share: the services they use and the JSON schemas several of them need.
-import type { FastifyReply } from 'fastify';
+import type { FastifyReply, FastifyRequest } from 'fastify';
 import type { DB } from '../db.js';
 import type { EditService } from '../edits.js';
 import type { FolderRemoval } from '../folder-removal.js';
@@ -18,6 +18,11 @@ export interface RouteContext {
   reads: ReadPool;
   /** Deletes the songs of removed library folders in the background. */
   removal: FolderRemoval;
+  /**
+   * The working profile a request acts for (BL-18). Until signing in is built, the automatic profile (the only one,
+   * without a password); a request without one is refused with NO_PROFILE.
+   */
+  profileOf: (req: FastifyRequest) => number;
 }
 
 /**

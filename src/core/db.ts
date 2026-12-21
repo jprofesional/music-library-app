@@ -7,7 +7,7 @@ export type DB = DatabaseSync;
 /** Reserved filter key of the folder filter (FR-18). Tag keys never use it. */
 export const FOLDER_FILTER_KEY = '@folder';
 
-const SCHEMA_VERSION = 5;
+const SCHEMA_VERSION = 6;
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS folders (
@@ -164,6 +164,57 @@ const SCHEMA_V5 = `
 ALTER TABLE folders ADD COLUMN removed_at TEXT;
 `;
 
+// Version 6 (BL-18, ADR-15): local user profiles. The scanned songs stay shared; each working profile has its own
+// library folders, settings and playlists. The admin profile only manages profiles (its password is kept in a file of
+// its own, see BL-18). Existing settings, folders and playlists become the first working profile's.
+const SCHEMA_V6 = `
+CREATE TABLE IF NOT EXISTS profiles (
+  id INTEGER PRIMARY KEY,
+  kind TEXT NOT NULL CHECK (kind IN ('admin', 'working')),
+  name TEXT,                          -- null until it is given one (shown with a default name)
+  avatar TEXT NOT NULL DEFAULT '',    -- one of the built-in avatars ('' = the default)
+  password_hash TEXT,                 -- working profiles only; null = no password
+  active INTEGER NOT NULL DEFAULT 1,  -- 0 = deactivated by the admin
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE UNIQUE INDEX IF NOT EXISTS profiles_one_admin ON profiles(kind) WHERE kind = 'admin';
+
+-- Each profile's library folders. A folder (and its songs) stays while any profile has it.
+CREATE TABLE IF NOT EXISTS profile_folders (
+  profile_id INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+  folder_id INTEGER NOT NULL REFERENCES folders(id) ON DELETE CASCADE,
+  added_at TEXT NOT NULL DEFAULT (datetime('now')),
+  PRIMARY KEY (profile_id, folder_id)
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS profile_folders_folder ON profile_folders(folder_id);
+
+-- Each profile's settings (the UI settings, its filters); settings for the whole computer stay in settings.
+CREATE TABLE IF NOT EXISTS profile_settings (
+  profile_id INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+  key TEXT NOT NULL,
+  value TEXT NOT NULL,
+  PRIMARY KEY (profile_id, key)
+) WITHOUT ROWID;
+
+ALTER TABLE playlists ADD COLUMN profile_id INTEGER REFERENCES profiles(id) ON DELETE CASCADE;
+CREATE INDEX IF NOT EXISTS playlists_profile ON playlists(profile_id);
+
+INSERT INTO profiles(kind) VALUES ('admin');
+INSERT INTO profiles(kind) VALUES ('working');
+INSERT INTO profile_folders(profile_id, folder_id, added_at)
+  SELECT (SELECT id FROM profiles WHERE kind = 'working'), id, added_at FROM folders WHERE removed_at IS NULL;
+-- Automatic updates belong to the computer; everything else in the UI settings to the profile.
+INSERT INTO settings(key, value)
+  SELECT 'autoUpdate', json_type(value, '$.autoUpdate') FROM settings
+  WHERE key = 'ui' AND json_type(value, '$.autoUpdate') IN ('true', 'false');
+INSERT INTO profile_settings(profile_id, key, value)
+  SELECT (SELECT id FROM profiles WHERE kind = 'working'), key,
+    CASE WHEN key = 'ui' THEN json_remove(value, '$.autoUpdate') ELSE value END
+  FROM settings WHERE key IN ('ui', 'filterKeys');
+DELETE FROM settings WHERE key IN ('ui', 'filterKeys');
+UPDATE playlists SET profile_id = (SELECT id FROM profiles WHERE kind = 'working');
+`;
+
 export function openDatabase(path: string): DB {
   if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true });
   const db = new DatabaseSync(path);
@@ -185,6 +236,7 @@ export function openDatabase(path: string): DB {
     }
     if (user_version < 4) transaction(db, () => db.exec(SCHEMA_V4));
     if (user_version < 5) transaction(db, () => db.exec(SCHEMA_V5));
+    if (user_version < 6) transaction(db, () => db.exec(SCHEMA_V6));
     db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
   }
   // Databases from earlier versions have no statistics: small ones get them now, large ones get estimates until their
