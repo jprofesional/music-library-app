@@ -3,8 +3,10 @@ import { join, relative } from 'node:path';
 import { analyze, hasStatistics, statisticsEstimated, transaction, type DB } from './db.js';
 import { TrackIndexer, type ParsedFile } from './indexer.js';
 import {
-  AggregateChanges, applyAggregateChangesInChunks, listFolders, rebuildAggregatesInChunks, recordRemovedTracks, tagKeyTotals,
+  AggregateChanges, applyAggregateChangesInChunks, moveTracksToFolder, rebuildAggregatesInChunks, recordRemovedTracks,
+  tagKeyTotals,
 } from './library.js';
+import { defaultProfile, foldersToScan, libraryFoldersInside } from './profiles.js';
 import type { ReadPool } from './read-pool.js';
 import { isAudioFile, readMetadata, type ExtractedMetadata } from './metadata.js';
 
@@ -72,22 +74,26 @@ export class Scanner {
     return this.running !== null;
   }
 
-  /** Starts a scan in the background; returns the running scan if one is already in progress. */
-  start(full = false): Promise<ScanStatus> {
+  /**
+   * Starts a scan of a profile's library folders (and those inside them) in the background; returns the running scan
+   * if one is already in progress. Other profiles' folders wait until they sign in (BL-18; keeping them up to date in
+   * the background is BL-19).
+   */
+  start(full = false, profileId = defaultProfile(this.db)): Promise<ScanStatus> {
     if (!this.running) {
-      this.running = this.run(full).finally(() => {
+      this.running = this.run(full, profileId).finally(() => {
         this.running = null;
       });
     }
     return this.running;
   }
 
-  private async run(full: boolean): Promise<ScanStatus> {
+  private async run(full: boolean, profileId: number): Promise<ScanStatus> {
     const s: ScanStatus = (this.status = { ...idleStatus(), state: 'running', full, startedAt: new Date().toISOString() });
     const scanId = Date.now();
     const db = this.db;
 
-    const findTrack = db.prepare('SELECT id, size, mtime FROM tracks WHERE path = ?');
+    const findTrack = db.prepare('SELECT id, size, mtime, folder_id FROM tracks WHERE path = ?');
     const touch = db.prepare('UPDATE tracks SET scan_id = ? WHERE id = ?');
     // What this scan changes in the album and tag totals. A full scan recalculates them all at the end instead, which
     // also corrects anything that drifted.
@@ -96,23 +102,33 @@ export class Scanner {
 
     let pendingWrites: ParsedFile[] = [];
     let pendingTouches: number[] = [];
+    // Unchanged songs found in another library folder than the one stored: a library folder was added inside the one
+    // they were in (songs belong to the deepest one, profiles.ts). They move without reading the file again.
+    let pendingMoves: number[] = [];
+    let movesTo: { id: number; path: string } | null = null;
 
     const flush = () => {
-      if (!pendingWrites.length && !pendingTouches.length) return;
+      if (!pendingWrites.length && !pendingTouches.length && !pendingMoves.length) return;
       const writes = pendingWrites;
       const touches = pendingTouches;
+      const moves = pendingMoves;
       pendingWrites = [];
       pendingTouches = [];
+      pendingMoves = [];
       transaction(db, () => {
         for (const id of touches) touch.run(scanId, id);
+        if (moves.length) moveTracksToFolder(db, moves, movesTo!);
         for (const p of writes) s[indexer.write(p, scanId)]++;
       });
     };
 
     try {
-      for (const folder of listFolders(db)) {
+      for (const folder of foldersToScan(db, profileId)) {
         s.phase = 'scanning';
         s.folder = folder.path;
+        movesTo = folder;
+        // Library folders inside this one are scanned on their own: their songs belong to them.
+        const skip = new Set(libraryFoldersInside(db, folder.path));
         const rootOk = await stat(folder.path).then((st) => st.isDirectory()).catch(() => false);
         if (!rootOk) {
           this.addError(folder.path, 'FOLDER_MISSING', 'Folder not found or not readable; skipped (existing tracks kept)');
@@ -122,10 +138,11 @@ export class Scanner {
         const active = new Set<Promise<void>>();
         const handleFile = async (path: string) => {
           const st = await stat(path);
-          const existing = findTrack.get(path) as { id: number; size: number; mtime: number } | undefined;
+          const existing = findTrack.get(path) as { id: number; size: number; mtime: number; folder_id: number } | undefined;
           const mtime = Math.floor(st.mtimeMs);
           if (!full && existing && existing.size === st.size && existing.mtime === mtime) {
             pendingTouches.push(existing.id);
+            if (existing.folder_id !== folder.id) pendingMoves.push(existing.id);
             s.unchanged++;
           } else {
             let meta: ExtractedMetadata | null = null;
@@ -148,10 +165,10 @@ export class Scanner {
             }
           }
           s.processed++;
-          if (pendingWrites.length >= BATCH_SIZE || pendingTouches.length >= BATCH_SIZE * 10) flush();
+          if (pendingWrites.length >= BATCH_SIZE || pendingTouches.length >= BATCH_SIZE * 10 || pendingMoves.length >= BATCH_SIZE) flush();
         };
 
-        for await (const file of walk(folder.path, (p, e) => this.addError(p, 'FOLDER_UNREADABLE', e))) {
+        for await (const file of walk(folder.path, (p, e) => this.addError(p, 'FOLDER_UNREADABLE', e), skip)) {
           s.filesFound++;
           const p = handleFile(file).catch((err) => {
             s.processed++;
@@ -199,8 +216,11 @@ export class Scanner {
   }
 }
 
-/** Recursively yields audio files. Hidden entries are skipped; symlinked folders are not followed. */
-async function* walk(dir: string, onError: (path: string, message: string) => void): AsyncGenerator<string> {
+/**
+ * Recursively yields audio files. Hidden entries are skipped; symlinked folders are not followed; folders in `skip`
+ * (other library folders) are left out.
+ */
+async function* walk(dir: string, onError: (path: string, message: string) => void, skip: Set<string>): AsyncGenerator<string> {
   let handle;
   try {
     handle = await opendir(dir);
@@ -211,7 +231,9 @@ async function* walk(dir: string, onError: (path: string, message: string) => vo
   for await (const entry of handle) {
     if (entry.name.startsWith('.')) continue;
     const full = join(dir, entry.name);
-    if (entry.isDirectory()) yield* walk(full, onError);
+    if (entry.isDirectory()) {
+      if (!skip.has(full)) yield* walk(full, onError, skip);
+    }
     else if (entry.isFile() && isAudioFile(entry.name)) yield full;
   }
 }

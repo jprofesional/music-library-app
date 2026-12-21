@@ -194,8 +194,11 @@ Bigger cache and memory-map sizes made no measurable difference and were not kep
 
 ## 6. Profiles (BL-18): where data is stored
 
-To decide in BL-18; compared here because it shapes the database. Profiles hold no personal or sensitive data (names,
-avatars, settings, playlists), so strong isolation between them matters less than speed and simplicity.
+**Decided (ADR-15): one shared database, songs seen by library folder.** Built in `profiles.ts`: each song belongs to
+the deepest library folder that contains it; a profile sees its own library folders and the library folders inside
+them, and searches leave out the other folders' songs with the condition described at the end of this section. The
+comparison that led there follows. Profiles hold no personal or sensitive data (names, avatars, settings, playlists),
+so strong isolation between them matters less than speed and simplicity.
 
 | | One shared database | One database per profile |
 |---|---|---|
@@ -258,6 +261,20 @@ So profiles (BL-18) should leave songs out by library folder, with the same cond
 or of the songs left out when that is smaller), not with the Folder filter's path ranges. The timings above were taken
 with part of the database out of the disk cache (any query reading every song took about 4 s), so they are higher
 than with a warm cache, before and after alike.
+
+**Measured with profiles (2026-12-21, `b1m4.db`, 1M songs):** a profile seeing 2 of the 4 library folders against one
+seeing all of them, the same reads in the same conditions (part of the database out of the disk cache again):
+
+| Read | Whole library | Profile (2 of 4 folders) |
+|---|---|---|
+| Search page: first page / counts | 5,496 / 62 ms | 5,969 / 500 ms |
+| Text "love7": first page / counts | 9,796 / 9,366 ms | 10,085 / 9,566 ms |
+| Genre = Jazz: first page / counts | 69 / 51 ms | 290 / 189 ms |
+| Songs sorted by Composer | 2 ms | 63 ms |
+| Text + Jazz sorted by Mood | 4,939 ms | 5,238 ms |
+| Values of the Artist filter / of Mood within Jazz | 66 / 220 ms | 432 / 158 ms |
+| Blank count of Composer | 672 ms | 836 ms |
+| Folder filter: library folders / within Jazz | 6 / 170 ms | 2 / 328 ms |
 
 ## 7. Code guidelines
 

@@ -1,7 +1,8 @@
 import type { SQLInputValue } from 'node:sqlite';
 import type { DB } from './db.js';
 import { DEFAULT_FILTER_KEYS, tagLabel } from './labels.js';
-import { FOLDER_FILTER_KEY, getSetting } from './db.js';
+import { FOLDER_FILTER_KEY } from './db.js';
+import { defaultProfile, getProfileSetting } from './profiles.js';
 import { folderClause } from './folders.js';
 import { visibleSongsClause } from './library.js';
 
@@ -35,10 +36,18 @@ export interface SearchRequest {
    * with searchCounts in a second request, so results show without waiting for the count (1-2 s at 1M songs).
    */
   counts?: boolean;
+  /**
+   * The working profile searching (BL-18): only the songs of its library folders are found. Set by the server from the
+   * request's session, never taken from the client. Without it, the default profile's (profiles.ts).
+   */
+  profile?: number;
 }
 
-/** The parts of a search that select songs: the text and the filters. Used to count filter values within a search. */
-export type SearchScope = Pick<SearchRequest, 'q' | 'filters'>;
+/**
+ * The parts of a search that select songs: the text, the filters and the profile. Used to count filter values within
+ * a search.
+ */
+export type SearchScope = Pick<SearchRequest, 'q' | 'filters' | 'profile'>;
 
 export interface SongSort {
   key: string;
@@ -96,11 +105,11 @@ export function toFtsQuery(q: string): string | null {
 }
 
 /**
- * Builds the WHERE clause selecting matching tracks (alias t). Songs of library folders being removed are left out
- * (BL-31); `visible` is that condition, null when no folder is being removed.
+ * Builds the WHERE clause selecting matching tracks (alias t). Songs the profile doesn't see (other profiles' library
+ * folders, folders being removed: BL-18, BL-31) are left out; `visible` is that condition, null when it sees them all.
  */
 function matchClause(db: DB, req: SearchRequest): { sql: string; params: SQLInputValue[]; visible: string | null } {
-  const visible = visibleSongsClause(db);
+  const visible = visibleSongsClause(db, req.profile);
   const parts: string[] = visible ? [visible] : [];
   const params: SQLInputValue[] = [];
   const fts = req.q ? toFtsQuery(req.q) : null;
@@ -231,7 +240,8 @@ export function search(db: DB, req: SearchRequest): SearchResponse {
   if (types.includes('album')) {
     const items = db
       .prepare(
-        `SELECT a.id, a.name, a.artist, a.year, a.track_count, a.cover_track_id, m.matched AS matched_tracks
+        `SELECT a.id, a.name, a.artist, a.year, ${albumSongCount(visible)} AS track_count, a.cover_track_id,
+           m.matched AS matched_tracks
          FROM (${matchedAlbums(where)}) m JOIN albums a ON a.id = m.album_id
          ORDER BY ${ALBUM_ORDER[sort]} LIMIT ? OFFSET ?`,
       )
@@ -240,6 +250,13 @@ export function search(db: DB, req: SearchRequest): SearchResponse {
   }
   return res;
 }
+
+/**
+ * An album's song count (alias a): the stored total, or, when the profile doesn't see every song, only the songs it
+ * sees (counted for the albums shown, not the whole library).
+ */
+const albumSongCount = (visible: string | null) =>
+  visible ? `(SELECT count(*) FROM tracks t WHERE t.album_id = a.id AND ${visible})` : 'a.track_count';
 
 const matchedAlbums = (where: string) =>
   `SELECT t.album_id, count(*) AS matched FROM tracks t WHERE t.album_id IS NOT NULL AND ${where} GROUP BY t.album_id`;
@@ -319,8 +336,9 @@ export function listTagKeys(db: DB): TagKeyInfo[] {
   return rows.map((r) => ({ key: r.key, label: tagLabel(r.key), trackCount: r.track_count, numeric: !!r.numeric }));
 }
 
-export function getFilterKeys(db: DB): string[] {
-  return getSetting(db, 'filterKeys', DEFAULT_FILTER_KEYS);
+/** The filters a profile shows on the search page (its own setting). */
+export function getFilterKeys(db: DB, profileId = defaultProfile(db)): string[] {
+  return getProfileSetting(db, profileId, 'filterKeys', DEFAULT_FILTER_KEYS);
 }
 
 export type ValueSort = 'count' | 'name';
@@ -354,7 +372,7 @@ export interface SongCondition {
  */
 export function songsInScope(db: DB, scope: SearchScope | undefined, key: string): SongCondition | null {
   const filters = (scope?.filters ?? []).filter((f) => f.key !== key);
-  const { sql, params } = matchClause(db, { q: scope?.q, filters });
+  const { sql, params } = matchClause(db, { q: scope?.q, filters, profile: scope?.profile });
   return sql === '1' ? null : { sql, params };
 }
 
@@ -400,7 +418,7 @@ export function tagValues(
 /** Number of songs that don't have this tag; with a `scope`, among the songs of that search (as in tagValues). */
 export function blankCount(db: DB, key: string, scope?: SearchScope): number {
   const filters = (scope?.filters ?? []).filter((f) => f.key !== key);
-  const { sql, params } = matchClause(db, { q: scope?.q, filters });
+  const { sql, params } = matchClause(db, { q: scope?.q, filters, profile: scope?.profile });
   return (
     db
       .prepare(`SELECT count(*) AS n FROM tracks t WHERE ${sql} AND t.id NOT IN (SELECT track_id FROM tags WHERE key = ?)`)
@@ -424,12 +442,12 @@ export function getTrack(db: DB, id: number): (TrackRow & { tags: { key: string;
   return { ...track, tags };
 }
 
-export function getAlbum(db: DB, id: number): (AlbumRow & { tracks: TrackRow[] }) | null {
-  const album = db.prepare('SELECT id, name, artist, year, track_count, cover_track_id FROM albums WHERE id = ?').get(id) as
-    | AlbumRow
-    | undefined;
+export function getAlbum(db: DB, id: number, profileId?: number): (AlbumRow & { tracks: TrackRow[] }) | null {
+  const visible = visibleSongsClause(db, profileId);
+  const album = db
+    .prepare(`SELECT a.id, a.name, a.artist, a.year, ${albumSongCount(visible)} AS track_count, a.cover_track_id FROM albums a WHERE a.id = ?`)
+    .get(id) as AlbumRow | undefined;
   if (!album) return null;
-  const visible = visibleSongsClause(db);
   const tracks = db
     .prepare(
       `SELECT ${TRACK_COLUMNS} FROM tracks t WHERE t.album_id = ? ${visible ? `AND ${visible}` : ''}

@@ -43,6 +43,9 @@ How to keep it (see also [Installers and releases](README.md#installers-and-rele
 - **Docker test version stops promptly:** with the app open in a browser, stopping it could wait for a minute, and
   Docker stopped it by force after 10 seconds, without closing the library database properly. It now stops within a
   couple of seconds.
+- **Library folders inside other library folders:** removing the inner one no longer takes its songs out of the
+  library, and out of your playlists, while the outer one still has them. Each song now belongs to the innermost
+  library folder, and the outer one's scan leaves the inner one to its own.
 
 ### Security
 

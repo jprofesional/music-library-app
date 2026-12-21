@@ -13,13 +13,13 @@ const MIME: Record<string, string> = {
   '.aif': 'audio/aiff', '.wma': 'audio/x-ms-wma',
 };
 
-export function trackRoutes(app: FastifyInstance, { db }: RouteContext): void {
+export function trackRoutes(app: FastifyInstance, { db, profileOf }: RouteContext): void {
   app.get<{ Params: { id: number } }>('/api/tracks/:id', { schema: { params: idParam } }, async (req, reply) => {
     return getTrack(db, req.params.id) ?? reply.code(404).send({ code: 'NOT_FOUND', error: 'Not found' });
   });
 
   app.get<{ Params: { id: number } }>('/api/albums/:id', { schema: { params: idParam } }, async (req, reply) => {
-    return getAlbum(db, req.params.id) ?? reply.code(404).send({ code: 'NOT_FOUND', error: 'Not found' });
+    return getAlbum(db, req.params.id, profileOf(req)) ?? reply.code(404).send({ code: 'NOT_FOUND', error: 'Not found' });
   });
 
   const trackPath = (id: number) =>

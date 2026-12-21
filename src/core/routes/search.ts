@@ -1,12 +1,14 @@
 // Search, its counts, the tag list and the values of each filter.
 // The searches run in read workers (read-pool.ts) and are dropped when the UI no longer waits for them.
-import type { FastifyInstance } from 'fastify';
-import { setSetting } from '../db.js';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
+import { setProfileSetting } from '../profiles.js';
 import { MAX_FILES_PER_EDIT } from '../edits.js';
 import { getFilterKeys, listTagKeys, type SearchRequest, type SearchScope, type SortDir, type ValueSort } from '../search.js';
 import { FILTERS, MAX_SONG_COLUMNS, SONG_SORT, untilClosed, type RouteContext } from './context.js';
 
-export function searchRoutes(app: FastifyInstance, { db, reads }: RouteContext): void {
+export function searchRoutes(app: FastifyInstance, { db, reads, profileOf }: RouteContext): void {
+  // The profile searching comes from the request's session, never from the body (BL-18).
+  const asProfile = <T extends object>(req: FastifyRequest<{ Body: T }>) => ({ ...(req.body ?? ({} as T)), profile: profileOf(req) });
   const searchBody = {
     type: 'object',
     properties: {
@@ -21,12 +23,12 @@ export function searchRoutes(app: FastifyInstance, { db, reads }: RouteContext):
     },
   } as const;
   app.post<{ Body: SearchRequest }>('/api/search', { schema: { body: searchBody } }, async (req, reply) =>
-    reads.run('search', [req.body ?? {}], untilClosed(reply)),
+    reads.run('search', [asProfile(req)], untilClosed(reply)),
   );
 
   // Number of matching songs and albums, asked for after the first page (search with counts: false).
   app.post<{ Body: SearchRequest }>('/api/search/counts', { schema: { body: searchBody } }, async (req, reply) =>
-    reads.run('searchCounts', [req.body ?? {}], untilClosed(reply)),
+    reads.run('searchCounts', [asProfile(req)], untilClosed(reply)),
   );
 
   // Values of any tags for the songs shown in the song list (tag columns, BL-5).
@@ -50,10 +52,10 @@ export function searchRoutes(app: FastifyInstance, { db, reads }: RouteContext):
 
   // Ids of every matching song (up to the edit limit), to open search results in the table editor.
   app.post<{ Body: SearchRequest }>('/api/search/ids', { schema: { body: searchBody } }, async (req, reply) =>
-    reads.run('searchTrackIds', [req.body ?? {}, MAX_FILES_PER_EDIT], untilClosed(reply)),
+    reads.run('searchTrackIds', [asProfile(req), MAX_FILES_PER_EDIT], untilClosed(reply)),
   );
 
-  app.get('/api/tags', async () => ({ keys: listTagKeys(db), filterKeys: getFilterKeys(db) }));
+  app.get('/api/tags', async (req) => ({ keys: listTagKeys(db), filterKeys: getFilterKeys(db, profileOf(req)) }));
 
   app.get<{ Params: { key: string }; Querystring: { prefix?: string; limit?: number; sort?: ValueSort; dir?: SortDir } }>(
     '/api/tags/:key/values',
@@ -73,9 +75,10 @@ export function searchRoutes(app: FastifyInstance, { db, reads }: RouteContext):
     async (req, reply) => {
       const { key } = req.params;
       const signal = untilClosed(reply);
+      const scope = { profile: profileOf(req) };
       const [values, blank, range] = await Promise.all([
-        reads.run('tagValues', [key, req.query.prefix ?? '', req.query.limit ?? 100, req.query.sort, req.query.dir], signal),
-        reads.run('blankCount', [key], signal),
+        reads.run('tagValues', [key, req.query.prefix ?? '', req.query.limit ?? 100, req.query.sort, req.query.dir, scope], signal),
+        reads.run('blankCount', [key, scope], signal),
         reads.run('numericRange', [key], signal),
       ]);
       return { values, blank, range };
@@ -101,13 +104,17 @@ export function searchRoutes(app: FastifyInstance, { db, reads }: RouteContext):
     const { prefix, limit, sort, dir, q, filters } = req.body ?? {};
     const signal = untilClosed(reply);
     const [values, range] = await Promise.all([
-      reads.run('tagValues', [req.params.key, prefix ?? '', limit ?? 100, sort, dir, { q, filters }], signal),
+      reads.run('tagValues', [req.params.key, prefix ?? '', limit ?? 100, sort, dir, { q, filters, profile: profileOf(req) }], signal),
       reads.run('numericRange', [req.params.key], signal),
     ]);
     return { values, range };
   });
   app.post<{ Params: { key: string }; Body: ScopedBody }>('/api/tags/:key/blank', { schema: { body: scopedBody } }, async (req, reply) => ({
-    blank: await reads.run('blankCount', [req.params.key, { q: req.body?.q, filters: req.body?.filters }], untilClosed(reply)),
+    blank: await reads.run(
+      'blankCount',
+      [req.params.key, { q: req.body?.q, filters: req.body?.filters, profile: profileOf(req) }],
+      untilClosed(reply),
+    ),
   }));
 
   app.put<{ Body: { filterKeys: string[] } }>(
@@ -122,7 +129,7 @@ export function searchRoutes(app: FastifyInstance, { db, reads }: RouteContext):
       },
     },
     async (req) => {
-      setSetting(db, 'filterKeys', req.body.filterKeys);
+      setProfileSetting(db, profileOf(req), 'filterKeys', req.body.filterKeys);
       return { filterKeys: req.body.filterKeys };
     },
   );
