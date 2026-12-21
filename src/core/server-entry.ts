@@ -58,7 +58,14 @@ if (env.MLA_SCAN_ON_START === '1') void scanner.start();
 const parentPort = (process as unknown as { parentPort?: { postMessage(msg: unknown): void } }).parentPort;
 parentPort?.postMessage({ type: 'listening', port: actualPort });
 
+/** How long requests still being answered get when the core is asked to stop. */
+const STOP_GRACE_MS = 2000;
+
 const shutdown = async () => {
+  // Browsers open connections ahead of time without sending a request; Node keeps those until they time out (up to a
+  // minute), which held up stopping, e.g. `docker stop` with the app open in a browser. After a short grace for
+  // requests still being answered, every connection is closed.
+  setTimeout(() => app.server.closeAllConnections(), STOP_GRACE_MS).unref();
   await app.close();
   db.close();
   process.exit(0);
