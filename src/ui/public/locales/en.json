@@ -365,6 +365,7 @@
       "remove": "Remove {{path}}",
       "removeHint": "Remove from library (files are not deleted)",
       "removeConfirm": "Remove \"{{path}}\" from the library?\nYour files are not deleted, but its songs leave playlists.",
+      "removing": "Removing {{path}}: {{removed, number}} of {{total, number}} songs taken out of the library.",
       "none": "No folders yet.",
       "add": "Add folder…",
       "addButton": "Add folder",

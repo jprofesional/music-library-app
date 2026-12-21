@@ -112,6 +112,14 @@ export interface Folder {
   track_count: number;
 }
 
+/** A removed library folder whose songs are being deleted in the background (BL-31). */
+export interface FolderRemovalStatus {
+  state: 'idle' | 'running';
+  folder: string | null;
+  removed: number;
+  total: number;
+}
+
 export type ScanPhase = '' | 'scanning' | 'cleaning' | 'aggregating' | 'done' | 'failed';
 export type ScanErrorCode = 'FOLDER_MISSING' | 'FOLDER_UNREADABLE' | 'READ_FAILED' | 'SCAN_FAILED';
 
@@ -389,6 +397,7 @@ export const api = {
   folders: () => request<Folder[]>('GET', '/api/folders'),
   addFolder: (path: string) => request<Folder>('POST', '/api/folders', { path }),
   removeFolder: (id: number) => request<{ ok: true }>('DELETE', `/api/folders/${id}`),
+  folderRemoval: () => request<FolderRemovalStatus>('GET', '/api/folders/removal'),
   uiSettings: () => request<UiSettings>('GET', '/api/settings/ui'),
   saveUiSettings: (settings: Partial<UiSettings>) => request<UiSettings>('PUT', '/api/settings/ui', settings),
   scan: (full = false) => request<ScanStatus>('POST', '/api/scan', { full }),

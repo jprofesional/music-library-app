@@ -77,6 +77,10 @@ Logic that can be tested without a browser lives in plain modules next to the co
 them in batched transactions through `indexer.ts`. Songs not seen in a scan are removed afterwards, and the album and
 tag totals are brought up to date.
 
+Removing a library folder (`folder-removal.ts`, ADR-12) marks it in `folders.removed_at`; every query that lists songs
+then leaves its songs out. Its songs are deleted in the background a chunk at a time, pausing while a scan runs, and
+the job carries on after a restart.
+
 ### 3.3 Editing
 
 `edits.ts` runs one edit job at a time (tags, rename or undo), never during a scan. Files are written through
@@ -161,7 +165,9 @@ Each step is measured with the benchmark and kept only if it helps:
    recount albums 2,000 at a time with a pause in between (every album of a 1M library: 5 s, no pause longer than
    137 ms). A full rescan still recalculates everything, which also corrects any drift; that recalculation itself went
    from 63 s to 17 s by reading the tags table in order (`NOT INDEXED`) instead of through an index. Removing a library
-   folder still runs in one transaction on the main thread (one delete statement for all its songs).
+   folder ran in one transaction (44 s for 250,000 songs at 1M); since BL-31 (ADR-12) the folder is marked as removed,
+   which hides its songs at once, and its songs are deleted in the background, 250 at a time (pauses of about 80 ms,
+   80–100 s in all).
 5. **SQLite settings:** `cache_size`, `mmap_size`, `PRAGMA optimize`.
 
 **Query statistics (found while measuring step 5):** the app never ran `ANALYZE`, so SQLite had no statistics about
@@ -258,7 +264,7 @@ Decided 2026-12-20 (ADR-11). One commit per step:
 | Database: totals only for what changed | done: saving one song 19–35 s → 2 ms at 1M songs |
 | Database: counts in a separate request; filter counts within the search | done |
 | Database: reads in worker threads | done: a tiny request waited up to 3–5 s behind slow searches, now ≤ 4 ms |
-| Database: long jobs in chunks | done: full totals 63 s → 17 s; scans update only what changed, in chunks (longest pause 137 ms at 1M); folder removal not chunked yet |
+| Database: long jobs in chunks | done: full totals 63 s → 17 s; scans update only what changed, in chunks (longest pause 137 ms at 1M); folder removal followed in BL-31 (44 s stop → pauses of about 80 ms) |
 | Database: SQLite settings | done: cache and memory-map sizes gave nothing measurable (not kept); query statistics (ANALYZE) added: one search 147 s → 0.3 s at 1M |
 | Split `server.ts` into route files by area | done: `server.ts` 760 → 105 lines, routes in `src/core/routes/` (35–146 lines each) |
 | Split `TableEditor.tsx`; partly split `SongTable.tsx` and `edits.ts`; maybe `TagEditor.tsx` | done: `table-editor/` (851 → 483 + 286 + 188 + 58 lines); `song-table/` (508 → 332 + column menu + drag hook); `edits.ts` 500 → 443 (file helpers in `files.ts`); `TagEditor` 417 → 380 (`CoverEditor`) |

@@ -4,7 +4,7 @@ import { stat } from 'node:fs/promises';
 import { addFolder, listFolders, removeFolder } from '../library.js';
 import { idParam, untilClosed, type RouteContext } from './context.js';
 
-export function libraryRoutes(app: FastifyInstance, { db, scanner, edits, reads }: RouteContext): void {
+export function libraryRoutes(app: FastifyInstance, { db, scanner, edits, reads, removal }: RouteContext): void {
   app.get('/api/health', async () => ({ ok: true }));
 
   app.get('/api/folders', async () => listFolders(db));
@@ -22,9 +22,13 @@ export function libraryRoutes(app: FastifyInstance, { db, scanner, edits, reads 
   app.delete<{ Params: { id: number } }>('/api/folders/:id', { schema: { params: idParam } }, async (req, reply) => {
     if (scanner.getStatus().state === 'running') return reply.code(409).send({ code: 'SCAN_RUNNING', error: 'A scan is running' });
     if (edits.isRunning()) return reply.code(409).send({ code: 'EDIT_RUNNING', error: 'An edit is running' });
-    removeFolder(db, req.params.id);
+    // Its songs disappear at once; they are deleted in the background (GET /api/folders/removal shows how far).
+    if (!removeFolder(db, req.params.id)) return reply.code(404).send({ code: 'NOT_FOUND', error: 'Folder not found' });
+    void removal.start();
     return { ok: true };
   });
+
+  app.get('/api/folders/removal', async () => removal.getStatus());
 
   app.post<{ Body: { full?: boolean } | undefined }>('/api/scan', async (req, reply) => {
     if (edits.isRunning()) return reply.code(409).send({ code: 'EDIT_RUNNING', error: 'An edit is running' });
