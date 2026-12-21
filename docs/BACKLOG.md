@@ -40,6 +40,7 @@ Features to discuss and possibly add. An item here is an idea, not a commitment.
 | [BL-28](#bl-28-connections-with-radio-station-software) | Connections with radio station software (investigate) | idea | – |
 | [BL-29](#bl-29-manage-custom-tags-create-rename-delete) | Manage custom tags (create, rename, delete) | idea | BL-10 (maybe) |
 | [BL-30](#bl-30-test-coverage-and-ui-acceptance-tests) | Test coverage and UI acceptance tests | idea | – |
+| [BL-31](#bl-31-remove-library-folders-without-stopping-the-app) | Remove library folders without stopping the app | accepted (FR-6, ADR-12) | – |
 
 ---
 
@@ -604,6 +605,10 @@ reach the computer account's files can do it.
 **Out of scope:** keeping other profiles' folders up to date (BL-19); edit history with several profiles (BL-20);
 sharing playlists between profiles and how unavailable songs look (BL-3).
 
+**From BL-31:** removing a folder marks it as removed and its songs are deleted in the background. With profiles, a
+folder removed from one profile's settings is only hidden for that profile; its songs are deleted only when no profile
+has the folder any more.
+
 **Questions still open:**
 - **Reset file:** which file to delete and from where, decided when building it; and how the docs explain the reset.
 - **Deactivated profiles' data:** keep it, or remove it after some time? Decided once the disk space a profile uses is
@@ -702,7 +707,7 @@ back to English.
 **Status:** accepted and done, see NFR-12, NFR-13 and FR-19 in the requirements, ADR-11 and
 [ARCHITECTURE.md](ARCHITECTURE.md) · **Added:** 2026-12-19 · **Decided:** 2026-12-20 · **Done:** 2026-12-21
 
-**Left for later** (noted in ARCHITECTURE.md): removing a library folder still runs in one transaction; databases
+**Left for later** (noted in ARCHITECTURE.md): removing a library folder still runs in one transaction (now BL-31); databases
 over 50,000 songs without statistics get them only at their next scan; the Folder filter's counts are not scoped to
 the search yet; for profiles (BL-18), sorting by a tag column and unscoped filter values need their own fast path.
 
@@ -905,3 +910,29 @@ screens the way a person does. ADR-1 planned Playwright tests in a browser; they
 - **Where they run:** every pull request on Linux, and macOS and Windows only before releases? How long may they take?
 - **Never the user's library:** only the synthetic sample albums, like the other tests that touch files.
 - **Licenses:** Playwright is Apache-2.0 and downloads its own browsers in CI (BL-17).
+
+## BL-31: Remove library folders without stopping the app
+
+**Status:** accepted, see FR-6 in the requirements and ADR-12 · **Added:** 2026-12-21 (left over from BL-23) ·
+**Decided:** 2026-12-21
+
+Removing a library folder deleted all its songs in one database transaction. With a folder of 250,000 songs in a
+1M-song library, the app stopped answering for 44 s: 23 s of it deleting the songs' tags (four indexes to update per
+tag), 7 s reading the songs to correct the album and tag totals, 5.5 s writing to disk at the end.
+
+**Decided (2026-12-21):** a soft delete at folder level, then the real delete in the background.
+- **Removing a folder marks it** (`folders.removed_at`). Its songs disappear at once from searches, counts, filter
+  values, the folder filter, album pages and playlists. Marking the folder instead of each song costs nothing whatever
+  its size (marking 250,000 songs took 1.5 s) and uses the same kind of condition as profiles (BL-18, option b).
+- **Its songs are then deleted in the background,** 250 per transaction with other requests served in between,
+  correcting the totals as it goes, and the folder's row last. Settings shows the progress. It waits while a scan runs,
+  and carries on after a restart.
+- **Adding the folder back** before the delete has finished keeps the songs not deleted yet; the scan that follows
+  reads the others again.
+- **Profiles (BL-18):** a folder removed by one profile stays for the others; its songs are deleted only when no
+  profile has it.
+
+**Measured** at 1M songs (250,000 in the removed folder): marking the folder takes under 1 ms; the delete then takes
+80–100 s in all, with pauses of about 80 ms (rarely over 300 ms) instead of one 44 s stop. While the delete runs, two
+kinds of reads are slower, as with any limit on the songs (ARCHITECTURE.md, section 6): album counts and filter values
+with nothing selected take 3–5 s instead of under 0.1 s. They run in the read workers, so the app keeps answering.

@@ -54,7 +54,7 @@ interface DirRow {
 }
 
 function libraryKeys(db: DB): string[] {
-  return (db.prepare('SELECT path FROM folders ORDER BY path').all() as { path: string }[]).map((f) => folderKey(f.path));
+  return (db.prepare('SELECT path FROM folders WHERE removed_at IS NULL ORDER BY path').all() as { path: string }[]).map((f) => folderKey(f.path));
 }
 
 /** The library folder a path is in (the longest one, if library folders are nested). */

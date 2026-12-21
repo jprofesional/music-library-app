@@ -1,6 +1,9 @@
 import { transaction, type DB } from './db.js';
 import type { TrackRow } from './search.js';
 
+/** Songs of library folders being removed are hidden from playlists until they are deleted (BL-31). */
+const VISIBLE = 't.folder_id IN (SELECT id FROM folders WHERE removed_at IS NULL)';
+
 export interface Playlist {
   id: number;
   name: string;
@@ -13,7 +16,8 @@ export function listPlaylists(db: DB): Playlist[] {
   return db
     .prepare(
       `SELECT p.id, p.name, p.created_at, p.updated_at,
-         (SELECT count(*) FROM playlist_items i WHERE i.playlist_id = p.id) AS track_count
+         (SELECT count(*) FROM playlist_items i JOIN tracks t ON t.id = i.track_id
+          WHERE i.playlist_id = p.id AND ${VISIBLE}) AS track_count
        FROM playlists p ORDER BY p.name COLLATE NOCASE`,
     )
     .all() as unknown as Playlist[];
@@ -40,7 +44,7 @@ export function getPlaylist(db: DB, id: number): (Playlist & { items: (TrackRow 
       `SELECT i.id AS item_id, t.id, t.path, t.rel_path, t.filename, t.title, t.artist, t.album, t.album_artist,
          t.album_id, t.track_no, t.disc_no, t.year, t.genre, t.duration, t.format, t.bitrate
        FROM playlist_items i JOIN tracks t ON t.id = i.track_id
-       WHERE i.playlist_id = ? ORDER BY i.position`,
+       WHERE i.playlist_id = ? AND ${VISIBLE} ORDER BY i.position`,
     )
     .all(id) as unknown as (TrackRow & { item_id: number })[];
   return { ...playlist, items };

@@ -10,6 +10,7 @@ import { tagLabel } from '../../i18n/tagLabel';
 import { AppearanceSettings } from './AppearanceSettings';
 import { FolderIcon, PlusIcon, TrashIcon } from '../icons';
 import { EditHistory } from './EditHistory';
+import { FolderRemovalProgress } from './FolderRemovalProgress';
 import { EditorFieldsSettings, OnlineLookupSettings, FilterSortSettings } from './SettingsExtras';
 import { useScan } from '../library/ScanButton';
 import { trackSettingsPage } from '../../settings-nav';
@@ -27,6 +28,7 @@ export function SettingsView() {
   const [tagQuery, setTagQuery] = useState('');
   const [updates, setUpdates] = useState<UpdatesInfo | null>(null);
   const [autoUpdate, setAutoUpdate] = useState(true);
+  const [removals, setRemovals] = useState(0);
   const pageRef = useRef<HTMLDivElement>(null);
 
   // Lists this page's sections in the sidebar and follows the one in view (BL-9).
@@ -138,6 +140,7 @@ export function SettingsView() {
                 onClick={async () => {
                   if (!confirm(t('settings.folders.removeConfirm', { path: f.path }))) return;
                   await api.removeFolder(f.id);
+                  setRemovals((n) => n + 1);
                   await load();
                   bumpLibrary();
                 }}
@@ -148,6 +151,7 @@ export function SettingsView() {
           ))}
           {!folders.length && <li className="muted">{t('settings.folders.none')}</li>}
         </ul>
+        <FolderRemovalProgress started={removals} onDone={bumpLibrary} />
         {desktop ? (
           <button
             className="btn primary"

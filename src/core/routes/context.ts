@@ -2,6 +2,7 @@
 import type { FastifyReply } from 'fastify';
 import type { DB } from '../db.js';
 import type { EditService } from '../edits.js';
+import type { FolderRemoval } from '../folder-removal.js';
 import type { LookupService } from '../lookup.js';
 import type { ReadPool } from '../read-pool.js';
 import { MBID } from '../musicbrainz.js';
@@ -15,6 +16,8 @@ export interface RouteContext {
   lookup: LookupService;
   /** The slow reads (searches, filter values), run in worker threads. */
   reads: ReadPool;
+  /** Deletes the songs of removed library folders in the background. */
+  removal: FolderRemoval;
 }
 
 /**

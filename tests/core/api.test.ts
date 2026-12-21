@@ -389,3 +389,50 @@ describe('song list columns (BL-5)', () => {
     }
   });
 });
+
+describe('removing a library folder (BL-31)', () => {
+  it('hides its songs at once, deletes them in the background and carries on after a restart', async () => {
+    const music = join(dir, 'removal');
+    writeSampleLibrary(music);
+    const file = join(dir, 'removal.db');
+    let own = openDatabase(file);
+    let server = createApp({ db: own, readWorkers: 0 }).app;
+    const { id } = (await server.inject({ method: 'POST', url: '/api/folders', payload: { path: music } })).json();
+    await server.inject({ method: 'POST', url: '/api/scan' });
+    for (let i = 0; i < 50 && !(await server.inject({ url: '/api/scan/status' })).json().finishedAt; i++) {
+      await new Promise((r) => setTimeout(r, 50));
+    }
+
+    // The app closes right after removing it: the folder is marked, its songs are not deleted yet.
+    own.prepare("UPDATE folders SET removed_at = datetime('now') WHERE id = ?").run(id);
+    await server.close();
+    own.close();
+
+    own = openDatabase(file);
+    expect(own.prepare('SELECT count(*) AS n FROM tracks').get()).toEqual({ n: 6 });
+    server = createApp({ db: own, readWorkers: 0 }).app;
+    const songs = await server.inject({ method: 'POST', url: '/api/search', payload: { types: ['song'] } });
+    expect(songs.json().songs.total).toBe(0);
+    for (let i = 0; i < 50 && (await server.inject({ url: '/api/folders/removal' })).json().state === 'running'; i++) {
+      await new Promise((r) => setTimeout(r, 20));
+    }
+    expect(own.prepare('SELECT (SELECT count(*) FROM tracks) + (SELECT count(*) FROM folders) AS n').get()).toEqual({ n: 0 });
+    expect((await server.inject({ method: 'DELETE', url: `/api/folders/${id}` })).statusCode).toBe(404);
+    expect((await server.inject({ url: '/api/folders/removal' })).json()).toEqual({ state: 'idle', folder: null, removed: 0, total: 0 });
+
+    // Through the API: added again, scanned, removed.
+    const again = (await server.inject({ method: 'POST', url: '/api/folders', payload: { path: music } })).json();
+    await server.inject({ method: 'POST', url: '/api/scan' });
+    for (let i = 0; i < 50 && !(await server.inject({ url: '/api/scan/status' })).json().finishedAt; i++) {
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    expect((await server.inject({ method: 'DELETE', url: `/api/folders/${again.id}` })).json()).toEqual({ ok: true });
+    expect((await server.inject({ url: '/api/folders' })).json()).toEqual([]);
+    for (let i = 0; i < 50 && (await server.inject({ url: '/api/folders/removal' })).json().state === 'running'; i++) {
+      await new Promise((r) => setTimeout(r, 20));
+    }
+    expect(own.prepare('SELECT (SELECT count(*) FROM tracks) + (SELECT count(*) FROM folders) AS n').get()).toEqual({ n: 0 });
+    await server.close();
+    own.close();
+  });
+});

@@ -31,6 +31,9 @@ music library (mostly MP3).
     offline.
 - **[proposed] FR-6** Library folders are added and removed in Settings with the
     operating system's folder picker.
+  - Removing a folder (BL-31) hides its songs at once everywhere in the app; they are then taken out of the library in
+    the background, with the progress shown in Settings, and the app keeps answering meanwhile. The files themselves
+    are never deleted. Adding the folder back before that has finished keeps the songs not taken out yet.
 - **[proposed] FR-5** Format support: MP3 first. FLAC, M4A, OGG and Opus come almost
   for free with the same metadata library, so add them if they're cheap.
 

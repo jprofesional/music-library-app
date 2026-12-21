@@ -29,6 +29,9 @@ How to keep it (see also [Installers and releases](README.md#installers-and-rele
 - **The app keeps answering during long searches:** searches run in the background, so playing, browsing and saving
   don't wait for them, and a search you've already changed is dropped instead of finished. A full rescan of a large
   library no longer stops the app while it recounts albums and tags.
+- **Removing a library folder no longer stops the app:** its songs disappear at once, and are taken out of the
+  library in the background while you keep using the app, with the progress shown in Settings. With a quarter of a
+  million songs in the folder, the app used to stop answering for most of a minute. Your files are never deleted.
 
 ### Fixed
 

@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join, sep } from 'node:path';
 import { getSetting, openDatabase, setSetting, type DB } from '../../src/core/db.js';
 import { findFolders, listFolderChildren } from '../../src/core/folders.js';
+import { FolderRemoval } from '../../src/core/folder-removal.js';
 import { addFolder, removeFolder } from '../../src/core/library.js';
 import { Scanner } from '../../src/core/scanner.js';
 import { search, type TagFilter } from '../../src/core/search.js';
@@ -84,6 +85,8 @@ describe('folder tree', () => {
     expect(listFolderChildren(db, music).find((f) => f.name === 'Unsorted')?.own).toBe(3);
 
     removeFolder(db, (db.prepare('SELECT id FROM folders').get() as { id: number }).id);
+    expect(listFolderChildren(db)).toEqual([]);
+    await new FolderRemoval(db).start();
     expect(db.prepare('SELECT count(*) AS n FROM dirs').get()).toEqual({ n: 0 });
     expect(db.prepare('SELECT (SELECT count(*) FROM albums) + (SELECT count(*) FROM tag_keys) AS n').get()).toEqual({ n: 0 });
   });
@@ -136,6 +139,7 @@ describe('upgrading an existing library', () => {
     old.exec(`
       DROP TRIGGER dirs_track_insert; DROP TRIGGER dirs_track_delete; DROP TRIGGER dirs_track_move;
       DROP TABLE dirs; DROP INDEX tracks_dir; ALTER TABLE tracks DROP COLUMN dir; ALTER TABLE tracks DROP COLUMN added_at;
+      ALTER TABLE folders DROP COLUMN removed_at;
       UPDATE folders SET added_at = '2026-01-02 03:04:05'; PRAGMA user_version = 2;
     `);
     setSetting(old, 'filterKeys', ['genre', 'year']);
@@ -146,6 +150,8 @@ describe('upgrading an existing library', () => {
     expect(listFolderChildren(old, music).map((f) => [f.name, f.songs])).toEqual([['A', 1]]);
     // Version 4: songs already in the library count as added when their folder was added.
     expect(old.prepare('SELECT added_at FROM tracks').get()).toEqual({ added_at: Date.UTC(2026, 0, 2, 3, 4, 5) / 1000 });
+    // Version 5: folders can be marked as being removed (BL-31); none is.
+    expect(old.prepare('SELECT removed_at FROM folders').get()).toEqual({ removed_at: null });
     old.close();
   });
 });

@@ -5,6 +5,7 @@ import { existsSync } from 'node:fs';
 import { timingSafeEqual } from 'node:crypto';
 import type { DB } from './db.js';
 import { EditRequestError, EditService } from './edits.js';
+import { FolderRemoval } from './folder-removal.js';
 import { LookupError, LookupService } from './lookup.js';
 import { musicBrainz } from './musicbrainz.js';
 import { ReadAbortedError, ReadPool } from './read-pool.js';
@@ -62,8 +63,14 @@ export function createApp(opts: AppOptions): { app: FastifyInstance; scanner: Sc
   const scanner = new Scanner(db, reads);
   const edits = new EditService(db, scanner, { readOnly: opts.readOnly });
   const lookup = opts.lookup ?? new LookupService([musicBrainz({ version: opts.version ?? 'dev' })]);
+  // Folders removed earlier whose songs were not all deleted yet (the app was closed meanwhile) carry on now.
+  const removal = new FolderRemoval(db, () => scanner.isRunning());
+  void removal.start();
   const app = Fastify({ logger: opts.logger ?? false });
-  app.addHook('onClose', () => reads.close());
+  app.addHook('onClose', async () => {
+    await removal.stop();
+    await reads.close();
+  });
 
   // --- Security: local-only access for the desktop app -------------------------------------------
   app.addHook('onRequest', async (req, reply) => {
@@ -103,7 +110,7 @@ export function createApp(opts: AppOptions): { app: FastifyInstance; scanner: Sc
   });
 
   // --- Routes, by area -----------------------------------------------------------------------------
-  const ctx: RouteContext = { db, scanner, edits, lookup, reads };
+  const ctx: RouteContext = { db, scanner, edits, lookup, reads, removal };
   libraryRoutes(app, ctx);
   searchRoutes(app, ctx);
   settingsRoutes(app, ctx);

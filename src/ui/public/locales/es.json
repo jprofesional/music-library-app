@@ -379,6 +379,7 @@
       "remove": "Quitar {{path}}",
       "removeHint": "Quitar de la biblioteca (los archivos no se eliminan)",
       "removeConfirm": "¿Quitar «{{path}}» de la biblioteca?\nTus archivos no se eliminan, pero sus canciones salen de las listas.",
+      "removing": "Quitando {{path}}: {{removed, number}} de {{total, number}} canciones quitadas de la biblioteca.",
       "none": "Aún no hay carpetas.",
       "add": "Añadir carpeta…",
       "addButton": "Añadir carpeta",

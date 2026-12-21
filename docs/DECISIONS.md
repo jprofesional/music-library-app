@@ -164,3 +164,19 @@ From the review in backlog BL-23; details and measurements in [ARCHITECTURE.md](
   `server.ts` split into route files by area.
 - **Why not more:** IPC instead of HTTP would lose the Docker test version and a later remote client for little gain;
   another database or runtime (BL-24) is not needed for the measured problems.
+
+## ADR-12 (2026-12-21): Removing a library folder: mark it, then delete its songs in the background
+From backlog BL-31. Deleting a 250,000-song folder in one transaction stopped the app for 44 s at 1M songs.
+- **Soft delete at folder level:** `folders.removed_at` marks the folder. Every query that lists songs leaves out
+  songs whose folder is marked (`visibleSongsClause` in `library.ts`), only while a removal is pending, so other
+  queries keep their usual plans. Marking songs one by one was measured at 1.5 s for 250,000 songs and gives the same
+  condition.
+- **Hard delete in the background** (`folder-removal.ts`): 250 songs per transaction with the totals they leave,
+  other requests in between, waiting while a scan runs; the folder's row last. Picks up again when the app starts.
+- **Totals** (album song counts, tag-name counts) count every song in the database, so they include the hidden songs
+  until each chunk is deleted; filter values and result counts come from the songs themselves and are right at once.
+- **With profiles (BL-18):** a folder removed by one profile is not shown to it, and its songs are deleted only when
+  no profile has the folder.
+- **Not chosen:** chunks without a soft delete (songs would disappear a few at a time); the delete in a worker thread
+  (SQLite has one writer, so saves would wait for the whole delete).
+

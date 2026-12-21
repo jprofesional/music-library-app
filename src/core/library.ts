@@ -9,29 +9,75 @@ export interface Folder {
   track_count: number;
 }
 
+/** The library folders (FR-1), without those being removed. */
 export function listFolders(db: DB): Folder[] {
   return db
     .prepare(
       `SELECT f.id, f.path, f.added_at, (SELECT count(*) FROM tracks t WHERE t.folder_id = f.id) AS track_count
-       FROM folders f ORDER BY f.path`,
+       FROM folders f WHERE f.removed_at IS NULL ORDER BY f.path`,
     )
     .all() as unknown as Folder[];
 }
 
+/**
+ * Adds a library folder. A folder being removed is simply kept: the songs not deleted yet are back at once, and the
+ * next scan reads the others again.
+ */
 export function addFolder(db: DB, path: string): Folder {
   const abs = resolve(path);
-  db.prepare('INSERT INTO folders(path) VALUES (?) ON CONFLICT(path) DO NOTHING').run(abs);
+  db.prepare('INSERT INTO folders(path) VALUES (?) ON CONFLICT(path) DO UPDATE SET removed_at = NULL').run(abs);
   return listFolders(db).find((f) => f.path === abs)!;
 }
 
-export function removeFolder(db: DB, id: number): void {
-  transaction(db, () => {
+/**
+ * Removes a library folder (BL-31). It is only marked here, which hides its songs everywhere at once; the songs are
+ * deleted afterwards in the background, a chunk at a time (FolderRemoval), because deleting them all in one go held up
+ * the app for 44 s at 250,000 songs. Returns false for an unknown folder.
+ */
+export function removeFolder(db: DB, id: number): boolean {
+  return db.prepare("UPDATE folders SET removed_at = datetime('now') WHERE id = ? AND removed_at IS NULL").run(id).changes > 0;
+}
+
+/** Folders that were removed and still have songs to delete (or their own row). */
+export function removedFolders(db: DB): { id: number; path: string }[] {
+  return db.prepare('SELECT id, path FROM folders WHERE removed_at IS NOT NULL ORDER BY removed_at, id').all() as {
+    id: number;
+    path: string;
+  }[];
+}
+
+/**
+ * Deletes up to `limit` songs of a removed folder in one transaction, with the totals they leave. When none is left,
+ * deletes the folder itself. Returns how many songs were deleted, or null when the folder is not being removed (any
+ * more): it was added back meanwhile.
+ */
+export function deleteRemovedFolderSongs(db: DB, id: number, limit: number): number | null {
+  return transaction(db, () => {
+    if (!db.prepare('SELECT 1 FROM folders WHERE id = ? AND removed_at IS NOT NULL').get(id)) return null;
+    const ids = (db.prepare('SELECT id FROM tracks WHERE folder_id = ? ORDER BY id LIMIT ?').all(id, limit) as { id: number }[]).map(
+      (r) => r.id,
+    );
+    if (!ids.length) {
+      db.prepare('DELETE FROM folders WHERE id = ?').run(id);
+      return 0;
+    }
+    const json = JSON.stringify(ids);
     const changes = new AggregateChanges();
-    recordRemovedTracks(db, changes, 'folder_id = ?', [id]);
-    db.prepare('DELETE FROM track_fts WHERE rowid IN (SELECT id FROM tracks WHERE folder_id = ?)').run(id);
-    db.prepare('DELETE FROM folders WHERE id = ?').run(id); // tracks + tags cascade
+    recordRemovedTracks(db, changes, 'id IN (SELECT value FROM json_each(?))', [json]);
+    db.prepare('DELETE FROM track_fts WHERE rowid IN (SELECT value FROM json_each(?))').run(json);
+    db.prepare('DELETE FROM tracks WHERE id IN (SELECT value FROM json_each(?))').run(json); // tags and playlist entries cascade
     applyAggregateChanges(db, changes);
+    return ids.length;
   });
+}
+
+/**
+ * The condition (on tracks alias t) that leaves out the songs of removed folders, or null when no folder is being
+ * removed, so that searches keep their usual plans then.
+ */
+export function visibleSongsClause(db: DB): string | null {
+  const hidden = (db.prepare('SELECT id FROM folders WHERE removed_at IS NOT NULL').all() as { id: number }[]).map((r) => r.id);
+  return hidden.length ? `t.folder_id NOT IN (${hidden.join(',')})` : null;
 }
 
 export function albumKey(albumArtist: string | null, artist: string | null, album: string | null): string | null {

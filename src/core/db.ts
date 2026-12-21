@@ -7,7 +7,7 @@ export type DB = DatabaseSync;
 /** Reserved filter key of the folder filter (FR-18). Tag keys never use it. */
 export const FOLDER_FILTER_KEY = '@folder';
 
-const SCHEMA_VERSION = 4;
+const SCHEMA_VERSION = 5;
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS folders (
@@ -158,6 +158,12 @@ UPDATE tracks SET added_at = (SELECT unixepoch(f.added_at) FROM folders f WHERE 
 CREATE INDEX IF NOT EXISTS tags_key_text ON tags(key, value COLLATE NOCASE, track_id) WHERE length(value) <= 120;
 `;
 
+// Version 5 (BL-31): removing a library folder marks it first, which hides its songs at once; its songs are then
+// deleted in the background (folder-removal.ts) and the folder's row last.
+const SCHEMA_V5 = `
+ALTER TABLE folders ADD COLUMN removed_at TEXT;
+`;
+
 export function openDatabase(path: string): DB {
   if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true });
   const db = new DatabaseSync(path);
@@ -178,6 +184,7 @@ export function openDatabase(path: string): DB {
       });
     }
     if (user_version < 4) transaction(db, () => db.exec(SCHEMA_V4));
+    if (user_version < 5) transaction(db, () => db.exec(SCHEMA_V5));
     db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
   }
   // Databases from earlier versions have no statistics; small ones get them now, large ones at their next scan (ADR-11).
