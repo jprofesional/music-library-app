@@ -11,7 +11,7 @@ import { SearchView } from './components/SearchView';
 import { SettingsView } from './components/SettingsView';
 import { RenameDialog } from './components/RenameDialog';
 import { TableEditor } from './components/table-editor/TableEditor';
-import { TagEditor } from './components/TagEditor';
+import { TagEditor } from './components/tag-editor/TagEditor';
 import { TrackInfo } from './components/TrackInfo';
 import { api } from './api';
 import { useNumberFormat } from './i18n/format';

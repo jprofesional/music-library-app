@@ -1,21 +1,20 @@
 // Tag editor for one song or many (FR-40 to FR-43). Fields use TagLib names (TITLE, ARTIST, custom names…).
 // With several songs, a field whose values differ shows "several values" and is left alone unless changed.
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { api, type EditableFile, type EditStatus, type FieldMap, type TagEditRequest } from '../api';
-import { useApp } from '../app-context';
-import { runEditJob } from '../edit-job';
-import { errorMessage } from '../i18n/errors';
-import { fieldLabel, joinValues, KNOWN_FIELDS, LONG_FIELDS, splitValues } from '../i18n/fieldLabel';
-import { leadingNumber } from '../lookup-model';
-import { EditErrors, ProgressBar, useEditDoneToast } from './edit-common';
-import { AlbumIcon, CloseIcon, PlusIcon, TrashIcon, UndoIcon } from './icons';
-import { LookupDialog, type LookupDialogGroup, type LookupFill } from './LookupDialog';
+import { api, type EditableFile, type EditStatus, type FieldMap, type TagEditRequest } from '../../api';
+import { useApp } from '../../app-context';
+import { runEditJob } from '../../edit-job';
+import { errorMessage } from '../../i18n/errors';
+import { fieldLabel, joinValues, KNOWN_FIELDS, LONG_FIELDS, splitValues } from '../../i18n/fieldLabel';
+import { leadingNumber } from '../../lookup-model';
+import { EditErrors, ProgressBar, useEditDoneToast } from '../edit-common';
+import { CloseIcon, PlusIcon, TrashIcon, UndoIcon } from '../icons';
+import { CoverEditor, type CoverState } from './CoverEditor';
+import { LookupDialog, type LookupDialogGroup, type LookupFill } from '../LookupDialog';
 
 type FieldState = { mode: 'set'; text: string } | { mode: 'remove' };
-type CoverState = { action: 'keep' } | { action: 'remove' } | { action: 'replace'; mime: string; data: string; preview: string };
 
-const MAX_COVER_BYTES = 10 * 1024 * 1024;
 const FIELD_NAME = /^[A-Z0-9_.:-](?:[A-Z0-9 _.:-]{0,62}[A-Z0-9_.:-])?$/;
 
 interface FieldSummary {
@@ -46,7 +45,6 @@ export function TagEditor({ trackIds }: { trackIds: number[] }) {
   const [status, setStatus] = useState<EditStatus | null>(null);
   const [finished, setFinished] = useState<EditStatus | null>(null);
   const [saveError, setSaveError] = useState<unknown>(null);
-  const fileInput = useRef<HTMLInputElement>(null);
   // Online lookup for a single song (FR-55): fills the fields as unsaved changes.
   const [lookupGroup, setLookupGroup] = useState<LookupDialogGroup | null>(null);
   const [lookupNote, setLookupNote] = useState<string | null>(null);
@@ -107,19 +105,6 @@ export function TagEditor({ trackIds }: { trackIds: number[] }) {
     setNewField('');
     setTab(fields.main.includes(key) ? 'main' : 'more');
     setTimeout(() => document.getElementById(`field-${key}`)?.focus());
-  };
-
-  const pickCover = (file: File | undefined) => {
-    setCoverError(null);
-    if (!file) return;
-    if (!['image/jpeg', 'image/png'].includes(file.type)) return setCoverError(t('editor.cover.badType'));
-    if (file.size > MAX_COVER_BYTES) return setCoverError(t('editor.cover.tooBig'));
-    const reader = new FileReader();
-    reader.onload = () => {
-      const url = String(reader.result);
-      setCover({ action: 'replace', mime: file.type, data: url.slice(url.indexOf(',') + 1), preview: url });
-    };
-    reader.readAsDataURL(file);
   };
 
   // --- Online lookup (single song) ---
@@ -328,38 +313,16 @@ export function TagEditor({ trackIds }: { trackIds: number[] }) {
                 </button>
               </div>
               <div className="edit-top" hidden={tab !== 'main'}>
-                <div className="edit-cover">
-                  {cover.action === 'replace' ? (
-                    <img className="cover" src={cover.preview} alt="" width={140} height={140} />
-                  ) : cover.action === 'remove' || coverTrack == null ? (
-                    <div className="cover placeholder" style={{ width: 140, height: 140 }}>
-                      <AlbumIcon width={56} height={56} />
-                    </div>
-                  ) : (
-                    <img className="cover" src={api.coverUrl(coverTrack, libraryVersion)} alt="" width={140} height={140} />
-                  )}
-                  <div className="small muted">
-                    {cover.action === 'replace' ? t('editor.cover.new') : cover.action === 'remove' ? t('editor.cover.willRemove') : coverMixed ? t('editor.cover.several') : coverTrack == null ? t('editor.cover.none') : ''}
-                  </div>
-                  <div className="row wrap">
-                    <input ref={fileInput} type="file" accept="image/jpeg,image/png" hidden onChange={(e) => pickCover(e.target.files?.[0])} />
-                    <button className="btn small" onClick={() => fileInput.current?.click()} disabled={running}>
-                      {coverTrack == null && cover.action === 'keep' ? t('editor.cover.add') : t('editor.cover.replace')}
-                    </button>
-                    {cover.action !== 'keep' ? (
-                      <button className="btn small" onClick={() => setCover({ action: 'keep' })} disabled={running}>
-                        {t('editor.reset')}
-                      </button>
-                    ) : (
-                      coverTrack != null && (
-                        <button className="btn small" onClick={() => setCover({ action: 'remove' })} disabled={running}>
-                          {t('editor.cover.remove')}
-                        </button>
-                      )
-                    )}
-                  </div>
-                  {coverError && <div className="small error-text">{coverError}</div>}
-                </div>
+                <CoverEditor
+                  cover={cover}
+                  onChange={setCover}
+                  currentTrack={coverTrack}
+                  mixed={coverMixed}
+                  version={libraryVersion}
+                  disabled={running}
+                  error={coverError}
+                  onError={setCoverError}
+                />
                 <div className="edit-fields">{fields.main.map(renderField)}</div>
               </div>
 
