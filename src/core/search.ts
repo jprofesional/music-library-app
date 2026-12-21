@@ -333,7 +333,13 @@ export type SortDir = 'asc' | 'desc';
  */
 function scopeClause(db: DB, scope: SearchScope | undefined, key: string): { sql: string; params: SQLInputValue[] } | null {
   const songs = songsInScope(db, scope, key);
-  return songs && { sql: `g.track_id IN (SELECT t.id FROM tracks t WHERE ${songs.sql})`, params: songs.params };
+  if (!songs) return null;
+  // Only library folders left out (no text, no other filter): read the tag's values in index order and check each song
+  // against the set of songs kept (`+` stops SQLite from starting from those songs and looking up each one's tags).
+  // At 1M songs with a quarter of them left out: 0.3 s instead of 5.5 s; with half: 0.2 s instead of 3.5 s.
+  const onlyFolders = !scope?.q?.trim() && !(scope?.filters ?? []).some((f) => f.key !== key);
+  const track = onlyFolders ? '+g.track_id' : 'g.track_id';
+  return { sql: `${track} IN (SELECT t.id FROM tracks t WHERE ${songs.sql})`, params: songs.params };
 }
 
 /** A condition on songs (tracks alias t). */

@@ -179,9 +179,15 @@ without statistics and 0.3 s with them. Sampled statistics (`analysis_limit`, us
 enough here: they make every tag name look rare, and text search took 11 s. So the full `ANALYZE` runs (about 2 s at
 100,000 songs, 16–33 s at 1M):
 - at the end of a scan, when there are no statistics yet or a tenth of the songs or more changed;
-- when a database without statistics is opened, if it has up to 50,000 songs. Larger ones wait for their next scan;
-  running it in the background would need a worker with a write connection, which would hold the database's write
-  lock for that long; not done.
+- when a database without statistics is opened, if it has up to 50,000 songs. Larger ones get estimated statistics
+  instead (ADR-13): only the tags table's statistics changed any plan measured, and they are written from the
+  tag-name totals in under 0.4 s at 1M songs, with the same plans as a full ANALYZE. The next scan replaces them. A
+  full ANALYZE in the background was measured and not kept: it holds the write lock for 30–80 s at 1M songs (22 s for
+  the largest index alone), and a write waiting more than 5 s fails;
+- after a folder removal that took out a tenth of the songs or more: in full up to 50,000 songs, estimated above.
+
+The read workers' connections load statistics when they open and, being read-only, can't reload them: they reopen
+when the statistics version number in the settings changes (`read-worker.ts`).
 
 Bigger cache and memory-map sizes made no measurable difference and were not kept.
 
@@ -235,6 +241,22 @@ else selected (one index range). Song–profile links (option a) limit the songs
 the fix is in those two queries (e.g. reading the tag index in order and skipping songs outside the profile's folders,
 and keeping per-profile counts of filter values). To be done in BL-18; option a stays the fallback if more cases show
 up.
+
+**Fast paths when songs are left out by library folder (2026-12-21).** Removing a library folder (BL-31) already
+leaves songs out the way a profile would: by library folder (`folders.id`), through `visibleSongsClause` in
+`library.ts`. Measured at 1M songs with one of the 4 library folders left out:
+- **Sorting by a tag column** keeps its fast path (the tag index read in order, skipping the songs left out): 3–27 ms.
+  The 2.9 s above came from limiting the songs with the Folder filter's path ranges, which turns that path off.
+- **The condition is a set of song ids** (`t.id NOT IN (SELECT id FROM tracks WHERE folder_id IN (…))`, built from the
+  folder index) instead of a test of each song's folder, so queries can still be answered from indexes alone. The
+  search page's counts: 5.1 s → 0.4 s; the Folder filter within a genre: 0.7 s → 0.3 s.
+- **Filter values with nothing else selected** read the tag's values in index order and check each song against that
+  set (`+g.track_id IN …`, so SQLite doesn't start from the songs and look up each one's tags): 5.2 s → 0.5 s.
+
+So profiles (BL-18) should leave songs out by library folder, with the same condition (the set of the profile's songs,
+or of the songs left out when that is smaller), not with the Folder filter's path ranges. The timings above were taken
+with part of the database out of the disk cache (any query reading every song took about 4 s), so they are higher
+than with a warm cache, before and after alike.
 
 ## 7. Code guidelines
 

@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { openDatabase, type DB } from '../../src/core/db.js';
+import { openDatabase, statisticsVersion, type DB } from '../../src/core/db.js';
 import { FolderRemoval } from '../../src/core/folder-removal.js';
 import { listFolderChildren } from '../../src/core/folders.js';
 import {
@@ -81,7 +81,9 @@ describe('removing a library folder', () => {
     expect(deleteRemovedFolderSongs(db, removed, 3)).toBe(3);
     expect(db.prepare('SELECT count(*) AS n FROM tracks WHERE folder_id = ?').get(removed)).toEqual({ n: 3 });
 
+    const version = statisticsVersion(db);
     await new FolderRemoval(db, () => false, 2).start();
+    expect(statisticsVersion(db)).toBe(version + 1); // most of the songs went: new query statistics
     expect(db.prepare('SELECT count(*) AS n FROM tracks WHERE folder_id = ?').get(removed)).toEqual({ n: 0 });
     expect(removedFolders(db)).toEqual([]);
     expect(db.prepare('SELECT count(*) AS n FROM folders').get()).toEqual({ n: 1 });

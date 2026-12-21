@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { openDatabase, type DB } from '../../src/core/db.js';
+import { analyze, openDatabase, statisticsVersion, type DB } from '../../src/core/db.js';
 import { addFolder } from '../../src/core/library.js';
 import { ReadAbortedError, ReadPool } from '../../src/core/read-pool.js';
 import { Scanner } from '../../src/core/scanner.js';
@@ -51,6 +51,19 @@ describe('ReadPool', () => {
       expect(await pool.run('tagValues', ['genre', 'fla', 10, 'name', 'asc'])).toEqual([{ value: 'Flamenco Nuevo', count: 1 }]);
     } finally {
       db.prepare("UPDATE tags SET value = 'Flamenco' WHERE key = 'genre' AND value = 'Flamenco Nuevo'").run();
+      await pool.close();
+    }
+  });
+
+  it('reopens its connection when the query statistics change, and keeps answering', async () => {
+    const pool = new ReadPool(db, dbPath, 1);
+    try {
+      expect(await pool.run('searchCounts', [{}])).toEqual({ songs: 6, albums: 3 });
+      const version = statisticsVersion(db);
+      analyze(db);
+      expect(statisticsVersion(db)).toBe(version + 1);
+      expect(await pool.run('searchCounts', [{}])).toEqual({ songs: 6, albums: 3 });
+    } finally {
       await pool.close();
     }
   });
