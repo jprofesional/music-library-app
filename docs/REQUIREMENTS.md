@@ -230,6 +230,8 @@ music library (mostly MP3).
     cloud-synced folders.
   - NAS or shared-server deployments are not the main target for now, but the design
     should not rule them out.
+  - Libraries from earlier versions search fast as soon as the app opens, without waiting for a scan: the query
+    statistics are estimated until the next scan gathers them in full (ADR-13).
 - **NFR-5** Music files are changed only when the user saves an edit or renames files (FR-40 to FR-48). Scanning
   and playback never modify them, and the app never deletes music files.
 - **NFR-6** Source code in git, ready to be pushed to GitHub or similar later.

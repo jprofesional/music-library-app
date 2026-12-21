@@ -32,7 +32,7 @@ Features to discuss and possibly add. An item here is an idea, not a commitment.
 | [BL-20](#bl-20-edit-history-with-several-profiles) | Edit history with several profiles | idea | BL-18 |
 | [BL-21](#bl-21-about-section) | About section | idea | – |
 | [BL-22](#bl-22-languages-of-the-app) | Languages of the app | English and Spanish: accepted (FR-30 to FR-32) · new languages: idea | – |
-| [BL-23](#bl-23-review-the-apps-architecture) | Review the app's architecture | accepted, done (NFR-12, NFR-13, FR-19, ADR-11) | – |
+| [BL-23](#bl-23-review-the-apps-architecture) | Review the app's architecture | accepted, done (NFR-4, NFR-12, NFR-13, FR-19, ADR-11, ADR-13) | – |
 | [BL-24](#bl-24-evaluate-bun) | Evaluate Bun | rejected for now | – |
 | [BL-25](#bl-25-instructions-for-using-the-app) | Instructions for using the app | idea | – |
 | [BL-26](#bl-26-accessibility-options) | Accessibility options | idea | – |
@@ -706,13 +706,20 @@ back to English.
 
 ## BL-23: Review the app's architecture
 
-**Status:** accepted and done, see NFR-12, NFR-13 and FR-19 in the requirements, ADR-11 and
+**Status:** accepted and done, see NFR-4, NFR-12, NFR-13 and FR-19 in the requirements, ADR-11, ADR-13 and
 [ARCHITECTURE.md](ARCHITECTURE.md) · **Added:** 2026-12-19 · **Decided:** 2026-12-20 · **Done:** 2026-12-21
 
-**Left for later** (noted in ARCHITECTURE.md): removing a library folder still runs in one transaction (now BL-31); databases
-over 50,000 songs without statistics get them only at their next scan; the Folder filter's counts are not scoped to
-the search yet (done since, FR-19); for profiles (BL-18), sorting by a tag column and unscoped filter values need their own fast path
-(done since for songs left out by library folder, ARCHITECTURE.md section 6).
+**Left for later** (noted in ARCHITECTURE.md), all done since: removing a library folder still runs in one transaction
+(BL-31); databases over 50,000 songs without statistics get them only at their next scan (estimated statistics,
+ADR-13); the Folder filter's counts are not scoped to the search yet (FR-19); for profiles (BL-18), sorting by a tag
+column and unscoped filter values need their own fast path (for songs left out by library folder, ARCHITECTURE.md
+section 6).
+
+**Decided (2026-12-21), statistics for large libraries without them:** of a full ANALYZE in the background, in
+pieces, an automatic scan or a note asking for a scan, none was quick enough without blocking writes (a full ANALYZE
+holds the write lock for 30–80 s at 1M songs, and a write waiting more than 5 s fails). Instead the app writes
+estimated statistics from its tag totals when it opens such a library (under 0.4 s at 1M songs) and replaces them
+with a full ANALYZE at the next scan; see NFR-4 and ADR-13.
 
 
 **Decided (2026-12-20):** the review found the details in [ARCHITECTURE.md](ARCHITECTURE.md) (section 8 tracks the

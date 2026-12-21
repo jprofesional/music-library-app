@@ -2,7 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mkdtempSync, rmSync, statSync, unlinkSync, utimesSync, renameSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { hasStatistics, openDatabase, type DB } from '../../src/core/db.js';
+import {
+  hasStatistics, openDatabase, refreshStatistics, statisticsEstimated, statisticsVersion, type DB,
+} from '../../src/core/db.js';
 import { addFolder, rebuildAggregates } from '../../src/core/library.js';
 import { Scanner } from '../../src/core/scanner.js';
 import { writeSampleLibrary, writeSong } from '../helpers/fixtures.js';
@@ -70,6 +72,32 @@ describe('Scanner', () => {
     const reopened = openDatabase(file);
     expect(hasStatistics(reopened)).toBe(true);
     reopened.close();
+  });
+
+  it('gives a large database without statistics estimated ones when it is opened, until the next scan', async () => {
+    const file = join(dir, 'large.db');
+    const large = openDatabase(file);
+    addFolder(large, join(dir, 'music'));
+    await new Scanner(large).start();
+    large.exec('DROP TABLE sqlite_stat1');
+    const version = statisticsVersion(large);
+    refreshStatistics(large, 1); // as when opening a library over the limit for a full ANALYZE
+    expect(statisticsEstimated(large)).toBe(true);
+    expect(statisticsVersion(large)).toBe(version + 1);
+    const { songs, rows, keys } = large.prepare(
+      'SELECT (SELECT count(*) FROM tracks) AS songs, sum(track_count) AS rows, count(*) AS keys FROM tag_keys',
+    ).get() as { songs: number; rows: number; keys: number };
+    expect(large.prepare("SELECT idx, stat FROM sqlite_stat1 WHERE tbl = 'tags' ORDER BY idx").all()).toEqual([
+      { idx: 'tags_key_num', stat: expect.stringMatching(/^\d+ \d+ 10 1$/) },
+      { idx: 'tags_key_text', stat: `${rows} ${Math.round(rows / keys)} 10 1` },
+      { idx: 'tags_key_value', stat: `${rows} ${Math.round(rows / keys)} 10 1` },
+      { idx: 'tags_track', stat: `${rows} ${Math.round(rows / songs)}` },
+    ]);
+    await new Scanner(large).start(); // nothing changed, but the estimates are replaced with full statistics
+    expect(statisticsEstimated(large)).toBe(false);
+    expect((large.prepare("SELECT count(*) AS n FROM sqlite_stat1 WHERE tbl = 'tracks'").get() as { n: number }).n).toBeGreaterThan(0);
+    expect(statisticsVersion(large)).toBe(version + 2);
+    large.close();
   });
 
   it('stores common and custom (TXXX) tags', async () => {

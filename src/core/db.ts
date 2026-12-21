@@ -187,16 +187,67 @@ export function openDatabase(path: string): DB {
     if (user_version < 5) transaction(db, () => db.exec(SCHEMA_V5));
     db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
   }
-  // Databases from earlier versions have no statistics; small ones get them now, large ones at their next scan (ADR-11).
-  if (!hasStatistics(db)) {
-    const { n } = db.prepare('SELECT count(*) AS n FROM tracks').get() as { n: number };
-    if (n > 0 && n <= ANALYZE_AT_OPEN_MAX_TRACKS) analyze(db);
-  }
+  // Databases from earlier versions have no statistics: small ones get them now, large ones get estimates until their
+  // next scan (ADR-11, ADR-13).
+  if (!hasStatistics(db)) refreshStatistics(db);
   return db;
 }
 
-/** Up to this many songs, a database without statistics is analyzed when it is opened (about 1 s at 50,000 songs). */
+/** Up to this many songs, statistics are gathered in full outside a scan (about 1 s at 50,000 songs). */
 export const ANALYZE_AT_OPEN_MAX_TRACKS = 50_000;
+
+/**
+ * Gives SQLite statistics without a scan: in full for small libraries, estimated for larger ones, where a full ANALYZE
+ * would hold the database's write lock for 30 s or more at 1M songs.
+ */
+export function refreshStatistics(db: DB, analyzeUpTo = ANALYZE_AT_OPEN_MAX_TRACKS): void {
+  const { n } = db.prepare('SELECT count(*) AS n FROM tracks').get() as { n: number };
+  if (n === 0) return;
+  if (n <= analyzeUpTo) analyze(db);
+  else estimateStatistics(db, n);
+}
+
+/** Setting that marks the statistics as estimated, so the next scan gathers them in full. */
+const ESTIMATED = 'statisticsEstimated';
+
+/**
+ * Writes estimated statistics for the tags table's indexes from the tag-name totals (tag_keys), in milliseconds.
+ * Those are the statistics that decide the slow plans: at 1M songs, a text search with a filter sorted by a tag took
+ * 147 s without statistics, and with these estimates it runs as with a full ANALYZE (every captured query plan matched,
+ * whatever the songs-per-value guess, from 1 to 10,000). The other tables' statistics changed no plan. SQLite allows
+ * writing sqlite_stat1; the next scan replaces the estimates with a full ANALYZE (see statisticsEstimated).
+ */
+export function estimateStatistics(db: DB, songs: number): void {
+  const t = db.prepare(
+    'SELECT sum(track_count) AS rows, count(*) AS keys, sum(CASE WHEN numeric THEN track_count ELSE 0 END) AS numRows FROM tag_keys',
+  ).get() as { rows: number | null; keys: number; numRows: number | null };
+  const rows = t.rows ?? 0;
+  if (!rows) return;
+  const perKey = Math.max(1, Math.round(rows / t.keys));
+  // Songs per tag value: not known from the totals, and no plan measured depended on it.
+  const perValue = 10;
+  const stats: [string, string][] = [
+    ['tags_key_value', `${rows} ${perKey} ${perValue} 1`],
+    ['tags_key_text', `${rows} ${perKey} ${perValue} 1`],
+    ['tags_key_num', `${t.numRows ?? 0} ${perKey} ${perValue} 1`],
+    ['tags_track', `${rows} ${Math.max(1, Math.round(rows / songs))}`],
+  ];
+  // Creates sqlite_stat1 if it doesn't exist yet (the settings table is tiny).
+  if (!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'sqlite_stat1'").get()) db.exec('ANALYZE settings');
+  transaction(db, () => {
+    db.exec("DELETE FROM sqlite_stat1 WHERE tbl = 'tags'");
+    const insert = db.prepare("INSERT INTO sqlite_stat1 (tbl, idx, stat) VALUES ('tags', ?, ?)");
+    for (const [idx, stat] of stats) insert.run(idx, stat);
+    setSetting(db, ESTIMATED, true);
+    statisticsChanged(db);
+  });
+  db.exec('ANALYZE sqlite_schema'); // loads the new statistics into this connection
+}
+
+/** Whether the statistics are estimates (estimateStatistics) that a scan should replace. */
+export function statisticsEstimated(db: DB): boolean {
+  return getSetting(db, ESTIMATED, false);
+}
 
 /**
  * Gathers SQLite's statistics about the data (ANALYZE), which it uses to choose how to run each query. Without them,
@@ -207,6 +258,20 @@ export const ANALYZE_AT_OPEN_MAX_TRACKS = 50_000;
 export function analyze(db: DB): void {
   db.exec('PRAGMA analysis_limit = 0');
   db.exec('ANALYZE');
+  db.prepare('DELETE FROM settings WHERE key = ?').run(ESTIMATED);
+  statisticsChanged(db);
+}
+
+/**
+ * Other open connections keep the statistics they loaded, and read-only ones can't reload them; the read workers
+ * reopen their connection when this number changes (read-worker.ts).
+ */
+export function statisticsVersion(db: DB): number {
+  return getSetting(db, 'statisticsVersion', 0);
+}
+
+function statisticsChanged(db: DB): void {
+  setSetting(db, 'statisticsVersion', statisticsVersion(db) + 1);
 }
 
 /** Whether the database has statistics from ANALYZE. */

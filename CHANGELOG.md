@@ -32,13 +32,14 @@ How to keep it (see also [Installers and releases](README.md#installers-and-rele
   library no longer stops the app while it recounts albums and tags.
 - **Removing a library folder no longer stops the app:** its songs disappear at once, and are taken out of the
   library in the background while you keep using the app, with the progress shown in Settings. With a quarter of a
-  million songs in the folder, the app used to stop answering for most of a minute. Your files are never deleted.
+  million songs in the folder, the app used to stop answering for most of a minute. Searches and filters stay fast
+  meanwhile. Your files are never deleted.
 
 ### Fixed
 
 - **Slow searches on large libraries:** some searches, such as text and a filter sorted by a tag column, could take
-  minutes with a million songs. The app now keeps the database's statistics up to date after each scan, and those
-  searches take well under a second. Large libraries get this at their next scan.
+  minutes with a million songs. The app now keeps the database's statistics up to date, and those searches take
+  well under a second, from the first time you open the app after updating, without waiting for a scan.
 
 ### Security
 

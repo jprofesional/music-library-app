@@ -1,6 +1,6 @@
 import { opendir, stat } from 'node:fs/promises';
 import { join, relative } from 'node:path';
-import { analyze, hasStatistics, transaction, type DB } from './db.js';
+import { analyze, hasStatistics, statisticsEstimated, transaction, type DB } from './db.js';
 import { TrackIndexer, type ParsedFile } from './indexer.js';
 import {
   AggregateChanges, applyAggregateChangesInChunks, listFolders, rebuildAggregatesInChunks, recordRemovedTracks, tagKeyTotals,
@@ -180,9 +180,9 @@ export class Scanner {
         await rebuildAggregatesInChunks(db, async () => (reads ? reads.run('tagKeyTotals', []) : tagKeyTotals(db)));
       }
       else await applyAggregateChangesInChunks(db, changes);
-      // Statistics for query plans: when there are none yet, or a tenth of the songs or more changed.
+      // Statistics for query plans: when there are none yet or only estimates, or a tenth of the songs or more changed.
       const { n: total } = db.prepare('SELECT count(*) AS n FROM tracks').get() as { n: number };
-      if (!hasStatistics(db) || (s.added + s.updated + s.removed) * 10 >= total) analyze(db);
+      if (!hasStatistics(db) || statisticsEstimated(db) || (s.added + s.updated + s.removed) * 10 >= total) analyze(db);
       s.phase = 'done';
     } catch (err) {
       s.phase = 'failed';

@@ -1,7 +1,7 @@
 // Removing library folders in the background (BL-31, ADR-12). removeFolder() only marks a folder, which hides its
 // songs at once; this deletes them a chunk at a time, so other requests get their turn between chunks, and deletes the
 // folder's row at the end. It picks up where it stopped when the app starts again.
-import type { DB } from './db.js';
+import { refreshStatistics, type DB } from './db.js';
 import { deleteRemovedFolderSongs, removedFolders } from './library.js';
 
 export interface RemovalStatus {
@@ -60,6 +60,7 @@ export class FolderRemoval {
 
   private async run(): Promise<void> {
     const db = this.db;
+    let deletedInAll = 0;
     // Folders removed while this runs are picked up by the next round.
     for (let folders = removedFolders(db); folders.length && !this.stopped; folders = removedFolders(db)) {
       for (const folder of folders) {
@@ -71,9 +72,13 @@ export class FolderRemoval {
           const deleted = deleteRemovedFolderSongs(db, folder.id, this.chunk);
           if (!deleted) break; // done (folder row deleted), or the folder was added back
           this.status.removed += deleted;
+          deletedInAll += deleted;
           await new Promise((resolve) => setImmediate(resolve));
         }
       }
     }
+    // Statistics for query plans, as after a scan: when a tenth of the songs or more went (ADR-13).
+    const { n } = db.prepare('SELECT count(*) AS n FROM tracks').get() as { n: number };
+    if (deletedInAll && deletedInAll * 10 >= n + deletedInAll) refreshStatistics(db);
   }
 }

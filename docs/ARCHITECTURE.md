@@ -179,9 +179,15 @@ without statistics and 0.3 s with them. Sampled statistics (`analysis_limit`, us
 enough here: they make every tag name look rare, and text search took 11 s. So the full `ANALYZE` runs (about 2 s at
 100,000 songs, 16–33 s at 1M):
 - at the end of a scan, when there are no statistics yet or a tenth of the songs or more changed;
-- when a database without statistics is opened, if it has up to 50,000 songs. Larger ones wait for their next scan;
-  running it in the background would need a worker with a write connection, which would hold the database's write
-  lock for that long; not done.
+- when a database without statistics is opened, if it has up to 50,000 songs. Larger ones get estimated statistics
+  instead (ADR-13): only the tags table's statistics changed any plan measured, and they are written from the
+  tag-name totals in under 0.4 s at 1M songs, with the same plans as a full ANALYZE. The next scan replaces them. A
+  full ANALYZE in the background was measured and not kept: it holds the write lock for 30–80 s at 1M songs (22 s for
+  the largest index alone), and a write waiting more than 5 s fails;
+- after a folder removal that took out a tenth of the songs or more: in full up to 50,000 songs, estimated above.
+
+The read workers' connections load statistics when they open and, being read-only, can't reload them: they reopen
+when the statistics version number in the settings changes (`read-worker.ts`).
 
 Bigger cache and memory-map sizes made no measurable difference and were not kept.
 

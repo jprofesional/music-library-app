@@ -180,3 +180,20 @@ From backlog BL-31. Deleting a 250,000-song folder in one transaction stopped th
 - **Not chosen:** chunks without a soft delete (songs would disappear a few at a time); the delete in a worker thread
   (SQLite has one writer, so saves would wait for the whole delete).
 
+## ADR-13 (2026-12-21): Estimated query statistics until the next scan
+From backlog BL-23. SQLite needs statistics (ANALYZE) to choose good plans: without them some searches took minutes at
+1M songs. Libraries from earlier versions have none, and a full ANALYZE takes 30–80 s at 1M songs, holding the write
+lock all along: a scan, an edit or a folder removal started meanwhile fails after waiting 5 s. Running it in the
+background, in pieces (the largest takes 22 s) or through an automatic scan all have this problem or take longer.
+- **Estimated statistics:** only the tags table's statistics changed any plan measured (2 of 28 queries; the others
+  plan the same without statistics). They are written into `sqlite_stat1` from the tag-name totals the app keeps
+  (`tag_keys`), which SQLite allows. Measured at 1M songs: under 0.4 s, and all 28 plans the same as with a full
+  ANALYZE, whatever the one guessed number (songs per tag value, 1 to 10,000).
+- **When:** when a library over 50,000 songs without statistics is opened (smaller ones still get a full ANALYZE, about
+  1 s), and after a folder removal that took out a tenth of the songs or more. The next scan replaces estimates with a
+  full ANALYZE.
+- **Search workers:** a connection loads statistics only when it opens, and read-only ones can't reload them, so the
+  read workers reopen their connection when a statistics version number in the settings changes. Before this, they
+  kept planning without the statistics a scan had gathered until the app restarted.
+- **Risk:** the measurements come from a uniform synthetic library; the estimate is the same average a full ANALYZE
+  stores, and the next scan replaces it anyway.
