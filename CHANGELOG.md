@@ -14,6 +14,17 @@ How to keep it (see also [Installers and releases](README.md#installers-and-rele
 
 ## Unreleased
 
+### Added
+
+- **Profiles, first part:** your library folders, settings and playlists now belong to a profile. With one profile
+  and no password, nothing changes: the app opens straight into your library. **Manage profiles** (at the bottom of the
+  sidebar) leads to the admin profile, whose password is `admin` until you choose your own at its first sign-in; with
+  several profiles, the app starts with a picker and each profile sees only its own library.
+- **A password for your profile:** Settings → Profile sets, changes or removes it; the app then asks for it when it
+  starts.
+- **Your library is checked for changes when you sign in:** new, changed and removed files in your library folders
+  are picked up each time the app starts, without pressing Scan library.
+
 ### Changed
 
 - **Faster saves on large libraries:** saving tags, renaming files or undoing an edit no longer recounts every album

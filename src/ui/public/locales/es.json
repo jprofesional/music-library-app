@@ -436,6 +436,15 @@
       "description": "Busca álbumes en MusicBrainz desde el editor en tabla o el editor de etiquetas y completa títulos, números de pista, artistas, año, sello, género y portadas. Solo se envían los nombres que buscas (álbum, artista o el título de una canción) y el identificador de la edición que eliges. Desactivada hasta que la actives.",
       "enable": "Permitir búsquedas en línea",
       "sources": "Fuentes:"
+    },
+    "profile": {
+      "title": "Perfil",
+      "noPassword": "Este perfil no tiene contraseña: cualquiera que use este ordenador puede abrirlo.",
+      "hasPassword": "Este perfil pide su contraseña al entrar.",
+      "set": "Poner contraseña",
+      "change": "Cambiar contraseña",
+      "remove": "Quitar contraseña",
+      "removed": "Contraseña quitada."
     }
   },
   "selection": {
@@ -774,5 +783,32 @@
     "coreTimeout": "El servicio de la biblioteca no se inició a tiempo.",
     "coreFailed": "No se pudo iniciar el servicio de la biblioteca.\n\n{{message}}",
     "coreStopped": "El servicio de la biblioteca se detuvo de forma inesperada (código {{code}}). La aplicación se cerrará."
+  },
+  "profiles": {
+    "whoIsListening": "¿Quién escucha?",
+    "unnamed": "Mi perfil",
+    "deactivated": "Desactivado",
+    "passwordFor": "Contraseña de {{name}}",
+    "signIn": "Entrar",
+    "signOut": "Cerrar sesión",
+    "manage": "Gestionar perfiles",
+    "adminSignIn": "Gestionar perfiles",
+    "adminPassword": "Contraseña de administración",
+    "wrongPassword": "Contraseña incorrecta.",
+    "signInFailed": "No se ha podido entrar. Inténtalo de nuevo.",
+    "admin": "Administración",
+    "title": "Perfiles",
+    "chooseAdminPassword": "Elige una nueva contraseña de administración",
+    "chooseAdminPasswordHint": "Todo el mundo conoce la contraseña predeterminada, así que elige la tuya antes de seguir. Si alguna vez la olvidas, borrar el archivo admin-password.json de la carpeta de datos de la aplicación la devuelve a la predeterminada.",
+    "currentPassword": "Contraseña actual",
+    "newPassword": "Nueva contraseña",
+    "repeatPassword": "Repite la nueva contraseña",
+    "savePassword": "Guardar contraseña",
+    "passwordSaved": "Contraseña guardada.",
+    "passwordEmpty": "Escribe una contraseña.",
+    "passwordsDiffer": "Las dos contraseñas no coinciden.",
+    "wrongCurrent": "La contraseña actual no es correcta.",
+    "samePassword": "Elige una contraseña distinta de la predeterminada.",
+    "passwordFailed": "No se ha podido guardar la contraseña. Inténtalo de nuevo."
   }
 }

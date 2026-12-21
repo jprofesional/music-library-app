@@ -345,12 +345,27 @@ if (urlToken) {
 }
 const token = sessionStorage.getItem(TOKEN_KEY) ?? '';
 
+// The profile signed in in this window or tab (BL-18). Kept for the window only: each start signs in again.
+const SESSION_KEY = 'mla-session';
+let session = sessionStorage.getItem(SESSION_KEY) ?? '';
+
+/** Keeps the session of the profile that signed in (or forgets it, signing out). */
+export function setSession(value: string | null): void {
+  session = value ?? '';
+  if (value) sessionStorage.setItem(SESSION_KEY, value);
+  else sessionStorage.removeItem(SESSION_KEY);
+}
+
 /** `signal` cancels the request when its answer is no longer needed; the core then drops the work behind it. */
 async function request<T>(method: string, url: string, body?: unknown, signal?: AbortSignal): Promise<T> {
   const res = await fetch(url, {
     method,
     signal,
-    headers: { ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}), ...(token ? { 'x-mla-token': token } : {}) },
+    headers: {
+      ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+      ...(token ? { 'x-mla-token': token } : {}),
+      ...(session ? { 'x-mla-session': session } : {}),
+    },
     body: body !== undefined ? JSON.stringify(body) : undefined,
   });
   if (!res.ok) {
@@ -360,7 +375,14 @@ async function request<T>(method: string, url: string, body?: unknown, signal?: 
   return res.json() as Promise<T>;
 }
 
-const withToken = (url: string) => (token ? `${url}?token=${encodeURIComponent(token)}` : url);
+/** A URL the browser loads by itself (audio, pictures): the token and the session go in the query. */
+const withToken = (url: string) => {
+  const params = new URLSearchParams();
+  if (token) params.set('token', token);
+  if (session) params.set('session', session);
+  const query = params.toString();
+  return query ? `${url}?${query}` : url;
+};
 
 /** Whether an error only says that a request was cancelled because its answer was no longer needed. */
 export const isAborted = (err: unknown) => err instanceof DOMException && err.name === 'AbortError';
@@ -401,6 +423,19 @@ export const api = {
   removeFolder: (id: number) => request<{ ok: true }>('DELETE', `/api/folders/${id}`),
   folderRemoval: () => request<FolderRemovalStatus>('GET', '/api/folders/removal'),
   uiSettings: () => request<UiSettings>('GET', '/api/settings/ui'),
+  /** The last profile's language and colors, before anyone signs in. */
+  startupSettings: () => request<StartupSettings>('GET', '/api/settings/startup'),
+  /** The working profiles, for the profile picker, and the one signed in automatically, if any. */
+  profiles: () => request<{ profiles: ProfileEntry[]; automatic: number | null }>('GET', '/api/profiles'),
+  session: () => request<SessionInfo>('GET', '/api/session'),
+  /** Signs in to a working profile, or to the admin profile (`admin: true`). */
+  signIn: (body: { profileId?: number; admin?: boolean; password?: string }) =>
+    request<{ token: string; kind: 'working' | 'admin'; mustChangePassword?: boolean }>('POST', '/api/session', body),
+  signOut: () => request<{ ok: true }>('DELETE', '/api/session'),
+  /** Sets, changes or (null) removes the signed-in profile's own password. */
+  changePassword: (password: string | null, current?: string) =>
+    request<{ ok: true }>('PUT', '/api/session/password', { password, current }),
+  adminProfiles: () => request<AdminProfile[]>('GET', '/api/admin/profiles'),
   saveUiSettings: (settings: Partial<UiSettings>) => request<UiSettings>('PUT', '/api/settings/ui', settings),
   scan: (full = false) => request<ScanStatus>('POST', '/api/scan', { full }),
   scanStatus: () => request<ScanStatus>('GET', '/api/scan/status'),
@@ -437,6 +472,28 @@ export const api = {
 };
 
 /** Bridge exposed by the Electron preload script (absent when running in a normal browser). */
+/** A working profile as the profile picker shows it (BL-18). */
+export interface ProfileEntry {
+  id: number;
+  /** Null until it is given a name: shown with a default one. */
+  name: string | null;
+  avatar: string;
+  hasPassword: boolean;
+  active: boolean;
+}
+
+export interface AdminProfile extends ProfileEntry {
+  kind: 'admin' | 'working';
+  created_at: string;
+}
+
+export type SessionInfo =
+  | { kind: 'working'; profile: ProfileEntry }
+  | { kind: 'admin'; mustChangePassword: boolean }
+  | { kind: null };
+
+export type StartupSettings = Pick<UiSettings, 'language' | 'colorScheme' | 'accent' | 'customColors' | 'autoUpdate'>;
+
 export const desktop = (
   window as unknown as {
     mla?: {

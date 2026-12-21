@@ -13,6 +13,7 @@ import { EditHistory } from './EditHistory';
 import { FolderRemovalProgress } from './FolderRemovalProgress';
 import { EditorFieldsSettings, OnlineLookupSettings, FilterSortSettings } from './SettingsExtras';
 import { useScan } from '../library/ScanButton';
+import { ProfileSettings } from '../profiles/ProfileSettings';
 import { trackSettingsPage } from '../../settings-nav';
 
 export function SettingsView() {
@@ -120,6 +121,8 @@ export function SettingsView() {
       </section>
 
       <AppearanceSettings />
+
+      <ProfileSettings />
 
       <section className="card" id="settings-folders">
         <h2>{t('settings.folders.title')}</h2>

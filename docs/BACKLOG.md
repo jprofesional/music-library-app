@@ -27,7 +27,7 @@ Features to discuss and possibly add. An item here is an idea, not a commitment.
 | [BL-15](#bl-15-user-profiles-with-their-own-settings) | User profiles with their own settings | merged into BL-18 | – |
 | [BL-16](#bl-16-mobile) | Mobile | idea (low priority) | – |
 | [BL-17](#bl-17-review-licenses) | Review licenses | idea | – |
-| [BL-18](#bl-18-local-user-profiles) | Local user profiles | accepted, in progress: step 1 of 4 done (FR-80 to FR-88, ADR-15) | – |
+| [BL-18](#bl-18-local-user-profiles) | Local user profiles | accepted, in progress: steps 1 and 2 of 4 done (FR-80 to FR-88, ADR-15) | – |
 | [BL-19](#bl-19-keep-other-profiles-folders-up-to-date) | Keep other profiles' folders up to date | idea | BL-18 |
 | [BL-20](#bl-20-edit-history-with-several-profiles) | Edit history with several profiles | idea | BL-18 |
 | [BL-21](#bl-21-about-section) | About section | idea | – |
@@ -548,8 +548,17 @@ dependencies included) still holds.
   changes) and play history is left for a later item; a Sign out button and no automatic sign-out; avatars from a
   built-in set; the same profiles in the Docker test version; deactivated profiles keep their data for now; the admin
   password in a file of its own, deleted to reset it.
-- **Steps:** (1) core and database, done 2026-12-21; (2) signing in, profile picker and passwords; (3) the admin
-  profile's screens; (4) profile data, "Delete my data" and the Windows uninstaller.
+- **Steps:** (1) core and database, done 2026-12-21; (2) signing in, profile picker and passwords, done 2026-12-21;
+  (3) the admin profile's screens; (4) profile data, "Delete my data" and the Windows uninstaller.
+
+**Decided for step 2 (2026-12-21):**
+- **Scope:** step 2 also has the admin side of the core (its sign-in, the password file, the first password change,
+  and creating profiles through the API), so the picker can be tested; step 3 builds the admin screens on it.
+- **Window colors at start-up:** those of the last working profile that signed in; the picker uses them too.
+- **Restarting the app:** sessions end; each start signs in again, except the only profile without a password,
+  signed in automatically.
+- **Wrong passwords:** no delay or lock for now; to be added later if needed.
+- **Reset file:** `admin-password.json`, next to the library database in the app's data folder (README).
 
 Several people use the app on the same computer, each in their own profile with their own settings, library folders
 and playlists. An admin profile manages the profiles and the settings that belong to the whole computer.
@@ -627,11 +636,8 @@ has the folder any more. The songs a profile doesn't see should be left out by l
 removed is, which keeps the fast paths of ARCHITECTURE.md section 6 (not with the Folder filter's path ranges).
 
 **Questions still open:**
-- **Reset file:** its name and place, decided when building step 3; and how the docs explain the reset.
 - **Deactivated profiles' data:** keep it, or remove it after some time? Decided once the disk space a profile uses is
   known.
-- **Window color at start-up:** the desktop window takes its colors from the settings before anyone signs in; with
-  several profiles, whose (the last one signed in)? Decided in step 2.
 
 ## BL-19: Keep other profiles' folders up to date
 

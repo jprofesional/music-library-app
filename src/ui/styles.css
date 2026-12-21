@@ -126,7 +126,7 @@ h1 { font-size: 28px; margin: 4px 0 6px; }
 h2 { font-size: 17px; margin: 0; }
 h3 { font-size: 14px; margin: 18px 0 8px; color: var(--muted); }
 input, select, button { font: inherit; color: inherit; }
-input[type='search'], input[type='text'], input:not([type]), input[type='number'], select {
+input[type='search'], input[type='text'], input[type='password'], input:not([type]), input[type='number'], select {
   background: var(--bg-3); border: 1px solid var(--line); border-radius: 6px; padding: 7px 10px; outline: none;
 }
 input:focus, select:focus { border-color: var(--accent); }
@@ -601,3 +601,22 @@ input:disabled, textarea:disabled { opacity: 0.6; }
   animation: spin 0.8s linear infinite;
 }
 @media (prefers-reduced-motion: reduce) { .count-spinner { animation: none; border-right-color: var(--muted); border-style: dotted; } }
+
+/* Profiles (BL-18): the picker, the admin home and the signed-in profile in the sidebar. */
+.picker { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 24px; padding: 32px; }
+.picker h1 { margin: 0; }
+.picker-list { list-style: none; display: flex; flex-wrap: wrap; justify-content: center; gap: 16px; padding: 0; margin: 0; }
+.picker-profile { display: flex; flex-direction: column; align-items: center; gap: 8px; width: 140px; padding: 16px 8px; background: var(--bg-2); border: 1px solid var(--line); border-radius: var(--radius); cursor: pointer; }
+.picker-profile:hover:not(:disabled) { background: var(--bg-hover); border-color: var(--accent); }
+.picker-profile:disabled { opacity: 0.5; cursor: default; }
+.picker-name { font-weight: 600; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.picker-password, .password-form { display: flex; flex-direction: column; align-items: stretch; gap: 10px; width: min(340px, 100%); }
+.picker-password { align-items: center; }
+.picker-password label, .password-form label { display: flex; flex-direction: column; gap: 4px; width: 100%; }
+.picker-password .row { width: 100%; justify-content: flex-end; }
+.avatar { display: inline-flex; align-items: center; justify-content: center; flex: none; border-radius: 50%; color: #fff; font-weight: 700; }
+.admin-home .card { width: min(560px, 100%); }
+.admin-profiles { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 8px; }
+.admin-profiles li { display: flex; align-items: center; gap: 10px; }
+.profile-menu { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 8px 4px 0; border-top: 1px solid var(--line); margin-top: 8px; }
+.profile-menu-name { display: flex; align-items: center; gap: 8px; min-width: 0; padding-left: 6px; }

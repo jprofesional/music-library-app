@@ -3,6 +3,8 @@ import type { FastifyReply, FastifyRequest } from 'fastify';
 import type { DB } from '../db.js';
 import type { EditService } from '../edits.js';
 import type { FolderRemoval } from '../folder-removal.js';
+import type { AdminPassword } from '../passwords.js';
+import type { Sessions } from '../sessions.js';
 import type { LookupService } from '../lookup.js';
 import type { ReadPool } from '../read-pool.js';
 import { MBID } from '../musicbrainz.js';
@@ -18,11 +20,20 @@ export interface RouteContext {
   reads: ReadPool;
   /** Deletes the songs of removed library folders in the background. */
   removal: FolderRemoval;
+  /** Who is signed in, by session token (BL-18). */
+  sessions: Sessions;
+  /** The admin profile's password, kept in a file of its own. */
+  adminPassword: AdminPassword;
   /**
-   * The working profile a request acts for (BL-18). Until signing in is built, the automatic profile (the only one,
-   * without a password); a request without one is refused with NO_PROFILE.
+   * The working profile a request acts for (BL-18): its session's, or else the automatic one (the only profile, without
+   * a password). Without either, the request is refused with NO_PROFILE.
    */
   profileOf: (req: FastifyRequest) => number;
+  /**
+   * Checks that a request comes from the admin profile (refused with ADMIN_ONLY otherwise, or CHANGE_PASSWORD while the
+   * default admin password hasn't been changed).
+   */
+  adminOf: (req: FastifyRequest) => void;
 }
 
 /**

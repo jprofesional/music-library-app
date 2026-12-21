@@ -421,6 +421,15 @@
       "description": "Find albums in MusicBrainz from the table editor or the tag editor and fill in titles, track numbers, artists, year, label, genre and covers. Only the names you search for (album, artist, or a song title) and the id of the release you pick are sent. Off until you turn it on.",
       "enable": "Allow online lookups",
       "sources": "Sources:"
+    },
+    "profile": {
+      "title": "Profile",
+      "noPassword": "This profile has no password: anyone using this computer can open it.",
+      "hasPassword": "This profile asks for its password when someone signs in.",
+      "set": "Set a password",
+      "change": "Change password",
+      "remove": "Remove password",
+      "removed": "Password removed."
     }
   },
   "selection": {
@@ -746,5 +755,32 @@
     "coreTimeout": "The library service did not start in time.",
     "coreFailed": "Could not start the library service.\n\n{{message}}",
     "coreStopped": "The library service stopped unexpectedly (code {{code}}). The app will close."
+  },
+  "profiles": {
+    "whoIsListening": "Who's listening?",
+    "unnamed": "My profile",
+    "deactivated": "Deactivated",
+    "passwordFor": "Password for {{name}}",
+    "signIn": "Sign in",
+    "signOut": "Sign out",
+    "manage": "Manage profiles",
+    "adminSignIn": "Manage profiles",
+    "adminPassword": "Admin password",
+    "wrongPassword": "Wrong password.",
+    "signInFailed": "Couldn't sign in. Try again.",
+    "admin": "Admin",
+    "title": "Profiles",
+    "chooseAdminPassword": "Choose a new admin password",
+    "chooseAdminPasswordHint": "Everyone knows the default password, so choose your own before going on. If you ever forget it, deleting the file admin-password.json in the app's data folder resets it to the default.",
+    "currentPassword": "Current password",
+    "newPassword": "New password",
+    "repeatPassword": "Repeat the new password",
+    "savePassword": "Save password",
+    "passwordSaved": "Password saved.",
+    "passwordEmpty": "Type a password.",
+    "passwordsDiffer": "The two passwords don't match.",
+    "wrongCurrent": "The current password is wrong.",
+    "samePassword": "Choose a password other than the default one.",
+    "passwordFailed": "Couldn't save the password. Try again."
   }
 }

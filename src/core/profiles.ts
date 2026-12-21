@@ -151,3 +151,22 @@ export function setProfileSetting(db: DB, profileId: number, key: string, value:
      ON CONFLICT(profile_id, key) DO UPDATE SET value = excluded.value`,
   ).run(profileId, key, JSON.stringify(value));
 }
+
+/** A working profile's password hash, or null when it has none (or there is no such working profile). */
+export function profilePasswordHash(db: DB, profileId: number): string | null {
+  const row = db.prepare("SELECT password_hash FROM profiles WHERE id = ? AND kind = 'working'").get(profileId) as
+    | { password_hash: string | null }
+    | undefined;
+  return row?.password_hash ?? null;
+}
+
+/** Sets or removes (null) a working profile's password hash. */
+export function setProfilePasswordHash(db: DB, profileId: number, hash: string | null): void {
+  db.prepare("UPDATE profiles SET password_hash = ? WHERE id = ? AND kind = 'working'").run(hash, profileId);
+}
+
+/** An active working profile, or null. */
+export function activeWorkingProfile(db: DB, profileId: number): Profile | null {
+  const profile = getProfile(db, profileId);
+  return profile && profile.kind === 'working' && profile.active ? profile : null;
+}

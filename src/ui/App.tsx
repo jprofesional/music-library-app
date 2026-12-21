@@ -4,6 +4,7 @@ import { useApp } from './app-context';
 import { AlbumView } from './components/library/AlbumView';
 import { GClefIcon, ListIcon, PlusIcon, SearchIcon, SettingsIcon } from './components/icons';
 import { PlayerBar } from './components/player/PlayerBar';
+import { ProfileMenu } from './components/profiles/ProfileMenu';
 import { PlaylistView } from './components/library/PlaylistView';
 import { QueuePanel } from './components/player/QueuePanel';
 import { ScanButton } from './components/library/ScanButton';
@@ -97,6 +98,7 @@ export function App() {
           {!playlists.length && newName === null && <div className="muted small pad-x">{t('nav.noPlaylists')}</div>}
         </div>
         <ScanButton />
+        <ProfileMenu />
       </nav>
 
       <main className="main">

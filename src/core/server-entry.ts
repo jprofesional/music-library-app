@@ -18,6 +18,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join, resolve } from 'node:path';
 import { existsSync } from 'node:fs';
 import { openDatabase } from './db.js';
+import { ADMIN_PASSWORD_FILE } from './passwords.js';
 import { addFolder } from './library.js';
 import { createApp } from './server.js';
 
@@ -45,6 +46,8 @@ const { app, scanner } = createApp({
   logger: env.MLA_LOG === '1',
   readOnly: env.MLA_READ_ONLY === '1',
   version: env.MLA_APP_VERSION ?? 'dev',
+  // Next to the library database; deleting it resets the admin password (FR-81).
+  adminPasswordFile: dbPath === ':memory:' ? undefined : join(dirname(dbPath), ADMIN_PASSWORD_FILE),
 });
 
 await app.listen({ host, port });
