@@ -34,7 +34,14 @@ Design choices and their reasons are recorded as ADRs in [DECISIONS.md](DECISION
 src/core/       core: database (db.ts), scanner, indexer, search, edits, lookup
 src/core/routes/  the HTTP API by area (library, search, settings, tracks, playlists, edits, lookup);
                 server.ts sets up the app and its security checks and registers them
-src/ui/         React UI; components/ holds the screens and dialogs, the rest is state and logic
+src/ui/         React UI: state and logic (api.ts, app-context, *-model.ts...) at the top, screens in components/:
+  components/search/    search page, filters, album grid
+  components/library/   album and playlist pages, song details, scan button
+  components/player/    player bar and queue
+  components/settings/  Settings page and its sections, edit history
+  components/editing/   tag editor, table editor (each in its own folder), online lookup, renaming
+  components/song-table/  the song list shared by search, album and playlist pages
+  components/common.tsx, icons.tsx  small parts used everywhere
 src/ui/public/locales/  one translation file per language
 src/electron/   main process and preload bridge
 tests/          vitest: core, ui (logic only), i18n, scripts
@@ -234,8 +241,10 @@ up.
   across several files.
 - **Logic out of components:** state and rules that can be tested without a browser go in plain modules with unit
   tests; components render and wire events.
-- **Folders:** group files by feature once a folder holds more than a handful of related files (e.g. the API routes,
-  the editors). To be applied step by step during BL-23, not as one large move.
+- **Folders:** group files by feature once a folder holds more than a handful of related files. A component split
+  into several files gets a folder of its own named after it (`table-editor/`, `song-table/`); screens are grouped by
+  the part of the app they belong to (`components/search/`, `components/editing/`...). `src/core/` keeps the HTTP
+  routes in `routes/`; its other modules stay at the top while they are few enough to scan at a glance.
 
 ## 8. Review (BL-23)
 
@@ -252,8 +261,8 @@ Decided 2026-12-20 (ADR-11). One commit per step:
 | Database: long jobs in chunks | done: full totals 63 s → 17 s; scans update only what changed, in chunks (longest pause 137 ms at 1M); folder removal not chunked yet |
 | Database: SQLite settings | done: cache and memory-map sizes gave nothing measurable (not kept); query statistics (ANALYZE) added: one search 147 s → 0.3 s at 1M |
 | Split `server.ts` into route files by area | done: `server.ts` 760 → 105 lines, routes in `src/core/routes/` (35–146 lines each) |
-| Split `TableEditor.tsx`; partly split `SongTable.tsx` and `edits.ts`; maybe `TagEditor.tsx` | |
-| Subfolders for code organization | |
+| Split `TableEditor.tsx`; partly split `SongTable.tsx` and `edits.ts`; maybe `TagEditor.tsx` | done: `table-editor/` (851 → 483 + 286 + 188 + 58 lines); `song-table/` (508 → 332 + column menu + drag hook); `edits.ts` 500 → 443 (file helpers in `files.ts`); `TagEditor` 417 → 380 (`CoverEditor`) |
+| Subfolders for code organization | done for the UI components (feature folders); `src/core/` has `routes/` and keeps the rest at the top |
 
 **Files reviewed and kept whole:** `musicbrainz.ts` (one topic, small tested functions), `search.ts` (cohesive;
 revisit after the database changes), `LookupDialog.tsx` (one flow; its logic is already in `lookup-model.ts`).

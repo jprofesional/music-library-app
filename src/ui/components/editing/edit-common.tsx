@@ -1,10 +1,10 @@
 // Pieces shared by the tag editor, the rename dialog and the edit history.
 import { useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
-import { api, type EditStatus } from '../api';
-import { useApp } from '../app-context';
-import { runEditJob } from '../edit-job';
-import { errorMessage } from '../i18n/errors';
+import { api, type EditStatus } from '../../api';
+import { useApp } from '../../app-context';
+import { runEditJob } from '../../edit-job';
+import { errorMessage } from '../../i18n/errors';
 
 export function ProgressBar({ status }: { status: EditStatus | null }) {
   const { t } = useTranslation();

@@ -2,9 +2,9 @@
 // "Include subfolders" option. The filter's values are folder paths; several folders are OR-ed.
 import { useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { api, FOLDER_FILTER_KEY, type FolderNode, type TagFilter } from '../api';
-import { useNumberFormat } from '../i18n/format';
-import { DownIcon } from './icons';
+import { api, FOLDER_FILTER_KEY, type FolderNode, type TagFilter } from '../../api';
+import { useNumberFormat } from '../../i18n/format';
+import { DownIcon } from '../icons';
 
 /** Last part of a folder path, for the filter chip. */
 export function folderName(path: string): string {

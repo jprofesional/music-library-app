@@ -1,9 +1,9 @@
 import { useTranslation } from 'react-i18next';
-import { api, type Album } from '../api';
-import { useApp } from '../app-context';
-import { usePlayer } from '../player';
-import { AddToPlaylist, Cover } from './common';
-import { AddQueueIcon, PlayIcon } from './icons';
+import { api, type Album } from '../../api';
+import { useApp } from '../../app-context';
+import { usePlayer } from '../../player';
+import { AddToPlaylist, Cover } from '../common';
+import { AddQueueIcon, PlayIcon } from '../icons';
 
 export function AlbumGrid({ albums }: { albums: Album[] }) {
   const { go } = useApp();

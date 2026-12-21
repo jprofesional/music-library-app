@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { api, FOLDER_FILTER_KEY, type ResultType, type SearchScope, type SortDir, type TagFilter, type TagKey, type ValueSort } from '../api';
-import { useApp } from '../app-context';
-import { useNumberFormat } from '../i18n/format';
-import { tagLabel } from '../i18n/tagLabel';
-import { Popover, Spinner } from './common';
+import { api, FOLDER_FILTER_KEY, type ResultType, type SearchScope, type SortDir, type TagFilter, type TagKey, type ValueSort } from '../../api';
+import { useApp } from '../../app-context';
+import { useNumberFormat } from '../../i18n/format';
+import { tagLabel } from '../../i18n/tagLabel';
+import { Popover, Spinner } from '../common';
 import { folderName, FolderFilterEditor } from './FolderFilter';
-import { CloseIcon, DownIcon } from './icons';
+import { CloseIcon, DownIcon } from '../icons';
 
 interface Props {
   tagKeys: TagKey[];

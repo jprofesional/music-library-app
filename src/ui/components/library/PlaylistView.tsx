@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { api, formatDuration, type Playlist, type PlaylistItem } from '../api';
-import { useApp } from '../app-context';
-import { usePlayer } from '../player';
-import { Empty } from './common';
-import { AddQueueIcon, ListIcon, PlayIcon, TrashIcon } from './icons';
-import { SongTable } from './song-table/SongTable';
+import { api, formatDuration, type Playlist, type PlaylistItem } from '../../api';
+import { useApp } from '../../app-context';
+import { usePlayer } from '../../player';
+import { Empty } from '../common';
+import { AddQueueIcon, ListIcon, PlayIcon, TrashIcon } from '../icons';
+import { SongTable } from '../song-table/SongTable';
 
 export function PlaylistView({ id }: { id: number }) {
   const { refreshPlaylists, go, notify, libraryVersion } = useApp();

@@ -3,12 +3,12 @@
 // Nothing is written here; the table's Save does that.
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { api, type LookupSource, type ReleaseCandidate, type ReleaseDetails } from '../api';
-import { useApp } from '../app-context';
-import { errorMessage } from '../i18n/errors';
-import { useNumberFormat } from '../i18n/format';
-import { formatLength, type LookupGroup } from '../lookup-model';
-import { CloseIcon } from './icons';
+import { api, type LookupSource, type ReleaseCandidate, type ReleaseDetails } from '../../api';
+import { useApp } from '../../app-context';
+import { errorMessage } from '../../i18n/errors';
+import { useNumberFormat } from '../../i18n/format';
+import { formatLength, type LookupGroup } from '../../lookup-model';
+import { CloseIcon } from '../icons';
 
 export interface LookupSong {
   trackId: number;

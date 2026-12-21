@@ -1,18 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { api, desktop, FOLDER_FILTER_KEY, type Folder, type TagKey, type UpdatesInfo } from '../api';
-import { useApp } from '../app-context';
-import { systemLanguage } from '../i18n';
-import { errorMessage } from '../i18n/errors';
-import { useNumberFormat } from '../i18n/format';
-import { LANGUAGES, type LanguagePreference } from '../i18n/languages';
-import { tagLabel } from '../i18n/tagLabel';
+import { api, desktop, FOLDER_FILTER_KEY, type Folder, type TagKey, type UpdatesInfo } from '../../api';
+import { useApp } from '../../app-context';
+import { systemLanguage } from '../../i18n/index';
+import { errorMessage } from '../../i18n/errors';
+import { useNumberFormat } from '../../i18n/format';
+import { LANGUAGES, type LanguagePreference } from '../../i18n/languages';
+import { tagLabel } from '../../i18n/tagLabel';
 import { AppearanceSettings } from './AppearanceSettings';
-import { FolderIcon, PlusIcon, TrashIcon } from './icons';
+import { FolderIcon, PlusIcon, TrashIcon } from '../icons';
 import { EditHistory } from './EditHistory';
 import { EditorFieldsSettings, OnlineLookupSettings, FilterSortSettings } from './SettingsExtras';
-import { useScan } from './ScanButton';
-import { trackSettingsPage } from '../settings-nav';
+import { useScan } from '../library/ScanButton';
+import { trackSettingsPage } from '../../settings-nav';
 
 export function SettingsView() {
   const { libraryVersion, bumpLibrary, notify, languagePreference, setLanguagePreference, editing } = useApp();

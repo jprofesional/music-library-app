@@ -1,10 +1,10 @@
 // Settings for filter value sorting, the tag editor's first tab and online tag lookup.
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { DEFAULT_EDITOR_FIELDS, type SortDir, type ValueSort } from '../api';
-import { useApp } from '../app-context';
-import { fieldLabel, KNOWN_FIELDS } from '../i18n/fieldLabel';
-import { CloseIcon, DownIcon, PlusIcon } from './icons';
+import { DEFAULT_EDITOR_FIELDS, type SortDir, type ValueSort } from '../../api';
+import { useApp } from '../../app-context';
+import { fieldLabel, KNOWN_FIELDS } from '../../i18n/fieldLabel';
+import { CloseIcon, DownIcon, PlusIcon } from '../icons';
 
 const FIELD_NAME = /^[A-Z0-9_.:-](?:[A-Z0-9 _.:-]{0,62}[A-Z0-9_.:-])?$/;
 

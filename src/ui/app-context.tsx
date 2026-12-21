@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { api, desktop, type EditCapabilities, type Playlist, type UiSettings } from './api';
-import i18n, { applyLanguagePreference } from './i18n';
+import i18n, { applyLanguagePreference } from './i18n/index';
 import { applyAppearance } from './theme';
 import type { LanguagePreference } from './i18n/languages';
 

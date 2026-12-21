@@ -1,13 +1,13 @@
 // Rename and move files from their tags (FR-44), with a live preview of every new name.
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { api, type EditStatus, type RenamePreviewItem } from '../api';
-import { useApp } from '../app-context';
-import { runEditJob } from '../edit-job';
-import { errorMessage } from '../i18n/errors';
-import { useNumberFormat } from '../i18n/format';
+import { api, type EditStatus, type RenamePreviewItem } from '../../api';
+import { useApp } from '../../app-context';
+import { runEditJob } from '../../edit-job';
+import { errorMessage } from '../../i18n/errors';
+import { useNumberFormat } from '../../i18n/format';
 import { EditErrors, ProgressBar, useEditDoneToast } from './edit-common';
-import { CloseIcon } from './icons';
+import { CloseIcon } from '../icons';
 
 const PRESETS = [
   '{albumartist}/{album}/{track:2} - {title}',

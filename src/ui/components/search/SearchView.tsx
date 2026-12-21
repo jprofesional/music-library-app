@@ -1,15 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { api, isAborted, type AlbumSortKey, type ResultType, type SearchResponse, type TagFilter, type TagKey } from '../api';
-import { useApp } from '../app-context';
-import { errorMessage } from '../i18n/errors';
-import { useNumberFormat } from '../i18n/format';
-import { usePlayer } from '../player';
+import { api, isAborted, type AlbumSortKey, type ResultType, type SearchResponse, type TagFilter, type TagKey } from '../../api';
+import { useApp } from '../../app-context';
+import { errorMessage } from '../../i18n/errors';
+import { useNumberFormat } from '../../i18n/format';
+import { usePlayer } from '../../player';
 import { AlbumGrid } from './AlbumGrid';
-import { Empty, Spinner } from './common';
+import { Empty, Spinner } from '../common';
 import { FilterBar } from './FilterBar';
-import { AddQueueIcon, PlayIcon, SearchIcon, TableIcon } from './icons';
-import { SongTable } from './song-table/SongTable';
+import { AddQueueIcon, PlayIcon, SearchIcon, TableIcon } from '../icons';
+import { SongTable } from '../song-table/SongTable';
 
 const PAGE = 60;
 const ALBUM_SORTS: AlbumSortKey[] = ['artist', 'album', 'year', 'recent'];

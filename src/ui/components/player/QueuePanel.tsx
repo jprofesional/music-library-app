@@ -1,8 +1,8 @@
 import { useTranslation } from 'react-i18next';
-import { displayTitle, formatDuration } from '../api';
-import { usePlayer } from '../player';
-import { AddToPlaylist } from './common';
-import { CloseIcon, DownIcon, UpIcon } from './icons';
+import { displayTitle, formatDuration } from '../../api';
+import { usePlayer } from '../../player';
+import { AddToPlaylist } from '../common';
+import { CloseIcon, DownIcon, UpIcon } from '../icons';
 
 export function QueuePanel({ onClose }: { onClose(): void }) {
   const p = usePlayer();

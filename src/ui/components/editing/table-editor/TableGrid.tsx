@@ -3,12 +3,12 @@
 // keys and mouse do stay in TableEditor, which it reports to.
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
-import { api } from '../../api';
-import { fieldLabel } from '../../i18n/fieldLabel';
-import { useNumberFormat } from '../../i18n/format';
-import type { Suggestions } from '../../lookup-model';
-import { cellText, isEdited, type Edits, type PendingCovers, type Range } from '../../table-model';
-import { EditIcon } from '../icons';
+import { api } from '../../../api';
+import { fieldLabel } from '../../../i18n/fieldLabel';
+import { useNumberFormat } from '../../../i18n/format';
+import type { Suggestions } from '../../../lookup-model';
+import { cellText, isEdited, type Edits, type PendingCovers, type Range } from '../../../table-model';
+import { EditIcon } from '../../icons';
 import { COL_W, FILE_W, HEAD_H, NUM_W, OVERSCAN, ROW_H, type Cell, type Row } from './rows';
 
 interface Props {

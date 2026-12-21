@@ -2,8 +2,8 @@
 // (JPEG or PNG, up to 10 MB), remove the cover or go back to the one in the files.
 import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { api } from '../../api';
-import { AlbumIcon } from '../icons';
+import { api } from '../../../api';
+import { AlbumIcon } from '../../icons';
 
 export type CoverState = { action: 'keep' } | { action: 'remove' } | { action: 'replace'; mime: string; data: string; preview: string };
 

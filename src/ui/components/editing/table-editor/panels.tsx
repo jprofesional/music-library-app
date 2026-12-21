@@ -2,8 +2,8 @@
 // lookup suggestions. They hold no table state: they show what they are given and report what the user picks.
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { fieldLabel } from '../../i18n/fieldLabel';
-import { CloseIcon, PlusIcon } from '../icons';
+import { fieldLabel } from '../../../i18n/fieldLabel';
+import { CloseIcon, PlusIcon } from '../../icons';
 
 export type FindScope = 'selection' | 'all';
 

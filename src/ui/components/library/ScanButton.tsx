@@ -1,9 +1,9 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import i18n from '../i18n';
-import { api, type ScanStatus } from '../api';
-import { useApp } from '../app-context';
-import { RefreshIcon } from './icons';
+import i18n from '../../i18n/index';
+import { api, type ScanStatus } from '../../api';
+import { useApp } from '../../app-context';
+import { RefreshIcon } from '../icons';
 
 interface ScanApi {
   status: ScanStatus | null;

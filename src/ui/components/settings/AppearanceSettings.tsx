@@ -1,8 +1,8 @@
 // Settings → Appearance (FR-60 to FR-64): color scheme, custom colors, accent color and restoring the default.
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useApp } from '../app-context';
-import type { UiSettings } from '../api';
+import { useApp } from '../../app-context';
+import type { UiSettings } from '../../api';
 import {
   ACCENT_PRESETS,
   accentHex,
@@ -15,7 +15,7 @@ import {
   type AccentPreset,
   type BuiltInScheme,
   type CustomColors,
-} from '../theme';
+} from '../../theme';
 
 const CUSTOM_FIELDS: (keyof CustomColors)[] = ['background', 'sections', 'borders'];
 

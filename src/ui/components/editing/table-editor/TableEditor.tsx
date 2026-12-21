@@ -2,22 +2,22 @@
 // written until Save, and one save is one undoable entry in the edit history. Only visible rows are drawn.
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { api, type EditStatus } from '../../api';
-import { useApp } from '../../app-context';
-import { runEditJob } from '../../edit-job';
-import { errorMessage } from '../../i18n/errors';
-import { fieldLabel, KNOWN_FIELDS } from '../../i18n/fieldLabel';
+import { api, type EditStatus } from '../../../api';
+import { useApp } from '../../../app-context';
+import { runEditJob } from '../../../edit-job';
+import { errorMessage } from '../../../i18n/errors';
+import { fieldLabel, KNOWN_FIELDS } from '../../../i18n/fieldLabel';
 import {
   countSuggestions, dropSuggestions, groupRows, leadingNumber, mergeSuggestions, suggestedFields, suggestionsFor, takeSuggestions,
   type Suggestions,
-} from '../../lookup-model';
+} from '../../../lookup-model';
 import {
   applyChanges, autoNumber, cellText, changesFor, countEditedRows, fillDown, findReplace, moveColumn, normRange, parseTsv,
   pasteTargets, saveItems, toTsv, type CellChange, type Edits, type PendingCovers,
-} from '../../table-model';
-import { LONG_FIELDS } from '../../values';
+} from '../../../table-model';
+import { LONG_FIELDS } from '../../../values';
 import { EditErrors, ProgressBar, useEditDoneToast } from '../edit-common';
-import { CloseIcon, UndoIcon } from '../icons';
+import { CloseIcon, UndoIcon } from '../../icons';
 import { LookupDialog, type LookupDialogGroup, type LookupFill } from '../LookupDialog';
 import { ColumnsPanel, FindPanel, NumberPanel, ReviewBar, useFindState } from './panels';
 import { fieldRank, readRows, type Cell, type Row } from './rows';

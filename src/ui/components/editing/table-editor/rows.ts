@@ -1,6 +1,6 @@
 // The table editor's rows (read from the files, not the library index) and its layout sizes.
-import { api } from '../../api';
-import type { TableRow } from '../../table-model';
+import { api } from '../../../api';
+import type { TableRow } from '../../../table-model';
 
 export const ROW_H = 30;
 export const HEAD_H = 34;

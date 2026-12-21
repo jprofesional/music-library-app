@@ -1,9 +1,9 @@
 import { useTranslation } from 'react-i18next';
-import { displayTitle, formatDuration } from '../api';
-import { useApp } from '../app-context';
-import { usePlayer } from '../player';
-import { Cover } from './common';
-import { NextIcon, PauseIcon, PlayIcon, PrevIcon, QueueIcon, StopIcon, VolumeIcon } from './icons';
+import { displayTitle, formatDuration } from '../../api';
+import { useApp } from '../../app-context';
+import { usePlayer } from '../../player';
+import { Cover } from '../common';
+import { NextIcon, PauseIcon, PlayIcon, PrevIcon, QueueIcon, StopIcon, VolumeIcon } from '../icons';
 
 export function PlayerBar({ queueOpen, onToggleQueue }: { queueOpen: boolean; onToggleQueue(): void }) {
   const p = usePlayer();

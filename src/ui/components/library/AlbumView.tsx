@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { api, ApiError, formatDuration, type Album, type Track } from '../api';
-import { useApp } from '../app-context';
-import { errorMessage } from '../i18n/errors';
-import { usePlayer } from '../player';
-import { AddToPlaylist, Cover } from './common';
-import { AddQueueIcon, BackIcon, EditIcon, PlayIcon, RenameIcon, TableIcon } from './icons';
-import { SongTable } from './song-table/SongTable';
+import { api, ApiError, formatDuration, type Album, type Track } from '../../api';
+import { useApp } from '../../app-context';
+import { errorMessage } from '../../i18n/errors';
+import { usePlayer } from '../../player';
+import { AddToPlaylist, Cover } from '../common';
+import { AddQueueIcon, BackIcon, EditIcon, PlayIcon, RenameIcon, TableIcon } from '../icons';
+import { SongTable } from '../song-table/SongTable';
 
 export function AlbumView({ id }: { id: number }) {
   const { back, replace, libraryVersion, editing, openEditor, openRename, openTable } = useApp();

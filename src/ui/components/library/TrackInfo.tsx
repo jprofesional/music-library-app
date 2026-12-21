@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { tagLabel } from '../i18n/tagLabel';
-import { api, displayTitle, formatDuration, type Track } from '../api';
-import { useApp } from '../app-context';
-import { CloseIcon } from './icons';
+import { tagLabel } from '../../i18n/tagLabel';
+import { api, displayTitle, formatDuration, type Track } from '../../api';
+import { useApp } from '../../app-context';
+import { CloseIcon } from '../icons';
 
 type Detail = Track & { tags: { key: string; label: string; value: string }[] };
 

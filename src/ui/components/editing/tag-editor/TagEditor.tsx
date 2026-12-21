@@ -2,14 +2,14 @@
 // With several songs, a field whose values differ shows "several values" and is left alone unless changed.
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { api, type EditableFile, type EditStatus, type FieldMap, type TagEditRequest } from '../../api';
-import { useApp } from '../../app-context';
-import { runEditJob } from '../../edit-job';
-import { errorMessage } from '../../i18n/errors';
-import { fieldLabel, joinValues, KNOWN_FIELDS, LONG_FIELDS, splitValues } from '../../i18n/fieldLabel';
-import { leadingNumber } from '../../lookup-model';
+import { api, type EditableFile, type EditStatus, type FieldMap, type TagEditRequest } from '../../../api';
+import { useApp } from '../../../app-context';
+import { runEditJob } from '../../../edit-job';
+import { errorMessage } from '../../../i18n/errors';
+import { fieldLabel, joinValues, KNOWN_FIELDS, LONG_FIELDS, splitValues } from '../../../i18n/fieldLabel';
+import { leadingNumber } from '../../../lookup-model';
 import { EditErrors, ProgressBar, useEditDoneToast } from '../edit-common';
-import { CloseIcon, PlusIcon, TrashIcon, UndoIcon } from '../icons';
+import { CloseIcon, PlusIcon, TrashIcon, UndoIcon } from '../../icons';
 import { CoverEditor, type CoverState } from './CoverEditor';
 import { LookupDialog, type LookupDialogGroup, type LookupFill } from '../LookupDialog';
 

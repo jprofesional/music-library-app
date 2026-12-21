@@ -1,11 +1,11 @@
 // Settings → Edit history: the latest tag edits and renames, each of which can be undone (FR-45).
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { api, type EditBatch } from '../api';
-import { useApp } from '../app-context';
-import { fieldLabel } from '../i18n/fieldLabel';
-import { useUndo } from './edit-common';
-import { UndoIcon } from './icons';
+import { api, type EditBatch } from '../../api';
+import { useApp } from '../../app-context';
+import { fieldLabel } from '../../i18n/fieldLabel';
+import { useUndo } from '../editing/edit-common';
+import { UndoIcon } from '../icons';
 
 const SHOWN = 20;
 
