@@ -18,6 +18,8 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join, resolve } from 'node:path';
 import { existsSync } from 'node:fs';
 import { openDatabase } from './db.js';
+import { ADMIN_PASSWORD_FILE } from './passwords.js';
+import { firstWorkingProfile } from './profiles.js';
 import { addFolder } from './library.js';
 import { createApp } from './server.js';
 
@@ -26,8 +28,11 @@ const env = process.env;
 
 const dbPath = resolve(env.MLA_DB ?? 'data/library.db');
 const db = openDatabase(dbPath);
+// MLA_MUSIC_DIRS and MLA_SCAN_ON_START (development, Docker) act for the first working profile (BL-18).
+const profile = firstWorkingProfile(db);
 for (const dir of (env.MLA_MUSIC_DIRS ?? '').split(',').map((d) => d.trim()).filter(Boolean)) {
-  if (existsSync(dir)) addFolder(db, dir);
+  if (profile === null) console.warn(`MLA_MUSIC_DIRS: there is no working profile to add folders to; skipped: ${dir}`);
+  else if (existsSync(dir)) addFolder(db, dir, profile);
   else console.warn(`MLA_MUSIC_DIRS: folder not found, skipped: ${dir}`);
 }
 
@@ -45,18 +50,13 @@ const { app, scanner } = createApp({
   logger: env.MLA_LOG === '1',
   readOnly: env.MLA_READ_ONLY === '1',
   version: env.MLA_APP_VERSION ?? 'dev',
+  // Next to the library database; deleting it resets the admin password (FR-81).
+  adminPasswordFile: dbPath === ':memory:' ? undefined : join(dirname(dbPath), ADMIN_PASSWORD_FILE),
 });
 
 await app.listen({ host, port });
 const address = app.server.address();
 const actualPort = typeof address === 'object' && address ? address.port : port;
-
-console.log(`Music Library core listening on http://${host}:${actualPort}`);
-if (env.MLA_SCAN_ON_START === '1') void scanner.start();
-
-// When running inside Electron's utility process, tell the main process which port we got.
-const parentPort = (process as unknown as { parentPort?: { postMessage(msg: unknown): void } }).parentPort;
-parentPort?.postMessage({ type: 'listening', port: actualPort });
 
 /** How long requests still being answered get when the core is asked to stop. */
 const STOP_GRACE_MS = 2000;
@@ -70,5 +70,13 @@ const shutdown = async () => {
   db.close();
   process.exit(0);
 };
+// Installed before saying the core is listening: whoever waits for that may ask it to stop right away.
 process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);
+
+console.log(`Music Library core listening on http://${host}:${actualPort}`);
+if (env.MLA_SCAN_ON_START === '1' && profile !== null) void scanner.start(false, profile);
+
+// When running inside Electron's utility process, tell the main process which port we got.
+const parentPort = (process as unknown as { parentPort?: { postMessage(msg: unknown): void } }).parentPort;
+parentPort?.postMessage({ type: 'listening', port: actualPort });

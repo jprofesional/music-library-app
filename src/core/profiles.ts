@@ -6,7 +6,7 @@
 // Music/Rock) each song is stored once and both profiles see it. Which songs a profile sees is decided by folder ids,
 // which keeps the fast paths of ARCHITECTURE.md section 6.
 import { sep } from 'node:path';
-import type { DB } from './db.js';
+import { transaction, type DB } from './db.js';
 
 export type ProfileKind = 'admin' | 'working';
 
@@ -68,13 +68,17 @@ export function automaticProfile(db: DB): number | null {
  * profile. Every database has one from the start (schema version 6).
  */
 export function defaultProfile(db: DB): number {
-  const auto = automaticProfile(db);
-  if (auto !== null) return auto;
+  const id = automaticProfile(db) ?? firstWorkingProfile(db);
+  if (id === null) throw new Error('No working profile');
+  return id;
+}
+
+/** The first active working profile, or null when there is none (the admin deleted or deactivated them all). */
+export function firstWorkingProfile(db: DB): number | null {
   const row = db.prepare("SELECT id FROM profiles WHERE kind = 'working' AND active = 1 ORDER BY id LIMIT 1").get() as
     | { id: number }
     | undefined;
-  if (!row) throw new Error('No working profile');
-  return row.id;
+  return row?.id ?? null;
 }
 
 /** Whether `path` is `root` or inside it. */
@@ -150,4 +154,75 @@ export function setProfileSetting(db: DB, profileId: number, key: string, value:
     `INSERT INTO profile_settings(profile_id, key, value) VALUES (?, ?, ?)
      ON CONFLICT(profile_id, key) DO UPDATE SET value = excluded.value`,
   ).run(profileId, key, JSON.stringify(value));
+}
+
+/** A working profile's password hash, or null when it has none (or there is no such working profile). */
+export function profilePasswordHash(db: DB, profileId: number): string | null {
+  const row = db.prepare("SELECT password_hash FROM profiles WHERE id = ? AND kind = 'working'").get(profileId) as
+    | { password_hash: string | null }
+    | undefined;
+  return row?.password_hash ?? null;
+}
+
+/** Sets or removes (null) a working profile's password hash. */
+export function setProfilePasswordHash(db: DB, profileId: number, hash: string | null): void {
+  db.prepare("UPDATE profiles SET password_hash = ? WHERE id = ? AND kind = 'working'").run(hash, profileId);
+}
+
+/** An active working profile, or null. */
+export function activeWorkingProfile(db: DB, profileId: number): Profile | null {
+  const profile = getProfile(db, profileId);
+  return profile && profile.kind === 'working' && profile.active ? profile : null;
+}
+
+/** Avatars (BL-18): a built-in icon on a color, written "icon:color"; '' is the default (the name's initial). */
+export const AVATAR_ICONS = [
+  'note', 'headphones', 'vinyl', 'guitar', 'piano', 'microphone', 'drum', 'star', 'heart', 'moon', 'sun', 'leaf',
+] as const;
+export const AVATAR_COLORS = ['blue', 'green', 'purple', 'orange', 'pink', 'teal'] as const;
+export const AVATAR_PATTERN = `^(|(${AVATAR_ICONS.join('|')}):(${AVATAR_COLORS.join('|')}))$`;
+
+/** Changes a working profile's name, avatar or whether it is active. Returns false when there is no such profile. */
+export function updateProfile(
+  db: DB,
+  profileId: number,
+  changes: { name?: string; avatar?: string; active?: boolean },
+): boolean {
+  const sets: string[] = [];
+  const params: (string | number)[] = [];
+  if (changes.name !== undefined) {
+    sets.push('name = ?');
+    params.push(changes.name.trim());
+  }
+  if (changes.avatar !== undefined) {
+    sets.push('avatar = ?');
+    params.push(changes.avatar);
+  }
+  if (changes.active !== undefined) {
+    sets.push('active = ?');
+    params.push(changes.active ? 1 : 0);
+  }
+  if (!sets.length) return isWorkingProfile(db, profileId);
+  return db.prepare(`UPDATE profiles SET ${sets.join(', ')} WHERE id = ? AND kind = 'working'`).run(...params, profileId).changes > 0;
+}
+
+const isWorkingProfile = (db: DB, profileId: number) =>
+  !!db.prepare("SELECT 1 FROM profiles WHERE id = ? AND kind = 'working'").get(profileId);
+
+/**
+ * Deletes a working profile with its settings and playlists (FR-86). Its library folders that no other profile has are
+ * marked as removed, so their songs leave the library in the background (FolderRemoval), as when a folder is removed
+ * in Settings. Returns false when there is no such profile.
+ */
+export function deleteProfile(db: DB, profileId: number): boolean {
+  return transaction(db, () => {
+    if (!isWorkingProfile(db, profileId)) return false;
+    db.prepare(
+      `UPDATE folders SET removed_at = datetime('now')
+       WHERE id IN (SELECT folder_id FROM profile_folders WHERE profile_id = ?)
+         AND NOT EXISTS (SELECT 1 FROM profile_folders o WHERE o.folder_id = folders.id AND o.profile_id <> ?)`,
+    ).run(profileId, profileId);
+    db.prepare('DELETE FROM profiles WHERE id = ?').run(profileId); // folder links, settings and playlists cascade
+    return true;
+  });
 }

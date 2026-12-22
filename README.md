@@ -66,6 +66,10 @@ Quit the app first, then delete these folders:
 On Windows, paste the path into the File Explorer address bar. On macOS, use **Finder → Go → Go to Folder…**. The updates
 folder only exists if the app has downloaded an update.
 
+**Forgot the admin password?** Quit the app and delete `admin-password.json` in the "Library and settings" folder
+above. The admin password is then `admin` again, and the app asks for a new one at the next admin sign-in. Profiles and
+their data aren't affected.
+
 ## Architecture
 
 ```

@@ -14,6 +14,19 @@ How to keep it (see also [Installers and releases](README.md#installers-and-rele
 
 ## Unreleased
 
+### Added
+
+- **Profiles:** several people can use the app on one computer, each with their own library folders, settings and
+  playlists. With one profile and no password, nothing changes: the app opens straight into your library. **Manage
+  profiles** (at the bottom of the sidebar) leads to the admin profile, whose password is `admin` until you choose your
+  own at its first sign-in. There you add profiles, rename them, pick their avatar, deactivate or delete them, set a
+  forgotten password, and choose the language shown before signing in. With several profiles, the app starts by asking
+  who's listening, and each profile sees only its own library.
+- **Your profile in Settings:** change its name and avatar, and set, change or remove its password; the app then asks
+  for it when it starts.
+- **Your library is checked for changes when you sign in:** new, changed and removed files in your library folders
+  are picked up each time the app starts, without pressing Scan library.
+
 ### Changed
 
 - **Faster saves on large libraries:** saving tags, renaming files or undoing an edit no longer recounts every album

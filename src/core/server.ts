@@ -1,5 +1,5 @@
 // The core's HTTP API: security checks, then the routes of each area (src/core/routes/), then the UI's files.
-import Fastify, { type FastifyInstance } from 'fastify';
+import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 import fastifyStatic from '@fastify/static';
 import { existsSync } from 'node:fs';
 import { timingSafeEqual } from 'node:crypto';
@@ -8,7 +8,9 @@ import { EditRequestError, EditService } from './edits.js';
 import { FolderRemoval } from './folder-removal.js';
 import { LookupError, LookupService } from './lookup.js';
 import { musicBrainz } from './musicbrainz.js';
-import { automaticProfile } from './profiles.js';
+import { AdminPassword } from './passwords.js';
+import { activeWorkingProfile, automaticProfile } from './profiles.js';
+import { sessionToken, Sessions } from './sessions.js';
 import { ReadAbortedError, ReadPool } from './read-pool.js';
 import { Scanner } from './scanner.js';
 import type { RouteContext } from './routes/context.js';
@@ -16,6 +18,7 @@ import { editRoutes } from './routes/edits.js';
 import { libraryRoutes } from './routes/library.js';
 import { lookupRoutes } from './routes/lookup.js';
 import { playlistRoutes } from './routes/playlists.js';
+import { profileRoutes } from './routes/profiles.js';
 import { searchRoutes } from './routes/search.js';
 import { settingsRoutes } from './routes/settings.js';
 import { trackRoutes } from './routes/tracks.js';
@@ -44,6 +47,11 @@ export interface AppOptions {
   version?: string;
   /** Online tag sources (FR-55). Default: MusicBrainz. Tests pass their own. */
   lookup?: LookupService;
+  /**
+   * The file that keeps the admin profile's password (BL-18); deleting it resets the password to the default. Without
+   * one, it is kept in memory (tests).
+   */
+  adminPasswordFile?: string;
 }
 
 const LOOKUP_ERROR_STATUS: Record<LookupError['code'], number> = {
@@ -62,6 +70,13 @@ export function hostName(host: string | undefined): string {
 class NoProfileError extends Error {
   constructor() {
     super('No profile is signed in');
+  }
+}
+
+/** A request only the admin profile may make (ADMIN_ONLY), or one made before changing the default password. */
+class AdminOnlyError extends Error {
+  constructor(readonly code: 'ADMIN_ONLY' | 'CHANGE_PASSWORD') {
+    super(code === 'ADMIN_ONLY' ? 'Only the admin profile can do this' : 'Change the admin password first');
   }
 }
 
@@ -109,6 +124,7 @@ export function createApp(opts: AppOptions): { app: FastifyInstance; scanner: Sc
   };
   app.setErrorHandler((err, _req, reply) => {
     if (err instanceof NoProfileError) return reply.code(401).send({ code: 'NO_PROFILE', error: err.message });
+    if (err instanceof AdminOnlyError) return reply.code(403).send({ code: err.code, error: err.message });
     // The client stopped waiting (a newer search replaced this one): nobody reads this answer.
     if (err instanceof ReadAbortedError) return reply.code(499).send({ code: 'ABORTED', error: err.message });
     if (err instanceof EditRequestError) {
@@ -119,18 +135,28 @@ export function createApp(opts: AppOptions): { app: FastifyInstance; scanner: Sc
   });
 
   // --- Routes, by area -----------------------------------------------------------------------------
-  // The working profile each request acts for (BL-18). Signing in comes later; until then, the automatic profile.
-  const profileOf = () => {
-    const id = automaticProfile(db);
+  // Who each request acts for (BL-18): the working profile of its session, or else the only profile without a password.
+  const sessions = new Sessions();
+  const adminPassword = new AdminPassword(opts.adminPasswordFile);
+  const profileOf = (req: FastifyRequest) => {
+    const session = sessions.get(sessionToken(req));
+    if (session?.kind === 'working' && activeWorkingProfile(db, session.profileId)) return session.profileId;
+    const id = session ? null : automaticProfile(db);
     if (id === null) throw new NoProfileError();
     return id;
   };
-  const ctx: RouteContext = { db, scanner, edits, lookup, reads, removal, profileOf };
+  const adminOf = (req: FastifyRequest) => {
+    const session = sessions.get(sessionToken(req));
+    if (session?.kind !== 'admin') throw new AdminOnlyError('ADMIN_ONLY');
+    if (session.mustChangePassword) throw new AdminOnlyError('CHANGE_PASSWORD');
+  };
+  const ctx: RouteContext = { db, scanner, edits, lookup, reads, removal, sessions, adminPassword, profileOf, adminOf };
   libraryRoutes(app, ctx);
   searchRoutes(app, ctx);
   settingsRoutes(app, ctx);
   trackRoutes(app, ctx);
   playlistRoutes(app, ctx);
+  profileRoutes(app, ctx);
   editRoutes(app, ctx);
   lookupRoutes(app, ctx);
 

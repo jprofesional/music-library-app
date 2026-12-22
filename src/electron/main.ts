@@ -35,7 +35,8 @@ interface SavedUiSettings {
 
 async function readUiSettings(): Promise<SavedUiSettings | null> {
   try {
-    const res = await fetch(`http://127.0.0.1:${corePort}/api/settings/ui`, { headers: { 'x-mla-token': token } });
+    // The last profile's colors (BL-18): nobody has signed in yet when the window opens.
+    const res = await fetch(`http://127.0.0.1:${corePort}/api/settings/startup`, { headers: { 'x-mla-token': token } });
     return res.ok ? ((await res.json()) as SavedUiSettings) : null;
   } catch {
     return null;
