@@ -24,6 +24,10 @@ How to keep it (see also [Installers and releases](README.md#installers-and-rele
   who's listening, and each profile sees only its own library.
 - **Your profile in Settings:** change its name and avatar, and set, change or remove its password; the app then asks
   for it when it starts.
+- **Your data, your choice:** Settings → Your data shows where the app keeps its data and what happens to it when the
+  app is uninstalled (ask, keep or delete); the Windows uninstaller follows it. **Delete my data now** deletes your
+  profile and its data, and the admin's **Delete all data now** starts the app over as if just installed. Both ask
+  first, then wait 60 seconds so you can still cancel. Music files are never deleted.
 - **Your library is checked for changes when you sign in:** new, changed and removed files in your library folders
   are picked up each time the app starts, without pressing Scan library.
 

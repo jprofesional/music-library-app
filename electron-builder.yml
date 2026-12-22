@@ -42,6 +42,8 @@ nsis:
   oneClick: false
   perMachine: false
   allowToChangeInstallationDirectory: true
+  # Before removing the app, follow each profile's choice for its data (BL-18).
+  include: build/uninstaller.nsh
 linux:
   category: Audio
   # Required for .deb packages. GitHub's no-reply address for the account, so no personal email is published.

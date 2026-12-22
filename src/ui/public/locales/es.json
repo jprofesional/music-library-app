@@ -446,6 +446,9 @@
       "remove": "Quitar contraseña",
       "removed": "Contraseña quitada.",
       "editNameAvatar": "Cambiar nombre y avatar"
+    },
+    "data": {
+      "title": "Tus datos"
     }
   },
   "selection": {
@@ -783,7 +786,13 @@
   "desktop": {
     "coreTimeout": "El servicio de la biblioteca no se inició a tiempo.",
     "coreFailed": "No se pudo iniciar el servicio de la biblioteca.\n\n{{message}}",
-    "coreStopped": "El servicio de la biblioteca se detuvo de forma inesperada (código {{code}}). La aplicación se cerrará."
+    "coreStopped": "El servicio de la biblioteca se detuvo de forma inesperada (código {{code}}). La aplicación se cerrará.",
+    "uninstallTitle": "Desinstalando Music Library",
+    "uninstallAsk": "¿Borrar los datos del perfil «{{name}}»?",
+    "uninstallDetail": "Sus ajustes y sus listas, y las canciones que solo tienen sus carpetas de música. Los archivos de música nunca se borran. Conserva los datos para recuperarlos si vuelves a instalar la aplicación.",
+    "uninstallKeep": "Conservar",
+    "uninstallDelete": "Borrar",
+    "unnamedProfile": "Mi perfil"
   },
   "profiles": {
     "whoIsListening": "¿Quién escucha?",
@@ -864,6 +873,31 @@
       "orange": "Naranja",
       "pink": "Rosa",
       "teal": "Verde azulado"
-    }
+    },
+    "yesDelete": "Sí, borrar",
+    "deleteNow": "Borrar ya",
+    "deletingNow": "Borrando…",
+    "deletingIn_one": "Se borra en {{count}} segundo. Aún puedes cancelar.",
+    "deletingIn_many": "Se borra en {{count}} segundos. Aún puedes cancelar.",
+    "deletingIn_other": "Se borra en {{count}} segundos. Aún puedes cancelar.",
+    "deleteFailed": "No se ha podido borrar. Inténtalo cuando no haya un escaneo, una edición ni una carpeta quitándose.",
+    "data": {
+      "allTitle": "Todos los datos",
+      "where": "Guardados en",
+      "whereMine": "Los datos de tu perfil están en la base de datos de la biblioteca, en esta carpeta, con los de los demás perfiles.",
+      "whereAll": "La base de datos de la biblioteca, los datos de todos los perfiles y el archivo de la contraseña de administración.",
+      "onUninstall": "Al desinstalar la aplicación",
+      "ask": "Preguntar",
+      "keep": "Conservar los datos",
+      "delete": "Borrar los datos",
+      "onUninstallMine": "Tus ajustes, tus listas y las canciones que solo tienen tus carpetas de música. Primero cuenta lo que elija la administración.",
+      "onUninstallAll": "Para todos: con Preguntar, cuenta lo que elija cada perfil.",
+      "windowsOnly": "Lo sigue el desinstalador de Windows; en macOS y Linux, usa el botón de abajo antes de quitar la aplicación.",
+      "deleteMine": "Borrar mis datos ya",
+      "deleteAll": "Borrar todos los datos ya",
+      "confirmMine": "¿Borrar tu perfil y sus datos?\nSe borran tus ajustes y tus listas, y las canciones que solo tienen tus carpetas de música salen de la biblioteca. Los archivos de música nunca se borran.",
+      "confirmAll": "¿Borrar todos los datos de la aplicación?\nTodos los perfiles, listas y ajustes, las canciones escaneadas y la contraseña de administración. La aplicación empieza de cero, como recién instalada. Los archivos de música nunca se borran."
+    },
+    "noneLeft": "No hay perfiles. Entra en Gestionar perfiles para añadir uno."
   }
 }

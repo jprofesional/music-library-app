@@ -171,3 +171,63 @@ test('a profile changes its own name and avatar', async ({ page, library }) => {
   await expect(section.getByText('Aurora', { exact: true })).toBeVisible();
 });
 
+
+test('"Delete my data now" asks first and counts down, and can be cancelled or done at once', async ({ page, library }) => {
+  await page.goto(library.url);
+  await expect(songsHeading(page, 6)).toBeVisible();
+  await addProfile(page, 'Marisol');
+  await page.reload();
+  await page.getByRole('button', { name: 'Settings' }).click();
+  const data = page.locator('#settings-data');
+  await expect(data).toContainText('Stored in');
+  await data.getByLabel('When the app is uninstalled').selectOption('delete');
+
+  // Cancel when asked, then cancel the countdown: nothing is deleted.
+  await data.getByRole('button', { name: 'Delete my data now' }).click();
+  await expect(data.getByRole('alertdialog')).toContainText('Delete your profile and its data?');
+  await data.getByRole('button', { name: 'Cancel' }).click();
+  await data.getByRole('button', { name: 'Delete my data now' }).click();
+  await data.getByRole('button', { name: 'Yes, delete' }).click();
+  await expect(data).toContainText(/Deleting in (60|59) seconds/);
+  await data.getByRole('button', { name: 'Cancel' }).click();
+  await expect(data.getByRole('button', { name: 'Delete my data now' })).toBeVisible();
+
+  // "Delete now" skips the wait: the profile is gone, and Marisol, the only one left, is signed in automatically.
+  await data.getByRole('button', { name: 'Delete my data now' }).click();
+  await data.getByRole('button', { name: 'Yes, delete' }).click();
+  await data.getByRole('button', { name: 'Delete now' }).click();
+  await expect(page.getByRole('heading', { name: 'Your library is empty' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Manage profiles' })).toBeVisible();
+});
+
+test('the countdown deletes when it reaches zero', async ({ page, library }) => {
+  await page.clock.install();
+  await page.goto(library.url);
+  await expect(songsHeading(page, 6)).toBeVisible();
+  await page.getByRole('button', { name: 'Settings' }).click();
+  const data = page.locator('#settings-data');
+  await data.getByRole('button', { name: 'Delete my data now' }).click();
+  await data.getByRole('button', { name: 'Yes, delete' }).click();
+  await page.clock.runFor(30_000);
+  await expect(data).toContainText('Deleting in 30 seconds');
+  await page.clock.runFor(31_000);
+  // The only profile is gone: the picker says how to add one.
+  await expect(page.getByText('There are no profiles. Manage profiles to add one.')).toBeVisible();
+});
+
+test('the admin deletes all data, and the app starts over as if just installed', async ({ page, library }) => {
+  await page.goto(library.url);
+  await adminSignIn(page);
+  const data = page.locator('#admin-data');
+  await data.getByRole('button', { name: 'Delete all data now' }).click();
+  await expect(data.getByRole('alertdialog')).toContainText("Delete all the app's data?");
+  await data.getByRole('button', { name: 'Yes, delete' }).click();
+  await data.getByRole('button', { name: 'Delete now' }).click();
+  // One profile without a name or password, signed in automatically, with no library folders yet.
+  await expect(page.getByRole('heading', { name: 'Your library is empty' })).toBeVisible();
+  // The admin password is "admin" again.
+  await page.getByRole('button', { name: 'Manage profiles' }).click();
+  await page.getByLabel('Admin password').fill('admin');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByRole('heading', { name: 'Choose a new admin password' })).toBeVisible();
+});

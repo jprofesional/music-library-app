@@ -431,6 +431,9 @@
       "remove": "Remove password",
       "removed": "Password removed.",
       "editNameAvatar": "Change name and avatar"
+    },
+    "data": {
+      "title": "Your data"
     }
   },
   "selection": {
@@ -755,7 +758,13 @@
   "desktop": {
     "coreTimeout": "The library service did not start in time.",
     "coreFailed": "Could not start the library service.\n\n{{message}}",
-    "coreStopped": "The library service stopped unexpectedly (code {{code}}). The app will close."
+    "coreStopped": "The library service stopped unexpectedly (code {{code}}). The app will close.",
+    "uninstallTitle": "Uninstalling Music Library",
+    "uninstallAsk": "Delete the data of the profile \"{{name}}\"?",
+    "uninstallDetail": "Its settings and playlists, and the songs only its library folders have. Music files are never deleted. Keep the data to find it again if you install the app later.",
+    "uninstallKeep": "Keep",
+    "uninstallDelete": "Delete",
+    "unnamedProfile": "My profile"
   },
   "profiles": {
     "whoIsListening": "Who's listening?",
@@ -836,6 +845,30 @@
       "orange": "Orange",
       "pink": "Pink",
       "teal": "Teal"
-    }
+    },
+    "yesDelete": "Yes, delete",
+    "deleteNow": "Delete now",
+    "deletingNow": "Deleting…",
+    "deletingIn_one": "Deleting in {{count}} second. You can still cancel.",
+    "deletingIn_other": "Deleting in {{count}} seconds. You can still cancel.",
+    "deleteFailed": "Couldn't delete. Try again when no scan, edit or folder removal is running.",
+    "data": {
+      "allTitle": "All data",
+      "where": "Stored in",
+      "whereMine": "Your profile's data is in the app's library database, in this folder, with the other profiles'.",
+      "whereAll": "The library database, every profile's data and the admin password file.",
+      "onUninstall": "When the app is uninstalled",
+      "ask": "Ask",
+      "keep": "Keep the data",
+      "delete": "Delete the data",
+      "onUninstallMine": "Your settings, playlists and the songs only your library folders have. The admin's choice comes first.",
+      "onUninstallAll": "For everyone: with Ask, each profile's own choice applies.",
+      "windowsOnly": "The Windows uninstaller follows it; on macOS and Linux, use the button below before removing the app.",
+      "deleteMine": "Delete my data now",
+      "deleteAll": "Delete all data now",
+      "confirmMine": "Delete your profile and its data?\nYour settings and playlists are deleted, and songs only your library folders have leave the library. Music files are never deleted.",
+      "confirmAll": "Delete all the app's data?\nEvery profile, playlist and setting, the scanned songs and the admin password. The app starts over as if just installed. Music files are never deleted."
+    },
+    "noneLeft": "There are no profiles. Manage profiles to add one."
   }
 }

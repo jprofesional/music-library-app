@@ -243,5 +243,12 @@ From backlog BL-18 (decided 2026-12-21; requirements FR-80 to FR-88).
   (settings and playlists go; library folders no other profile has are removed in the background) and set or remove a
   working profile's password. A fresh install starts with one unnamed working profile, like an upgrade, rather than
   with the admin sign-in (confirmed 2026-12-21): a single person never has to deal with the admin profile.
+- **Profile data** (step 4): "Delete my data now" deletes the profile; "Delete all data now" empties the database back
+  to a fresh install (then `VACUUM`, so the old data doesn't linger in the file) and resets the admin password. The UI
+  asks first and counts down 60 seconds from a deadline, so a slow or hidden window doesn't stretch it. The Windows
+  uninstaller (`build/uninstaller.nsh`) runs the app with `--uninstall-cleanup` before removing its files, unless it is
+  an update; the app reads the choices from the database (`profile-data.ts`), asks in native dialogs, deletes, and
+  removes the whole data folder when nothing is left. Its own Chromium files go to a temporary folder meanwhile, so they
+  don't put the data folder back. Its code is a separate file, loaded only then.
 - **Kept small:** avatars from a built-in set (12 icons × 6 colors, pictures are BL-33); no automatic sign-out; the play queue belongs to the window, and play
   history is left for a later item; deactivated profiles keep their data until it is measured.

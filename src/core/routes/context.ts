@@ -24,6 +24,8 @@ export interface RouteContext {
   sessions: Sessions;
   /** The admin profile's password, kept in a file of its own. */
   adminPassword: AdminPassword;
+  /** The folder with the library database and the app's data, shown in Settings (null for an in-memory database). */
+  dataFolder: string | null;
   /**
    * The working profile a request acts for (BL-18): its session's, or else the automatic one (the only profile, without
    * a password). Without either, the request is refused with NO_PROFILE.

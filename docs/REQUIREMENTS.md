@@ -205,7 +205,7 @@ music library (mostly MP3).
   announced as the current location. It is always shown; the playlists below it keep their own scrolling.
 
 ### 2.10 Local user profiles (from backlog BL-18, ADR-15)
-Built in steps; done so far: FR-80 to FR-86 and FR-88. Left: FR-87 (profile data and uninstalling).
+Built in four steps, all done (the Windows uninstaller still to be tried on a Windows PC).
 - **FR-80** Several people can use the app on one computer, each in a profile of their own. Profiles belong to one
   install of the app: there is no online account, and other installs know nothing about them. Profiles and passwords
   only control what can be done in the app, and profile data isn't encrypted (it holds nothing personal or sensitive).
@@ -241,9 +241,12 @@ Built in steps; done so far: FR-80 to FR-86 and FR-88. Left: FR-87 (profile data
 - **FR-86** **Deactivating** a profile keeps all its data until it is reactivated or deleted. **Deleting** it removes
   its data, and the scanned songs no remaining profile's folders cover.
 - **FR-87** **Profile data:** each profile's Settings shows where its data is stored, a choice for its data when the
-  app is uninstalled (ask, keep or delete) and a "Delete my data now" button; the admin profile has the same for the
-  whole app. The Windows uninstaller follows each profile's choice (never during an auto-update); on macOS and Linux the
-  buttons and the docs cover it.
+  app is uninstalled (ask, keep or delete) and a "Delete my data now" button, which deletes the profile with its data;
+  the admin profile has the same for the whole app, where "Delete all data now" goes back to a fresh install. Both
+  ask for confirmation, then count down 60 seconds that can be cancelled or skipped. At uninstall the admin's choice
+  comes first ("delete" or "keep" everything); with "ask", each profile's own choice applies. The Windows uninstaller
+  follows the choices (never during an auto-update; a silent uninstall asks nothing); on macOS and Linux the buttons
+  and the README cover it. Music files are never deleted.
 - **FR-88** The Docker test version has the same profiles as the desktop app.
 
 ## 3. Non-functional requirements

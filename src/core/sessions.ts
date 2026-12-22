@@ -33,6 +33,11 @@ export class Sessions {
     if (token) this.byToken.delete(token);
   }
 
+  /** Signs everyone out (all data was deleted). */
+  clear(): void {
+    this.byToken.clear();
+  }
+
   /** Signs out every session of a working profile (deactivated, deleted, or its password changed by the admin). */
   endProfile(profileId: number): void {
     for (const [token, s] of this.byToken) if (s.kind === 'working' && s.profileId === profileId) this.byToken.delete(token);

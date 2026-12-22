@@ -27,7 +27,7 @@ Features to discuss and possibly add. An item here is an idea, not a commitment.
 | [BL-15](#bl-15-user-profiles-with-their-own-settings) | User profiles with their own settings | merged into BL-18 | – |
 | [BL-16](#bl-16-mobile) | Mobile | idea (low priority) | – |
 | [BL-17](#bl-17-review-licenses) | Review licenses | idea | – |
-| [BL-18](#bl-18-local-user-profiles) | Local user profiles | accepted, in progress: steps 1 to 3 of 4 done (FR-80 to FR-88, ADR-15) | – |
+| [BL-18](#bl-18-local-user-profiles) | Local user profiles | accepted, done (FR-80 to FR-88, NFR-7, ADR-15); the Windows uninstaller to be tried on Windows | – |
 | [BL-19](#bl-19-keep-other-profiles-folders-up-to-date) | Keep other profiles' folders up to date | idea | BL-18 |
 | [BL-20](#bl-20-edit-history-with-several-profiles) | Edit history with several profiles | idea | BL-18 |
 | [BL-21](#bl-21-about-section) | About section | idea | – |
@@ -534,8 +534,9 @@ dependencies included) still holds.
 
 ## BL-18: Local user profiles
 
-**Status:** accepted, in progress, see FR-80 to FR-88 in the requirements and ADR-15 · **Added:** 2026-12-18 ·
-**Design agreed:** 2026-12-18 · **Decided:** 2026-12-21 · **Merges:** BL-1 and BL-15
+**Status:** accepted and done, see FR-80 to FR-88 in the requirements and ADR-15 (the Windows uninstaller still to be
+tried on a Windows PC) · **Added:** 2026-12-18 · **Design agreed:** 2026-12-18 · **Decided:** 2026-12-21 ·
+**Done:** 2026-12-21 · **Merges:** BL-1 and BL-15
 
 **Decided (2026-12-21):**
 - **Storage:** one database for the songs, the profiles and their folders, settings and playlists. The Windows
@@ -550,7 +551,8 @@ dependencies included) still holds.
   built-in set; the same profiles in the Docker test version; deactivated profiles keep their data for now; the admin
   password in a file of its own, deleted to reset it.
 - **Steps:** (1) core and database, done 2026-12-21; (2) signing in, profile picker and passwords, done 2026-12-21;
-  (3) the admin profile's screens, done 2026-12-21; (4) profile data, "Delete my data" and the Windows uninstaller.
+  (3) the admin profile's screens, done 2026-12-21; (4) profile data, "Delete my data" and the Windows uninstaller,
+  done 2026-12-21.
 
 **Decided for step 2 (2026-12-21):**
 - **Scope:** step 2 also has the admin side of the core (its sign-in, the password file, the first password change,
@@ -569,6 +571,17 @@ dependencies included) still holds.
 - **Fresh install:** it starts with one working profile without a name or password, signed in automatically, as an
   upgrade does, instead of with the admin sign-in; the admin is asked to add a profile only when none is left.
   Confirmed 2026-12-21 (FR-83).
+
+**Decided for step 4 (2026-12-21):**
+- **"Delete my data now"** deletes the profile itself (as the admin's Delete does) and goes back to the picker.
+- **"Delete all data now"** (admin) goes back to a fresh install: every profile, playlist and setting, the scanned
+  songs and the admin password.
+- **Both ask for confirmation**, then count down 60 seconds, which can be cancelled; "Delete now" skips the wait.
+- **At uninstall the admin's choice comes first:** "delete" deletes everything, "keep" keeps everything; with "ask"
+  (the default) each profile's own choice applies, asking only about those set to "ask", and the whole data folder goes
+  when every profile's data is deleted.
+- **Windows uninstaller:** built and tested here as far as a Mac allows (the clean-up mode, with `--silent`); to be
+  tried on a Windows PC before the next release, including its dialogs.
 
 Several people use the app on the same computer, each in their own profile with their own settings, library folders
 and playlists. An admin profile manages the profiles and the settings that belong to the whole computer.

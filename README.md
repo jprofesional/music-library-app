@@ -41,8 +41,17 @@ Until the app is signed, it can't update itself on macOS: download new versions 
 
 ## Uninstalling
 
-Uninstalling removes the app. Your music files are never touched. Your library database, playlists and settings stay
-on the computer, so a reinstall picks up where you left off. To remove them as well, follow step 2.
+Uninstalling removes the app. Your music files are never touched. What happens to the app's data (profiles, settings,
+playlists and the library database) depends on what was chosen in **Settings → Your data** (each profile) and in the
+admin profile's **All data** (the whole app, which comes first):
+
+- **Windows:** the uninstaller follows those choices. It deletes the data of profiles set to "Delete", keeps those set
+  to "Keep", and asks about those set to "Ask" (the default). When no profile's data is left, the whole data folder
+  goes. A silent uninstall asks nothing and keeps the data of profiles set to "Ask". Updates never delete anything.
+- **macOS and Linux:** nothing runs when the app is removed, so the data stays. Before removing the app, use **Delete
+  my data now** (each profile) or **Delete all data now** (the admin profile), or follow step 2.
+
+Kept data is picked up again by a reinstall.
 
 **1. Remove the app**
 
@@ -53,7 +62,7 @@ on the computer, so a reinstall picks up where you left off. To remove them as w
 | Linux, AppImage | Delete the `.AppImage` file. If you added it to your menu (e.g. with AppImageLauncher), remove it from there too. |
 | Linux, `.deb` | `sudo apt remove music-library-app` |
 
-**2. Optional: remove your library data and settings**
+**2. Optional: remove all the data by hand**
 
 Quit the app first, then delete these folders:
 

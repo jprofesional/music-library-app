@@ -40,6 +40,7 @@ export function ProfilePicker({ profiles }: { profiles: ProfileEntry[] }) {
   return (
     <main className="picker">
       <h1>{asking === 'admin' ? t('profiles.adminSignIn') : t('profiles.whoIsListening')}</h1>
+      {asking === null && !profiles.length && <p className="muted">{t('profiles.noneLeft')}</p>}
       {asking === null && (
         <ul className="picker-list">
           {profiles.map((p) => (

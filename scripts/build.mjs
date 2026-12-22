@@ -38,6 +38,16 @@ await build({
   external: ['electron'],
 });
 
+// The Windows uninstaller's clean-up (BL-18), loaded by main.js only when it runs with --uninstall-cleanup.
+await build({
+  ...common,
+  entryPoints: ['src/electron/uninstall-cleanup.ts'],
+  outfile: 'dist/electron/uninstall-cleanup.js',
+  format: 'esm',
+  packages: 'external',
+  external: ['electron'],
+});
+
 // Sandboxed preload scripts must be CommonJS.
 await build({
   ...common,
