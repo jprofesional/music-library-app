@@ -58,13 +58,6 @@ await app.listen({ host, port });
 const address = app.server.address();
 const actualPort = typeof address === 'object' && address ? address.port : port;
 
-console.log(`Music Library core listening on http://${host}:${actualPort}`);
-if (env.MLA_SCAN_ON_START === '1' && profile !== null) void scanner.start(false, profile);
-
-// When running inside Electron's utility process, tell the main process which port we got.
-const parentPort = (process as unknown as { parentPort?: { postMessage(msg: unknown): void } }).parentPort;
-parentPort?.postMessage({ type: 'listening', port: actualPort });
-
 /** How long requests still being answered get when the core is asked to stop. */
 const STOP_GRACE_MS = 2000;
 
@@ -77,5 +70,13 @@ const shutdown = async () => {
   db.close();
   process.exit(0);
 };
+// Installed before saying the core is listening: whoever waits for that may ask it to stop right away.
 process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);
+
+console.log(`Music Library core listening on http://${host}:${actualPort}`);
+if (env.MLA_SCAN_ON_START === '1' && profile !== null) void scanner.start(false, profile);
+
+// When running inside Electron's utility process, tell the main process which port we got.
+const parentPort = (process as unknown as { parentPort?: { postMessage(msg: unknown): void } }).parentPort;
+parentPort?.postMessage({ type: 'listening', port: actualPort });
