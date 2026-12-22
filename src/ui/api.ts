@@ -446,6 +446,15 @@ export const api = {
   adminResetPassword: (id: number, password: string | null) => request<{ ok: true }>('PUT', `/api/admin/profiles/${id}/password`, { password }),
   adminDeleteProfile: (id: number) => request<{ ok: true }>('DELETE', `/api/admin/profiles/${id}`),
   adminSettings: () => request<ComputerSettings>('GET', '/api/admin/settings'),
+  /** Where the data is and what happens to it at uninstall: the signed-in profile's, or the whole app's (admin). */
+  myData: () => request<DataInfo>('GET', '/api/session/data'),
+  saveMyData: (onUninstall: UninstallChoice) => request<DataInfo>('PUT', '/api/session/data', { onUninstall }),
+  adminData: () => request<DataInfo>('GET', '/api/admin/data'),
+  saveAdminData: (onUninstall: UninstallChoice) => request<DataInfo>('PUT', '/api/admin/data', { onUninstall }),
+  /** "Delete my data now": deletes the signed-in profile and its data. */
+  deleteMyProfile: () => request<{ ok: true }>('DELETE', '/api/session/profile'),
+  /** "Delete all data now": back to a fresh install. */
+  adminDeleteAll: () => request<{ ok: true }>('POST', '/api/admin/delete-all', {}),
   saveAdminSettings: (settings: Partial<ComputerSettings>) => request<ComputerSettings>('PUT', '/api/admin/settings', settings),
   saveUiSettings: (settings: Partial<UiSettings>) => request<UiSettings>('PUT', '/api/settings/ui', settings),
   scan: (full = false) => request<ScanStatus>('POST', '/api/scan', { full }),
@@ -502,6 +511,15 @@ export type SessionInfo =
   | { kind: 'working'; profile: ProfileEntry }
   | { kind: 'admin'; mustChangePassword: boolean }
   | { kind: null };
+
+/** What happens to data when the app is uninstalled (BL-18, FR-87). */
+export type UninstallChoice = 'ask' | 'keep' | 'delete';
+
+export interface DataInfo {
+  /** The app's data folder (null in tests with an in-memory database). */
+  folder: string | null;
+  onUninstall: UninstallChoice;
+}
 
 /** Settings for the whole computer, set by the admin profile (BL-18). `pickerLanguage`: 'last' or a language code. */
 export interface ComputerSettings {

@@ -3,7 +3,16 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
-type DesktopKey = 'coreTimeout' | 'coreFailed' | 'coreStopped';
+type DesktopKey =
+  | 'coreTimeout'
+  | 'coreFailed'
+  | 'coreStopped'
+  | 'uninstallTitle'
+  | 'uninstallAsk'
+  | 'uninstallDetail'
+  | 'uninstallKeep'
+  | 'uninstallDelete'
+  | 'unnamedProfile';
 type Messages = Record<DesktopKey, string>;
 
 export class DesktopMessages {

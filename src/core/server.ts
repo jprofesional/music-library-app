@@ -2,6 +2,7 @@
 import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 import fastifyStatic from '@fastify/static';
 import { existsSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
 import { timingSafeEqual } from 'node:crypto';
 import type { DB } from './db.js';
 import { EditRequestError, EditService } from './edits.js';
@@ -18,6 +19,7 @@ import { editRoutes } from './routes/edits.js';
 import { libraryRoutes } from './routes/library.js';
 import { lookupRoutes } from './routes/lookup.js';
 import { playlistRoutes } from './routes/playlists.js';
+import { profileDataRoutes } from './routes/profile-data.js';
 import { profileRoutes } from './routes/profiles.js';
 import { searchRoutes } from './routes/search.js';
 import { settingsRoutes } from './routes/settings.js';
@@ -150,13 +152,15 @@ export function createApp(opts: AppOptions): { app: FastifyInstance; scanner: Sc
     if (session?.kind !== 'admin') throw new AdminOnlyError('ADMIN_ONLY');
     if (session.mustChangePassword) throw new AdminOnlyError('CHANGE_PASSWORD');
   };
-  const ctx: RouteContext = { db, scanner, edits, lookup, reads, removal, sessions, adminPassword, profileOf, adminOf };
+  const dataFolder = opts.dbPath && opts.dbPath !== ':memory:' ? dirname(resolve(opts.dbPath)) : null;
+  const ctx: RouteContext = { db, scanner, edits, lookup, reads, removal, sessions, adminPassword, dataFolder, profileOf, adminOf };
   libraryRoutes(app, ctx);
   searchRoutes(app, ctx);
   settingsRoutes(app, ctx);
   trackRoutes(app, ctx);
   playlistRoutes(app, ctx);
   profileRoutes(app, ctx);
+  profileDataRoutes(app, ctx);
   editRoutes(app, ctx);
   lookupRoutes(app, ctx);
 

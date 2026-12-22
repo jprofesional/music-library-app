@@ -1,6 +1,8 @@
 // Electron main process: starts the core server in a utility process and shows the UI in a window.
 import { app, BrowserWindow, dialog, ipcMain, nativeTheme, shell, utilityProcess, type UtilityProcess } from 'electron';
 import { randomBytes } from 'node:crypto';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import updater from 'electron-updater';
@@ -154,7 +156,26 @@ function createWindow() {
   mainWindow.on('closed', () => (mainWindow = null));
 }
 
-if (!app.requestSingleInstanceLock()) {
+if (process.argv.includes('--uninstall-cleanup')) {
+  // Run by the Windows uninstaller (BL-18): follow the data choices, then quit. No window, no core. Electron's own files
+  // go to a temporary folder, so they don't put back the data folder after it is deleted.
+  // Tests name that folder with --uninstall-temp=<folder>, so they don't leave it behind.
+  const dataFolder = app.getPath('userData');
+  const tempArg = process.argv.find((a) => a.startsWith('--uninstall-temp='));
+  app.setPath('userData', mkdtempSync(join(tempArg ? tempArg.slice('--uninstall-temp='.length) : tmpdir(), 'music-library-uninstall-')));
+  void app.whenReady().then(async () => {
+    messages.setLanguage(...app.getPreferredSystemLanguages(), app.getLocale());
+    try {
+      // Its own file (scripts/build.mjs), loaded only here: it brings in the core's database code.
+      const cleanup = new URL('./uninstall-cleanup.js', import.meta.url).href;
+      const { runUninstallCleanup } = (await import(cleanup)) as typeof import('./uninstall-cleanup.js');
+      await runUninstallCleanup(messages, dataFolder, process.argv.includes('--silent'));
+    } catch (err) {
+      console.error('Uninstall clean-up failed:', err);
+    }
+    app.exit(0);
+  });
+} else if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   app.on('second-instance', () => {

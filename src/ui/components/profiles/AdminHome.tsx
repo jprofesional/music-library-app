@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { api } from '../../api';
 import { AdminProfiles } from './AdminProfiles';
 import { ComputerSettings } from './ComputerSettings';
+import { DataSettings } from './DataSettings';
 import { PasswordForm } from './PasswordForm';
 import { signOut } from './profile-session';
 
@@ -36,6 +37,7 @@ export function AdminHome({ mustChangePassword }: { mustChangePassword: boolean 
           {saved && <p role="status">{t('profiles.passwordSaved')}</p>}
           <AdminProfiles />
           <ComputerSettings />
+          <DataSettings admin />
           <section className="card" id="admin-password">
             <h2>{t('profiles.adminPassword')}</h2>
             {changing ? (
