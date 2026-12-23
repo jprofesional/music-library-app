@@ -6,8 +6,10 @@ export type DB = DatabaseSync;
 
 /** Reserved filter key of the folder filter (FR-18). Tag keys never use it. */
 export const FOLDER_FILTER_KEY = '@folder';
+/** Key of the "In an album" filter (FR-89) in the filter list. Not a tag either. */
+export const ALBUM_FILTER_KEY = '@inalbum';
 
-const SCHEMA_VERSION = 6;
+const SCHEMA_VERSION = 7;
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS folders (
@@ -215,6 +217,21 @@ DELETE FROM settings WHERE key IN ('ui', 'filterKeys');
 UPDATE playlists SET profile_id = (SELECT id FROM profiles WHERE kind = 'working');
 `;
 
+/**
+ * Schema version 7 (no change to the tables): the "In an album" filter (BL-32) is also shown to profiles that already
+ * picked their own filters, after the Folder filter, or first.
+ */
+function offerAlbumFilter(db: DB): void {
+  const save = db.prepare('UPDATE profile_settings SET value = ? WHERE profile_id = ? AND key = ?');
+  const rows = db.prepare("SELECT profile_id, value FROM profile_settings WHERE key = 'filterKeys'").all() as { profile_id: number; value: string }[];
+  for (const { profile_id, value } of rows) {
+    const keys = JSON.parse(value) as string[];
+    if (keys.includes(ALBUM_FILTER_KEY)) continue;
+    keys.splice(keys.indexOf(FOLDER_FILTER_KEY) + 1, 0, ALBUM_FILTER_KEY);
+    save.run(JSON.stringify(keys), profile_id, 'filterKeys');
+  }
+}
+
 export function openDatabase(path: string): DB {
   if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true });
   const db = new DatabaseSync(path);
@@ -237,6 +254,7 @@ export function openDatabase(path: string): DB {
     if (user_version < 4) transaction(db, () => db.exec(SCHEMA_V4));
     if (user_version < 5) transaction(db, () => db.exec(SCHEMA_V5));
     if (user_version < 6) transaction(db, () => db.exec(SCHEMA_V6));
+    if (user_version < 7) transaction(db, () => offerAlbumFilter(db));
     db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
   }
   // Databases from earlier versions have no statistics: small ones get them now, large ones get estimates until their

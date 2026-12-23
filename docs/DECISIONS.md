@@ -252,3 +252,17 @@ From backlog BL-18 (decided 2026-12-21; requirements FR-80 to FR-88).
   don't put the data folder back. Its code is a separate file, loaded only then.
 - **Kept small:** avatars from a built-in set (12 icons × 6 colors, pictures are BL-33); no automatic sign-out; the play queue belongs to the window, and play
   history is left for a later item; deactivated profiles keep their data until it is measured.
+
+## ADR-16 (2026-12-23): Excluding filter values, and an "In an album" filter
+From backlog BL-32 (decided 2026-12-23; requirements FR-89 and FR-90).
+- **In the request:** a filter can carry `exclude` (values or folders), `excludeBlank` and `excludeRange` next to what it
+  includes. The included part is OR-ed as before; every exclusion is AND-ed as "not in" a set of song ids.
+- **"In an album"** uses the reserved key `@inalbum` among the filters, like `@folder` (ADR-6), with one value, `in` or
+  `out`. A song is in an album when it has an album in the database, which is when its Album tag isn't empty. Database
+  version 7 adds the filter to the ones profiles had already picked; it changes no table.
+- **Speed:** exclusions usually leave most of the library, so the plans that suit a few songs are slow: SQLite started
+  from the songs left and looked up each one's tags. Searches with only such filters (no text, nothing included) now
+  read the tag index in order and check each song against the set, as for a profile's hidden folders (ADR-15). At 1M
+  songs: the Artist filter's values with one genre excluded 7.1 s → 0.5 s, songs with a composer sorted by it 7.8 s →
+  0.5 s, songs not in an album sorted by a tag 7.0 s → 0.02 s. With nearly every song excluded, sorting by a tag takes
+  1.1 s. First pages take 0.2–1.4 s and counts 0.2–1.3 s; the slowest is excluding Blank for a tag every song has.

@@ -41,7 +41,7 @@ Features to discuss and possibly add. An item here is an idea, not a commitment.
 | [BL-29](#bl-29-manage-custom-tags-create-rename-delete) | Manage custom tags (create, rename, delete) | idea | BL-10 (maybe) |
 | [BL-30](#bl-30-test-coverage-and-ui-acceptance-tests) | Test coverage and UI acceptance tests | accepted, done (NFR-14, ADR-14) | – |
 | [BL-31](#bl-31-remove-library-folders-without-stopping-the-app) | Remove library folders without stopping the app | accepted (FR-6, ADR-12) | – |
-| [BL-32](#bl-32-more-ways-to-filter-songs-in-an-album-or-not-and-excluding-values) | More ways to filter: songs in an album or not, and excluding values | idea | – |
+| [BL-32](#bl-32-more-ways-to-filter-songs-in-an-album-or-not-and-excluding-values) | More ways to filter: songs in an album or not, and excluding values | accepted, done (FR-89, FR-90, ADR-16) | – |
 | [BL-33](#bl-33-pictures-as-profile-avatars) | Pictures as profile avatars | idea | BL-18 |
 
 ---
@@ -1007,7 +1007,12 @@ the read workers, so the app keeps answering.
 
 ## BL-32: More ways to filter: songs in an album or not, and excluding values
 
-**Status:** idea · **Added:** 2026-12-21
+**Status:** accepted, done (FR-89, FR-90, ADR-16) · **Added:** 2026-12-21
+
+**Decided** (2026-12-23): a song is in an album when it has an Album tag; "In an album" is a filter of its own, next to
+Folder; values are excluded one by one, so a filter can include some and exclude others; tag values, Blank, folders and
+number ranges can be excluded; a song with an included and an excluded value is left out; other filters count the songs
+left, and an excluded value shows how many songs it has; excluded values are crossed out and labelled "not".
 
 Two additions to the search filters (FR-11, FR-16 to FR-19).
 
@@ -1017,7 +1022,7 @@ album", for example to find loose songs to tidy up.
 **2. Negative filters (excluding values).** Today a filter keeps the songs that have any of the chosen values. A
 negative filter leaves them out instead: every genre except Christmas, every song not in a given folder.
 
-**Questions to discuss:**
+**Questions discussed:**
 - **What "part of an album" means:** the app groups songs into albums by their Album and Album Artist tags (FR-15), so
   today a song is in an album when its Album tag isn't empty. The Album filter's **Blank** option (FR-17) already finds
   the others. Is that enough with a clearer name, or should it mean more: e.g. an album with a single song (a single)

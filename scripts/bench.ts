@@ -112,6 +112,7 @@ async function allAlbumsInChunks(db: DB): Promise<string> {
 type Operation = [string, (db: DB, round: number) => unknown];
 
 const JAZZ: TagFilter = { key: 'GENRE', values: ['Jazz'] };
+const NOT_JAZZ: TagFilter = { key: 'GENRE', exclude: ['Jazz'] };
 
 /**
  * What the search page asks for: the first page (without counts), then the counts, and the values of a filter when it
@@ -138,6 +139,13 @@ function searchOperations(hidden: TagFilter[], label = ''): Operation[] {
     [`Values of the Mood filter within Genre = Jazz${label}`, (db) => tagValues(db, 'MOOD', '', 200, 'count', 'desc', scope([JAZZ]))],
     [`"Blank" count of Composer${label}`, (db) => blankCount(db, 'COMPOSER', plain ? undefined : scope([]))],
     [`"Blank" count of Composer within Genre = Jazz${label}`, (db) => blankCount(db, 'COMPOSER', scope([JAZZ]))],
+    // Exclusions (BL-32): most songs are left, so these depend on the library being read in index order.
+    [`Filter Genre not Jazz: first page${label}`, page({ filters: [NOT_JAZZ] })],
+    [`Filter Genre not Jazz: counts${label}`, counts({ filters: [NOT_JAZZ] })],
+    [`Filter Genre not Jazz, songs sorted by Composer${label}`, page({ filters: [NOT_JAZZ], types: ['song'], songSort: { key: 'tag:COMPOSER', dir: 'desc' } })],
+    [`Songs with a Composer, sorted by it${label}`, page({ filters: [{ key: 'COMPOSER', excludeBlank: true }], types: ['song'], songSort: { key: 'tag:COMPOSER', dir: 'desc' } })],
+    [`Values of the Artist filter within Genre not Jazz${label}`, (db) => tagValues(db, 'ARTIST', '', 200, 'count', 'desc', scope([NOT_JAZZ]))],
+    [`"In an album" counts within Genre not Jazz${label}`, (db) => tagValues(db, '@inalbum', '', 2, 'count', 'desc', scope([NOT_JAZZ]))],
   ];
 }
 

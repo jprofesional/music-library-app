@@ -93,6 +93,52 @@ describe('search', () => {
     );
   });
 
+  it('leaves out songs by value, blank and range, alone or with included values (FR-90)', async () => {
+    const kept = async (...filters: object[]) => titles(await find({ types: ['song'], filters }));
+    expect(await kept({ key: 'genre', exclude: ['Synthwave', 'Flamenco'] })).toEqual(['Lantern Song', 'Midnight Harbor', 'untagged_track_42.mp3']);
+    expect(await kept({ key: 'genre', exclude: ['Synthwave'], excludeBlank: true })).toEqual(['Canción del Río', 'Lantern Song', 'Midnight Harbor']);
+    // Songs without a year stay when a range of years is left out.
+    expect(await kept({ key: 'year', min: 2019, max: 2021, excludeRange: true })).toEqual(['Canción del Río', 'untagged_track_42.mp3']);
+    expect(await kept({ key: 'year', min: 2020, excludeRange: true })).toEqual([
+      'Canción del Río', 'Lantern Song', 'Midnight Harbor', 'untagged_track_42.mp3',
+    ]);
+    // Included and excluded in one filter: a range without one of its years.
+    expect(await kept({ key: 'year', min: 1990, max: 2020, exclude: ['2019'] })).toEqual(['Canción del Río']);
+    expect(await kept({ key: 'mood', values: ['energetic', 'calm'] }, { key: 'artist', exclude: ['Neon Fields'] })).toEqual([
+      'Chrome Sunset', 'Lantern Song',
+    ]);
+    expect(titles(await find({ q: 'harbor', types: ['song'], filters: [{ key: 'mood', exclude: ['calm'] }] }))).toEqual(['Midnight Harbor']);
+    const albums = await find({ types: ['album'], filters: [{ key: 'genre', exclude: ['Synthwave'] }] });
+    expect(albums.albums.items.map((a: { name: string }) => a.name).sort()).toEqual(['Live at the Pier', 'Raíces']);
+    // A song with an included and an excluded value is left out.
+    const both = db.prepare("INSERT INTO tags(track_id, key, value) SELECT id, 'genre', 'Christmas' FROM tracks WHERE title = 'Lantern Song' RETURNING rowid AS id").get() as { id: number };
+    expect(await kept({ key: 'genre', values: ['Indie Folk'], exclude: ['Christmas'] })).toEqual(['Midnight Harbor']);
+    db.prepare('DELETE FROM tags WHERE rowid = ?').run(both.id);
+  });
+
+  it('counts filter values without the excluded songs, but keeps the count of the excluded values', async () => {
+    const values = async (key: string, body: object) =>
+      (await app.inject({ method: 'POST', url: `/api/tags/${key}/values`, payload: body })).json().values as { value: string; count: number }[];
+    const filters = [{ key: 'genre', exclude: ['Synthwave'] }];
+    expect((await values('mood', { filters })).map((v) => v.value).sort()).toEqual(['calm', 'melancholic', 'nostalgic']);
+    expect(await values('genre', { filters })).toContainEqual({ value: 'Synthwave', count: 2 });
+    const { blank } = (await app.inject({ method: 'POST', url: '/api/tags/composer/blank', payload: { filters } })).json();
+    expect(blank).toBe(2);
+  });
+
+  it('finds the songs that are in an album, or are not, with their counts (FR-89)', async () => {
+    const choice = (value: string) => ({ key: '@inalbum', values: [value] });
+    expect(titles(await find({ types: ['song'], filters: [choice('out')] }))).toEqual(['untagged_track_42.mp3']);
+    expect((await find({ types: ['song', 'album'], filters: [choice('in')] }))).toMatchObject({ songs: { total: 5 }, albums: { total: 3 } });
+    expect((await find({ types: ['album'], filters: [choice('out')] })).albums.total).toBe(0);
+    const counts = async (body: object) => (await app.inject({ method: 'POST', url: '/api/tags/@inalbum/values', payload: body })).json().values;
+    expect(await counts({})).toEqual([{ value: 'in', count: 5 }, { value: 'out', count: 1 }]);
+    // Within the search, but not its own choice.
+    expect(await counts({ filters: [choice('out'), { key: 'genre', exclude: ['Synthwave'] }] })).toEqual([
+      { value: 'in', count: 3 }, { value: 'out', count: 1 },
+    ]);
+  });
+
   it('lists the ids of every matching song, in the search order', async () => {
     const res = (await app.inject({ method: 'POST', url: '/api/search/ids', payload: { filters: [{ key: 'genre', values: ['Synthwave'] }], sort: 'title' } })).json();
     expect(res.total).toBe(2);
@@ -352,7 +398,9 @@ describe('song list columns (BL-5)', () => {
   });
 
   it('sorts the whole library by a tag (fast path) in the same order as a filtered list', async () => {
-    const all = { key: '@folder', values: [] }; // matches every song, but takes the normal path
+    // Matches every song, but takes the normal path.
+    const all = { key: 'genre', values: ['Indie Folk', 'Synthwave', 'Flamenco'], blank: true };
+    const names = (items: { title: string | null; filename: string }[]) => items.map((x) => x.title ?? x.filename);
     for (const songSort of [{ key: 'tag:mood', dir: 'asc' }, { key: 'tag:mood', dir: 'desc' }, { key: 'tag:bpm', dir: 'asc' }, { key: 'tag:bpm', dir: 'desc' }]) {
       const fast = await songs(songSort);
       const ids = ((await find({ types: ['song'], songSort, filters: [all] })).songs.items as { title: string | null; filename: string }[]).map((x) => x.title ?? x.filename);
@@ -361,6 +409,21 @@ describe('song list columns (BL-5)', () => {
       const page1 = (await find({ types: ['song'], songSort, limit: 4 })).songs.items;
       const page2 = (await find({ types: ['song'], songSort, limit: 4, offset: 4 })).songs.items;
       expect([...page1, ...page2].map((x: { title: string | null; filename: string }) => x.title ?? x.filename)).toEqual(fast);
+      // The same with exclusions, which take the fast path too (BL-32).
+      const without = [{ key: 'genre', exclude: ['Synthwave'] }, { key: 'year', min: 1990, max: 1999, excludeRange: true }];
+      const kept = names((await find({ types: ['song'], songSort, filters: without })).songs.items);
+      expect(kept).toHaveLength(3);
+      expect(kept).toEqual(names((await find({ types: ['song'], songSort, filters: [all, ...without.slice(1), { key: 'artist', exclude: ['Neon Fields', 'Pulse Driver'] }] })).songs.items));
+      const pages = [];
+      for (const offset of [0, 1, 2]) pages.push(...(await find({ types: ['song'], songSort, filters: without, limit: 1, offset })).songs.items);
+      expect(names(pages)).toEqual(kept);
+    }
+    // A condition that names the songs to keep ("has a composer", "not in an album").
+    for (const filters of [[{ key: 'composer', excludeBlank: true }], [{ key: '@inalbum', values: ['out'] }], [{ key: '@inalbum', values: ['in'] }]]) {
+      const songSort = { key: 'tag:bpm', dir: 'asc' };
+      const fast = names((await find({ types: ['song'], songSort, filters })).songs.items);
+      expect(fast).toEqual(names((await find({ types: ['song'], songSort, filters: [...filters, all] })).songs.items));
+      expect(fast.length).toBeGreaterThan(0);
     }
   });
 

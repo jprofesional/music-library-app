@@ -126,11 +126,11 @@ export function moveTracksToFolder(db: DB, ids: number[], folder: { id: number; 
  * folders being removed), or null when it sees every song, so that searches keep their usual plans then. Written as a
  * set of song ids (built from the folder index) rather than a test of each song's folder, so queries can still be
  * answered from indexes alone: at 1M songs with a quarter left out, counting albums takes 0.2 s instead of 4 s (reading
- * every song's row).
+ * every song's row). `song` is the song id's column in the query.
  */
-export function visibleSongsClause(db: DB, profileId = defaultProfile(db)): string | null {
+export function visibleSongsClause(db: DB, profileId = defaultProfile(db), song = 't.id'): string | null {
   const hidden = hiddenFolderIds(db, profileId);
-  return hidden.length ? `t.id NOT IN (SELECT id FROM tracks WHERE folder_id IN (${hidden.join(',')}))` : null;
+  return hidden.length ? `${song} NOT IN (SELECT id FROM tracks WHERE folder_id IN (${hidden.join(',')}))` : null;
 }
 
 export function albumKey(albumArtist: string | null, artist: string | null, album: string | null): string | null {

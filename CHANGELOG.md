@@ -28,6 +28,12 @@ How to keep it (see also [Installers and releases](README.md#installers-and-rele
   app is uninstalled (ask, keep or delete); the Windows uninstaller follows it. **Delete my data now** deletes your
   profile and its data, and the admin's **Delete all data now** starts the app over as if just installed. Both ask
   first, then wait 60 seconds so you can still cancel. Music files are never deleted.
+- **Exclude what you don't want to hear:** every value in a filter now has a button that leaves its songs out: every
+  genre except Christmas, a folder without one of its subfolders, or everything except the eighties. One filter can
+  include some values and exclude others. Excluded values are crossed out, and the filter says, for example,
+  "Genre: Rock, not Christmas".
+- **In an album filter:** shows only the songs that are in an album, or only the ones that aren't, for example to find
+  loose songs to tidy up.
 - **Your library is checked for changes when you sign in:** new, changed and removed files in your library folders
   are picked up each time the app starts, without pressing Scan library.
 
@@ -54,6 +60,8 @@ How to keep it (see also [Installers and releases](README.md#installers-and-rele
 
 ### Fixed
 
+- **Filters near the edge of the window:** opening one no longer pushes the page sideways under the sidebar.
+- **Years in filters:** a range of years shows as 1990–1999, not 1,990–1,999.
 - **Slow searches on large libraries:** some searches, such as text and a filter sorted by a tag column, could take
   minutes with a million songs. The app now keeps the database's statistics up to date, and those searches take
   well under a second, from the first time you open the app after updating, without waiting for a scan.

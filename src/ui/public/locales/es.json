@@ -73,14 +73,18 @@
     "clearAll": "Quitar filtros",
     "clearOne": "Quitar {{label}}",
     "from": "Desde",
-    "fromMin": "Desde ({{value, number}})",
+    "fromMin": "Desde ({{value}})",
     "to": "Hasta",
-    "toMax": "Hasta ({{value, number}})",
+    "toMax": "Hasta ({{value}})",
     "applyRange": "Aplicar rango",
+    "excludeRange": "Excluir rango",
     "find": "Buscar {{label}}…",
     "noValues": "Sin valores",
     "moreCount": "+{{count, number}}",
     "blank": "En blanco",
+    "not": "excepto",
+    "notValue": "excepto {{value}}",
+    "exclude": "Excluir {{name}}",
     "sortBy": "Ordenar valores por",
     "sortCount": "Cantidad",
     "sortName": "Nombre",
@@ -103,6 +107,10 @@
       "noSongs": "Ninguna carpeta tiene canciones que coincidan con tu búsqueda",
       "none": "Añade una carpeta de la biblioteca en Ajustes para usar este filtro.",
       "settingsHint": "Filtrar por carpeta de la biblioteca"
+    },
+    "inAlbum": {
+      "in": "En un álbum",
+      "out": "Sin álbum"
     }
   },
   "table": {

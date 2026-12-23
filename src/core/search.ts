@@ -1,9 +1,9 @@
 import type { SQLInputValue } from 'node:sqlite';
 import type { DB } from './db.js';
 import { DEFAULT_FILTER_KEYS, tagLabel } from './labels.js';
-import { FOLDER_FILTER_KEY } from './db.js';
+import { ALBUM_FILTER_KEY, FOLDER_FILTER_KEY } from './db.js';
 import { defaultProfile, getProfileSetting } from './profiles.js';
-import { folderClause } from './folders.js';
+import { excludedFoldersClause, folderClause } from './folders.js';
 import { visibleSongsClause } from './library.js';
 
 export type ResultType = 'song' | 'album';
@@ -19,7 +19,29 @@ export interface TagFilter {
   /** Numeric range (inclusive), for numeric tags such as year or BPM. */
   min?: number;
   max?: number;
+  /**
+   * Exclusions (FR-90), on top of the rest of the filter: songs with any of these values (or in these folders) are left
+   * out, also when they have an included value too.
+   */
+  exclude?: string[];
+  /** Leave out the songs that don't have this tag. */
+  excludeBlank?: boolean;
+  /** Leave out the songs inside the range min-max instead of keeping only those. Songs without the tag stay. */
+  excludeRange?: boolean;
 }
+
+/** Values of the "In an album" filter (key "@inalbum"): songs in an album, and songs that aren't. */
+export const IN_ALBUM = 'in';
+export const NOT_IN_ALBUM = 'out';
+
+/**
+ * Whether a filter leaves songs out instead of picking some, so most of the library is usually left ("In an album"
+ * counts as one, both ways). Searches with only such filters read the library in index order, as without filters:
+ * that takes about the same time however many songs are left out, where looking up each remaining song's tags took 7 s
+ * at 1M songs.
+ */
+const onlyLeavesOut = (f: TagFilter) =>
+  f.key === ALBUM_FILTER_KEY || (!f.values?.length && !f.blank && ((f.min == null && f.max == null) || !!f.excludeRange));
 
 export interface SearchRequest {
   q?: string;
@@ -107,14 +129,19 @@ export function toFtsQuery(q: string): string | null {
 /**
  * Builds the WHERE clause selecting matching tracks (alias t). Songs the profile doesn't see (other profiles' library
  * folders, folders being removed: BL-18, BL-31) are left out; `visible` is that condition, null when it sees them all.
+ * `song` is the song id's column, for queries that test it elsewhere; only folder filters that pick folders need t.
  */
-function matchClause(db: DB, req: SearchRequest): { sql: string; params: SQLInputValue[]; visible: string | null } {
-  const visible = visibleSongsClause(db, req.profile);
+function matchClause(
+  db: DB,
+  req: SearchRequest,
+  song = 't.id',
+): { sql: string; params: SQLInputValue[]; visible: string | null } {
+  const visible = visibleSongsClause(db, req.profile, song);
   const parts: string[] = visible ? [visible] : [];
   const params: SQLInputValue[] = [];
   const fts = req.q ? toFtsQuery(req.q) : null;
   if (fts) {
-    parts.push('t.id IN (SELECT rowid FROM track_fts WHERE track_fts MATCH ?)');
+    parts.push(`${song} IN (SELECT rowid FROM track_fts WHERE track_fts MATCH ?)`);
     params.push(fts);
   }
   for (const f of req.filters ?? []) {
@@ -124,21 +151,42 @@ function matchClause(db: DB, req: SearchRequest): { sql: string; params: SQLInpu
         parts.push(folder.sql);
         params.push(...folder.params);
       }
+      if (f.exclude?.length) {
+        const folder = excludedFoldersClause(f.exclude, f.subfolders !== false, song);
+        parts.push(folder.sql);
+        params.push(...folder.params);
+      }
+      continue;
+    }
+    if (f.key === ALBUM_FILTER_KEY) {
+      // Sets of song ids from the album index, not a test of each song's row, so other indexes can still answer alone.
+      const wanted = new Set(f.values);
+      if (wanted.has(IN_ALBUM) !== wanted.has(NOT_IN_ALBUM)) {
+        parts.push(`${song} ${wanted.has(IN_ALBUM) ? 'NOT IN' : 'IN'} (SELECT id FROM tracks WHERE album_id IS NULL)`);
+      }
       continue;
     }
     const any: string[] = [];
     if (f.values?.length) {
-      any.push(`t.id IN (SELECT track_id FROM tags WHERE key = ? AND value IN (${f.values.map(() => '?').join(',')}))`);
+      any.push(`${song} IN (SELECT track_id FROM tags WHERE key = ? AND value IN (${f.values.map(() => '?').join(',')}))`);
       params.push(f.key, ...f.values);
     }
     if (f.blank) {
-      any.push('t.id NOT IN (SELECT track_id FROM tags WHERE key = ?)');
+      any.push(`${song} NOT IN (SELECT track_id FROM tags WHERE key = ?)`);
       params.push(f.key);
     }
     if (any.length) parts.push(any.length > 1 ? `(${any.join(' OR ')})` : any[0]);
     if (f.min != null || f.max != null) {
-      parts.push('t.id IN (SELECT track_id FROM tags WHERE key = ? AND num BETWEEN ? AND ?)');
+      parts.push(`${song} ${f.excludeRange ? 'NOT IN' : 'IN'} (SELECT track_id FROM tags WHERE key = ? AND num BETWEEN ? AND ?)`);
       params.push(f.key, f.min ?? Number.MIN_SAFE_INTEGER, f.max ?? Number.MAX_SAFE_INTEGER);
+    }
+    if (f.exclude?.length) {
+      parts.push(`${song} NOT IN (SELECT track_id FROM tags WHERE key = ? AND value IN (${f.exclude.map(() => '?').join(',')}))`);
+      params.push(f.key, ...f.exclude);
+    }
+    if (f.excludeBlank) {
+      parts.push(`${song} IN (SELECT track_id FROM tags WHERE key = ?)`);
+      params.push(f.key);
     }
   }
   return { sql: parts.length ? parts.join(' AND ') : '1', params, visible };
@@ -219,6 +267,7 @@ export function search(db: DB, req: SearchRequest): SearchResponse {
   const offset = Math.max(req.offset ?? 0, 0);
   const sort = req.sort ?? 'artist';
   const { sql: where, params, visible } = matchClause(db, req);
+  const mostSongs = !(req.q && toFtsQuery(req.q)) && (req.filters ?? []).every(onlyLeavesOut);
   const counts = req.counts !== false ? searchCounts(db, req) : null;
   const res: SearchResponse = {};
 
@@ -226,8 +275,8 @@ export function search(db: DB, req: SearchRequest): SearchResponse {
   if (types.includes('song')) {
     const tagKey = req.songSort?.key.startsWith(TAG_COLUMN_PREFIX) ? req.songSort.key.slice(TAG_COLUMN_PREFIX.length) : null;
     let items: TrackRow[];
-    if (tagKey && where === (visible ?? '1')) {
-      items = songsByTag(db, tagKey, req.songSort!.dir, limit + 1, offset, visible);
+    if (tagKey && mostSongs) {
+      items = songsByTag(db, tagKey, req.songSort!.dir, limit + 1, offset, req);
     } else {
       const order = songOrder(db, req);
       items = db
@@ -274,36 +323,36 @@ export function searchCounts(db: DB, req: SearchRequest): { songs?: number; albu
 }
 
 /**
- * The whole library sorted by a tag, read in index order instead of computing every song's value (1 million songs:
- * well under a second instead of over one). Same order as songOrder(): songs with a usable value first, then the rest.
+ * The whole library (or most of it) sorted by a tag, read in index order instead of
+ * computing every song's value (1 million songs: well under a second instead of over one). Same order as songOrder():
+ * songs with a usable value first, then the rest. Only for searches with filters that leave songs out (onlyLeavesOut).
  */
-function songsByTag(db: DB, key: string, dir: SortDir, limit: number, offset: number, visible: string | null): TrackRow[] {
+function songsByTag(db: DB, key: string, dir: SortDir, limit: number, offset: number, req: SearchRequest): TrackRow[] {
   const ts = tagSort(db, key);
   const d = dir === 'desc' ? 'DESC' : 'ASC';
-  const only = visible ? `AND ${visible}` : '';
-  const tagged = db
+  // The songs are tested on the tag index, before the first-value check, which is slower. `+` stops SQLite from
+  // starting from the songs of a condition and sorting them all (8 s at 1M songs).
+  const tagged = matchClause(db, req, '+g.track_id');
+  const items = db
     .prepare(
-      `SELECT ${TRACK_COLUMNS} FROM tags g JOIN tracks t ON t.id = g.track_id WHERE g.key = ? AND ${ts.cond} ${only}
+      `SELECT ${TRACK_COLUMNS} FROM tags g JOIN tracks t ON t.id = g.track_id WHERE g.key = ? AND ${tagged.sql} AND ${ts.cond}
        ORDER BY ${ts.value} ${d}, g.track_id ${d} LIMIT ? OFFSET ?`,
     )
-    .all(key, limit, offset) as unknown as TrackRow[];
-  if (tagged.length === limit) return tagged;
+    .all(key, ...tagged.params, limit, offset) as unknown as TrackRow[];
+  if (items.length === limit) return items;
   // Past the songs with a value: the others, in library order. Their offset needs the number of songs with a value.
-  const withValue = tagged.length
-    ? offset + tagged.length
-    : (
-        db.prepare(`SELECT count(*) AS n FROM tags g ${visible ? 'JOIN tracks t ON t.id = g.track_id' : ''} WHERE g.key = ? AND ${ts.cond} ${only}`).get(key) as {
-          n: number;
-        }
-      ).n;
+  const withValue = items.length
+    ? offset + items.length
+    : (db.prepare(`SELECT count(*) AS n FROM tags g WHERE g.key = ? AND ${tagged.sql} AND ${ts.cond}`).get(key, ...tagged.params) as { n: number }).n;
+  const others = matchClause(db, req);
   const rest = db
     .prepare(
       `SELECT ${TRACK_COLUMNS} FROM tracks t
-       WHERE NOT EXISTS (SELECT 1 FROM tags g WHERE g.track_id = t.id AND g.key = ? AND ${ts.cond}) ${only}
+       WHERE ${others.sql} AND NOT EXISTS (SELECT 1 FROM tags g WHERE g.track_id = t.id AND g.key = ? AND ${ts.cond})
        ORDER BY t.id ${d} LIMIT ? OFFSET ?`,
     )
-    .all(key, limit - tagged.length, Math.max(0, offset - withValue)) as unknown as TrackRow[];
-  return [...tagged, ...rest];
+    .all(...others.params, key, limit - items.length, Math.max(0, offset - withValue)) as unknown as TrackRow[];
+  return [...items, ...rest];
 }
 
 /** Ids of all matching songs, in the search's order, up to `max` (e.g. to open them in the table editor). */
@@ -328,7 +377,7 @@ export interface TagKeyInfo {
 
 /** All tag keys found in the library. */
 export function listTagKeys(db: DB): TagKeyInfo[] {
-  const rows = db.prepare('SELECT key, track_count, numeric FROM tag_keys WHERE key <> ? ORDER BY track_count DESC, key').all(FOLDER_FILTER_KEY) as {
+  const rows = db.prepare('SELECT key, track_count, numeric FROM tag_keys WHERE key NOT IN (?, ?) ORDER BY track_count DESC, key').all(FOLDER_FILTER_KEY, ALBUM_FILTER_KEY) as {
     key: string;
     track_count: number;
     numeric: number;
@@ -352,11 +401,12 @@ export type SortDir = 'asc' | 'desc';
 function scopeClause(db: DB, scope: SearchScope | undefined, key: string): { sql: string; params: SQLInputValue[] } | null {
   const songs = songsInScope(db, scope, key);
   if (!songs) return null;
-  // Only library folders left out (no text, no other filter): read the tag's values in index order and check each song
-  // against the set of songs kept (`+` stops SQLite from starting from those songs and looking up each one's tags).
+  // Only songs left out (library folders the profile doesn't see, exclusions; no text or other filter): read the tag's
+  // values in index order and check each song against the set of songs kept (`+` stops SQLite from starting from those
+  // songs and looking up each one's tags).
   // At 1M songs with a quarter of them left out: 0.3 s instead of 5.5 s; with half: 0.2 s instead of 3.5 s.
-  const onlyFolders = !scope?.q?.trim() && !(scope?.filters ?? []).some((f) => f.key !== key);
-  const track = onlyFolders ? '+g.track_id' : 'g.track_id';
+  const mostSongs = !scope?.q?.trim() && (scope?.filters ?? []).every((f) => f.key === key || onlyLeavesOut(f));
+  const track = mostSongs ? '+g.track_id' : 'g.track_id';
   return { sql: `${track} IN (SELECT t.id FROM tracks t WHERE ${songs.sql})`, params: songs.params };
 }
 
@@ -390,6 +440,7 @@ export function tagValues(
   dir: SortDir = sort === 'count' ? 'desc' : 'asc',
   scope?: SearchScope,
 ): { value: string; count: number }[] {
+  if (key === ALBUM_FILTER_KEY) return inAlbumCounts(db, scope);
   const lim = Math.min(Math.max(limit, 1), 1000);
   const d = dir === 'asc' ? 'ASC' : 'DESC';
   const numeric = !!(db.prepare('SELECT numeric FROM tag_keys WHERE key = ?').get(key) as { numeric: number } | undefined)?.numeric;
@@ -413,6 +464,18 @@ export function tagValues(
   return db
     .prepare(`SELECT value, count(*) AS count FROM tags g WHERE ${conditions.join(' AND ')} GROUP BY value ORDER BY ${order} LIMIT ?`)
     .all(...params, lim) as { value: string; count: number }[];
+}
+
+/** Songs in an album and songs that aren't, for the "In an album" filter; with a `scope`, among the songs of that search. */
+function inAlbumCounts(db: DB, scope?: SearchScope): { value: string; count: number }[] {
+  const songs = songsInScope(db, scope, ALBUM_FILTER_KEY);
+  const n = db
+    .prepare(`SELECT count(*) AS songs, count(t.album_id) AS inAlbum FROM tracks t ${songs ? `WHERE ${songs.sql}` : ''}`)
+    .get(...(songs?.params ?? [])) as { songs: number; inAlbum: number };
+  return [
+    { value: IN_ALBUM, count: n.inAlbum },
+    { value: NOT_IN_ALBUM, count: n.songs - n.inAlbum },
+  ];
 }
 
 /** Number of songs that don't have this tag; with a `scope`, among the songs of that search (as in tagValues). */

@@ -252,6 +252,15 @@ input:focus, select:focus { border-color: var(--accent); }
 .value-list { max-height: 280px; overflow-y: auto; }
 .value-item { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: center; padding: 5px 8px; border-radius: 6px; cursor: pointer; }
 .value-item:hover { background: var(--bg-hover); }
+/* A filter value with its exclude button (FR-90). */
+.value-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; border-radius: 6px; }
+.value-row:hover { background: var(--bg-hover); }
+.value-row .value-item:hover { background: none; }
+.value-row.excluded .ellipsis { color: var(--muted); }
+.exclude-btn { display: inline-flex; margin-right: 4px; padding: 4px; border: 0; border-radius: 50%; background: none;
+  color: var(--muted); cursor: pointer; }
+.exclude-btn:hover { background: var(--line); color: var(--text); }
+.exclude-btn[aria-pressed='true'] { background: var(--accent-2); color: var(--on-accent); }
 .range-row { display: flex; gap: 6px; align-items: center; padding: 4px; flex-wrap: wrap; }
 .range-row input { width: 92px; }
 /* Folder filter (FR-18): a tree with an expand arrow per folder. */

@@ -72,14 +72,18 @@
     "clearAll": "Clear filters",
     "clearOne": "Clear {{label}}",
     "from": "From",
-    "fromMin": "From ({{value, number}})",
+    "fromMin": "From ({{value}})",
     "to": "To",
-    "toMax": "To ({{value, number}})",
+    "toMax": "To ({{value}})",
     "applyRange": "Apply range",
+    "excludeRange": "Exclude range",
     "find": "Find {{label}}…",
     "noValues": "No values",
     "moreCount": "+{{count, number}}",
     "blank": "Blank",
+    "not": "not",
+    "notValue": "not {{value}}",
+    "exclude": "Exclude {{name}}",
     "sortBy": "Sort values by",
     "sortCount": "Count",
     "sortName": "Name",
@@ -102,6 +106,10 @@
       "noSongs": "No folder has songs that match your search",
       "none": "Add a library folder in Settings to use this filter.",
       "settingsHint": "Filter by library folder"
+    },
+    "inAlbum": {
+      "in": "In an album",
+      "out": "Not in an album"
     }
   },
   "table": {

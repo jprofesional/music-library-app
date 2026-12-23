@@ -41,10 +41,19 @@ export interface TagFilter {
   subfolders?: boolean;
   min?: number;
   max?: number;
+  /** Values (or folders) whose songs are left out (FR-90). */
+  exclude?: string[];
+  /** Leave out the songs without this tag. */
+  excludeBlank?: boolean;
+  /** Leave out the songs inside min-max instead of keeping only those. */
+  excludeRange?: boolean;
 }
 
 /** Filter key of the folder filter (FR-18); its values are folder paths. */
 export const FOLDER_FILTER_KEY = '@folder';
+
+/** Filter key of the "In an album" filter (FR-89); its one value is "in" or "out". */
+export const ALBUM_FILTER_KEY = '@inalbum';
 
 export interface FolderNode {
   path: string;

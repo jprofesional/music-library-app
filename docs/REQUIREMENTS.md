@@ -72,6 +72,19 @@ music library (mostly MP3).
   found also arrive after the first results, with the same symbol meanwhile (NFR-12). The Folder filter works the same
   way: its folders count only the matching songs, and folders without any are left out, except chosen folders and the
   folders that lead to them; the folders shown last time stay, with the loading symbol, until the new counts arrive.
+- **FR-89** An **In an album** filter (from backlog BL-32), after the Folder filter by default, keeps either the songs in
+  an album or the songs not in one, with the number of each within the search. A song is in an album when it has an
+  Album tag (FR-15). It can be hidden or shown in Settings like the others. Profiles that had already picked their
+  filters get it once, when the library is upgraded.
+- **FR-90** **Excluding values** (from backlog BL-32): each value of a filter, its Blank option and each folder has a
+  button that leaves its songs out. Numeric filters can leave out a range.
+  - One filter can include some values and exclude others: a folder without one of its subfolders, a range of years
+    without one year. An exclusion always wins: a song tagged both Rock and Christmas is left out when Christmas is
+    excluded, even if Rock is included. Songs without the tag stay, unless Blank is excluded.
+  - "Include subfolders" (FR-18) also decides whether an excluded folder's subfolders are left out (on by default).
+  - The other filters count only the songs left (FR-19); an excluded value still shows how many songs it has.
+  - Excluded values are crossed out with "not" before them, in words and not by color alone, and the filter's button
+    says so: "Genre: Rock, not Christmas".
 - **[proposed] FR-15** An album is identified by its Album and Album Artist tags. If Album
   Artist is missing, the Artist tag is used instead.
 
