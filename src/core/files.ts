@@ -1,6 +1,6 @@
 // File helpers for editing and renaming music files: moving safely (also across disks and for case-only renames),
 // cleaning up emptied folders, and running a few file operations at a time.
-import { copyFile, mkdir, rename, rmdir, stat, unlink } from 'node:fs/promises';
+import { access, constants, copyFile, mkdir, rename, rmdir, stat, unlink } from 'node:fs/promises';
 import { dirname, relative } from 'node:path';
 
 export const exists = (path: string) => stat(path).then(() => true, () => false);
@@ -11,8 +11,15 @@ export async function sameFile(a: string, b: string): Promise<boolean> {
   return !!x && !!y && x.ino === y.ino && x.dev === y.dev;
 }
 
-/** Moves a file, creating folders; across disks it copies then deletes. Refuses to overwrite. */
+/**
+ * Fails (EACCES or EPERM) if the file is marked as read-only or this user can't write to it. Replacing or renaming a
+ * file only needs write access to its folder, so the system alone would not stop either.
+ */
+export const checkWritable = (path: string) => access(path, constants.W_OK);
+
+/** Moves a file, creating folders; across disks it copies then deletes. Refuses to overwrite, and read-only files. */
 export async function moveFile(from: string, to: string): Promise<void> {
+  await checkWritable(from);
   await mkdir(dirname(to), { recursive: true });
   if (from.toLowerCase() === to.toLowerCase() && (await sameFile(from, to))) {
     // Case-only change: go through a temporary name so case-insensitive disks apply it.

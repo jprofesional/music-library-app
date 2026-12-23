@@ -5,9 +5,10 @@
 //
 // Files are never written in place: the file is copied to a hidden temporary file in the same folder, the copy is
 // edited, and then it replaces the original with a rename. An interrupted save leaves the original untouched.
-import { copyFile, open, rename, stat, unlink } from 'node:fs/promises';
+import { copyFile, open, rename, unlink } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import { randomBytes } from 'node:crypto';
+import { checkWritable } from './files.js';
 import { TagLib, getAllProperties, type Picture } from 'taglib-wasm';
 
 /** Field name → values. Several values mean a multi-value field (e.g. two artists). */
@@ -213,7 +214,7 @@ function writeError(err: unknown): TagEditError {
 async function safeEdit<T>(path: string, edit: (file: AudioFile) => T): Promise<T> {
   const tmp = join(dirname(path), `.${basename(path)}.${randomBytes(4).toString('hex')}.mla-tmp`);
   try {
-    await stat(path);
+    await checkWritable(path);
     await copyFile(path, tmp);
     const file = await openFile(tmp);
     let result: T;

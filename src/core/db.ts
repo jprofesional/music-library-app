@@ -9,7 +9,7 @@ export const FOLDER_FILTER_KEY = '@folder';
 /** Key of the "In an album" filter (FR-89) in the filter list. Not a tag either. */
 export const ALBUM_FILTER_KEY = '@inalbum';
 
-const SCHEMA_VERSION = 7;
+const SCHEMA_VERSION = 8;
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS folders (
@@ -255,6 +255,9 @@ export function openDatabase(path: string): DB {
     if (user_version < 5) transaction(db, () => db.exec(SCHEMA_V5));
     if (user_version < 6) transaction(db, () => db.exec(SCHEMA_V6));
     if (user_version < 7) transaction(db, () => offerAlbumFilter(db));
+    // Earlier versions left out custom tags whose value equalled another tag's. The next scan of each song's folder
+    // reads it again, as it does with a file whose date changed.
+    if (user_version < 8) db.exec('UPDATE tracks SET mtime = -1');
     db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
   }
   // Databases from earlier versions have no statistics: small ones get them now, large ones get estimates until their

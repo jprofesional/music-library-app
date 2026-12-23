@@ -227,6 +227,12 @@ describe('upgrading an existing library', () => {
     };
     expect(reopened(7, ['genre'])).toEqual(['genre']);
     expect(reopened(6, ['genre'])).toEqual(['@inalbum', 'genre']);
+    // Version 8: every song is read again by the next scan, for the custom tags earlier versions left out.
+    old.exec('UPDATE tracks SET mtime = 5');
+    reopened(8, ['genre']);
+    expect(old.prepare('SELECT mtime FROM tracks').get()).toEqual({ mtime: 5 });
+    reopened(7, ['genre']);
+    expect(old.prepare('SELECT mtime FROM tracks').get()).toEqual({ mtime: -1 });
     old.close();
   });
 });

@@ -95,6 +95,19 @@ describe('tag editor', () => {
     expect(readdirSync(join(dir, 'Aurora Lane', 'Live at the Pier')).filter((f) => f.endsWith('.mla-tmp'))).toEqual([]);
   });
 
+  it('reports a read-only file in a folder that can be written, and leaves it as it was', async () => {
+    if (process.getuid?.() === 0) return; // root can write to it
+    const path = mp3();
+    chmodSync(path, 0o444);
+    try {
+      await expect(applyChanges(path, { set: { TITLE: ['x'] } })).rejects.toMatchObject({ code: 'READ_ONLY_FILE' });
+      expect((await readTags(path)).fields.TITLE).toEqual(['Midnight Harbor']);
+      expect(readdirSync(join(dir, 'Aurora Lane', 'Live at the Pier')).filter((f) => f.endsWith('.mla-tmp'))).toEqual([]);
+    } finally {
+      chmodSync(path, 0o644);
+    }
+  });
+
   it('reports a read-only folder', async () => {
     if (process.platform === 'win32' || process.getuid?.() === 0) return; // permissions work differently
     const path = mp3();

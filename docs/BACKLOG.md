@@ -389,8 +389,8 @@ and undoing it can also undo later changes that were wanted.
   stop a determined person.
 - **"Allow editing" switch in Settings**, on by default: turns all editing off in one go when the app is only used to
   browse and play (the desktop version of `MLA_READ_ONLY`).
-- **Separate small fix:** a file the operating system marks as read-only is never renamed, on Windows too (there the
-  read-only attribute is believed to protect a file's contents but not its name; to be checked).
+- **Separate small fix (built 2026-12-23):** a file the operating system marks as read-only is never renamed, and
+  editing one says it is read-only (FR-47).
 
 **Rejected options:** setting the operating system's lock on the files (Finder Locked, Windows read-only, Linux
 permissions): it would protect against other programs, which is not needed, but behaves differently on each system,

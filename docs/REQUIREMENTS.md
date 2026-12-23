@@ -122,7 +122,8 @@ music library (mostly MP3).
   several songs asks for confirmation first.
 - **FR-46** The library updates right after a save: search, filters and albums show the new values without a scan.
 - **FR-47** Edits never run at the same time as a scan. A file is saved through a temporary copy, so an interrupted
-  save never leaves a half-written file.
+  save never leaves a half-written file. A file the user can't write to, or marked as read-only, is neither edited nor
+  renamed, even when its folder can be written; it is reported and the rest are saved.
 - **FR-48** Editing can be turned off for a whole installation (`MLA_READ_ONLY=1`), e.g. for read-only shared
   folders. The Docker test setup is read-only by default.
 - **FR-49** Suggestions from online databases come from "tag sources" that fill in the table editor (FR-50) for the

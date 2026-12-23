@@ -40,6 +40,46 @@ const COMMON_KEY_ALIASES: Record<string, string> = {
 // Fields that are not tag values (or are handled through native frames instead).
 const SKIP_COMMON = new Set(['chapters', 'picture', 'customTags', 'urls']);
 
+// Names of standard tags in the formats where any name can be used (lower case, letters and digits only): music-metadata
+// already gives these as common fields. tests/core/metadata.test.ts checks the list against the library.
+const STANDARD_NAMES = new Set(
+  `album albumartist albumartists albumartistsort albumsort arranger artist artists artistsort asin author averagelevel
+  band barcode bpm catalogid catalognumber category comment compilation composer composersort conductor copyright
+  coverartback coverartfront date description director disc discnumber discsubtitle disctotal djmixer encodedby
+  encodersettings engineer fingerprint gapless genre grouping hdvideo initialkey isrc itunescddb1 key keywords label
+  language license longdescription lyricist lyrics media metadatablockpicture mixartist mixer mood movement movementname
+  movementnumber movementtotal notes organization originalalbum originalartist originaldate originalfilename
+  originalyear peaklevel performer performerinstrument playcounter podcast podcastid podcasturl popularimeter producer
+  publisher recordingdate releasecountry releasedate releasestatus releasetype remixer script showmovement stik style
+  subtitle technician title titlesort totaldiscs totaltracks track tracknumber tracktotal tvepisode tvepisodeid
+  tvnetwork tvseason tvshow tvshowsort unsyncedlyrics weblink website work writer year`.split(/\s+/),
+);
+const STANDARD_PREFIX = /^(acoustid|discogs|mp3gain|musicbrainz|musicip|musicmagic|replaygain)/;
+
+/**
+ * Whether a native tag was named by the user or another program (MYRATING, TXXX:SOURCE...), so it means something of
+ * its own even when its value happens to equal a common field's. RATING counts too: its common field holds another
+ * number (a fraction).
+ */
+export function isCustomTag(format: string, id: string): boolean {
+  let name: string;
+  if (format.startsWith('ID3v2') || format === 'AIFF') {
+    const match = /^TXXX?:(.+)$/s.exec(id);
+    if (!match) return false;
+    name = match[1];
+  } else if (format === 'iTunes') {
+    if (!id.startsWith('----:')) return false;
+    name = id.split(':').slice(2).join(':'); // ----:com.apple.iTunes:NAME
+  } else if (format === 'vorbis' || format === 'APEv2' || format === 'asf') {
+    if (id.startsWith('WM/')) return false;
+    name = id;
+  } else {
+    return false; // formats with a fixed set of names
+  }
+  const plain = name.toLowerCase().replace(/[\s_./:()-]/g, '');
+  return !STANDARD_NAMES.has(plain) && !STANDARD_PREFIX.test(plain);
+}
+
 /** Flattens a tag value of any shape into strings. Binary data is ignored. */
 export function toStrings(v: unknown): string[] {
   if (v == null) return [];
@@ -91,9 +131,10 @@ export function flattenTags(meta: IAudioMetadata): TagValue[] {
     if (format === 'ID3v1') continue; // fully covered by common fields
     for (const frame of frames) {
       if (frame.id === 'APIC' || frame.id === 'PIC' || frame.id.startsWith('APIC')) continue;
+      const custom = isCustomTag(format, frame.id);
       for (const value of toStrings(frame.value)) {
-        // Keep native frames only when they add information (e.g. TXXX:SOURCE, PRIV text, URLs).
-        if (commonValues.has(value.toLowerCase())) continue;
+        // Other names of a common field are left out: they repeat its value. Custom tags are always kept.
+        if (!custom && commonValues.has(value.toLowerCase())) continue;
         add(frame.id, value);
       }
     }
