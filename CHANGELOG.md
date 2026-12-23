@@ -60,6 +60,11 @@ How to keep it (see also [Installers and releases](README.md#installers-and-rele
 
 ### Fixed
 
+- **Custom tags that were missing:** a custom tag whose value matched another tag of the same song (a rating of 1 on
+  track 1, for example) was left out of the library, so filters and searches didn't find it. After updating, the
+  first scan of each library folder reads all its files again to bring those tags back, so it takes longer than usual.
+- **Read-only files:** a file marked as read-only is no longer renamed or moved, and trying to edit it now says it is
+  read-only instead of showing a technical error.
 - **Filters near the edge of the window:** opening one no longer pushes the page sideways under the sidebar.
 - **Years in filters:** a range of years shows as 1990–1999, not 1,990–1,999.
 - **Slow searches on large libraries:** some searches, such as text and a filter sorted by a tag column, could take

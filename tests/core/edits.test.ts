@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import type { FastifyInstance } from 'fastify';
@@ -236,5 +236,23 @@ describe('rename from tags', () => {
     expect(ids.map(pathOf)).toEqual(oldPaths);
     expect(oldPaths.every((p) => existsSync(p))).toBe(true);
     expect(existsSync(join(music, 'Renamed'))).toBe(false);
+  });
+
+  it('leaves a read-only file where it is and reports it', async () => {
+    if (process.getuid?.() === 0) return; // root can write to it
+    const ids = albumIds();
+    const [locked, other] = ids.map(pathOf);
+    chmodSync(locked, 0o444);
+    try {
+      await post('/api/edit/rename', { trackIds: ids, pattern: 'Renamed/{track:2} {title}' });
+      const status = await edits.idle();
+      expect(status).toMatchObject({ kind: 'rename', done: 2, failed: 1 });
+      expect(status.errors).toMatchObject([{ trackId: ids[0], path: locked, code: 'READ_ONLY_FILE' }]);
+      expect(existsSync(locked)).toBe(true);
+      expect(pathOf(ids[0])).toBe(locked);
+      expect(existsSync(other)).toBe(false);
+    } finally {
+      chmodSync(locked, 0o644);
+    }
   });
 });
