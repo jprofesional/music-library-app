@@ -1,5 +1,6 @@
 // Folder filter (FR-18): a folder tree with song counts, a search box that finds folders at any depth, and an
-// "Include subfolders" option. The filter's values are folder paths; several folders are OR-ed.
+// "Include subfolders" option. The filter's values are folder paths; several folders are OR-ed. Folders can also be
+// excluded (FR-90), e.g. one inside an included folder.
 // The counts follow the search (FR-19): only songs matching the search text and the other filters are counted, and
 // folders with none are left out (except the chosen ones and the folders that lead to them).
 import { useEffect, useRef, useState, type ReactNode } from 'react';
@@ -8,6 +9,7 @@ import { api, FOLDER_FILTER_KEY, isAborted, type FolderNode, type SearchScope, t
 import { useNumberFormat } from '../../i18n/format';
 import { Spinner } from '../common';
 import { DownIcon } from '../icons';
+import { FilterRow, toggled, without } from './FilterRow';
 
 /**
  * The folders shown last time, by parent ('' for the library folders). The tree has the same folders whatever the
@@ -49,7 +51,8 @@ export function FolderFilterEditor({ label, value, scope, onChange, close }: Pro
   // Remembered here while nothing is picked; once folders are picked, the filter carries it.
   const [subfoldersDraft, setSubfoldersDraft] = useState(true);
   const selected = new Set(value?.values ?? []);
-  const subfolders = selected.size ? value?.subfolders !== false : subfoldersDraft;
+  const excluded = new Set(value?.exclude ?? []);
+  const subfolders = selected.size || excluded.size ? value?.subfolders !== false : subfoldersDraft;
 
   /** Runs a request that is dropped if the filter closes first; aborted requests resolve to null. */
   async function fetchOrDrop<T>(run: (signal: AbortSignal) => Promise<T>): Promise<T | null> {
@@ -117,21 +120,23 @@ export function FolderFilterEditor({ label, value, scope, onChange, close }: Pro
       return next;
     });
 
-  const update = (paths: Set<string>, withSubfolders: boolean) =>
-    onChange(paths.size ? { key: FOLDER_FILTER_KEY, values: [...paths], ...(withSubfolders ? {} : { subfolders: false }) } : null);
-  const toggle = (path: string) => {
-    const next = new Set(selected);
-    if (next.has(path)) next.delete(path);
-    else next.add(path);
-    update(next, subfolders);
+  const update = (paths: Set<string>, leftOut: Set<string>, withSubfolders: boolean) => {
+    const next: TagFilter = { key: FOLDER_FILTER_KEY };
+    if (paths.size) next.values = [...paths];
+    if (leftOut.size) next.exclude = [...leftOut];
+    if (!withSubfolders) next.subfolders = false;
+    onChange(paths.size || leftOut.size ? next : null);
   };
+  const include = (path: string) => update(toggled(selected, path), without(excluded, path), subfolders);
+  const exclude = (path: string) => update(without(selected, path), toggled(excluded, path), subfolders);
   const setSubfolders = (on: boolean) => {
     setSubfoldersDraft(on);
-    if (selected.size) update(selected, on);
+    if (selected.size || excluded.size) update(selected, excluded, on);
   };
 
-  // Folders without songs in the search are left out, unless chosen or on the way to a chosen folder.
-  const leadsToChosen = (path: string) => [...selected].some((s) => s === path || s.startsWith(path + '/') || s.startsWith(path + '\\'));
+  // Folders without songs in the search are left out, unless included, excluded or on the way to one that is.
+  const leadsToChosen = (path: string) =>
+    [...selected, ...excluded].some((s) => s === path || s.startsWith(path + '/') || s.startsWith(path + '\\'));
   const visible = (nodes: FolderNode[], fresh: boolean) => (fresh ? nodes.filter((n) => n.songs > 0 || leadsToChosen(n.path)) : nodes);
 
   const row = (node: FolderNode, depth: number, showRel: boolean, waiting: boolean) => {
@@ -151,14 +156,18 @@ export function FolderFilterEditor({ label, value, scope, onChange, close }: Pro
         ) : (
           <span className="folder-twisty" />
         )}
-        <label className="value-item" title={node.path}>
-          <input type="checkbox" checked={selected.has(node.path)} onChange={() => toggle(node.path)} />
-          <span className="ellipsis">
-            {node.name}
-            {showRel && node.rel !== node.name && <span className="muted small"> · {node.rel}</span>}
-          </span>
-          <span className={`muted small ${count || waiting ? '' : 'zero'}`}>{waiting ? <Spinner /> : nf(count)}</span>
-        </label>
+        <FilterRow
+          name={node.name}
+          title={node.path}
+          count={<span className={`muted small ${count || waiting ? '' : 'zero'}`}>{waiting ? <Spinner /> : nf(count)}</span>}
+          included={selected.has(node.path)}
+          excluded={excluded.has(node.path)}
+          onInclude={() => include(node.path)}
+          onExclude={() => exclude(node.path)}
+        >
+          {node.name}
+          {showRel && node.rel !== node.name && <span className="muted small"> · {node.rel}</span>}
+        </FilterRow>
       </div>
     );
   };

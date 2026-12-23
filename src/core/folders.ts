@@ -50,6 +50,15 @@ export function folderClause(paths: string[], subfolders: boolean): { sql: strin
   return { sql: parts.length > 1 ? `(${parts.join(' OR ')})` : parts[0], params };
 }
 
+/**
+ * SQL (on the song id column `song`) leaving out the songs in these folders, with or without their subfolders. A set of song ids
+ * from the path or folder index, not a test of each song's row, so other indexes can still answer a query alone.
+ */
+export function excludedFoldersClause(paths: string[], subfolders: boolean, song = 't.id'): { sql: string; params: SQLInputValue[] } {
+  const inFolders = folderClause(paths, subfolders);
+  return { sql: `${song} NOT IN (SELECT t.id FROM tracks t WHERE ${inFolders.sql})`, params: inFolders.params };
+}
+
 interface DirRow {
   path: string;
   tracks: number;

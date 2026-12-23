@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { api, desktop, FOLDER_FILTER_KEY, type Folder, type TagKey, type UpdatesInfo } from '../../api';
+import { ALBUM_FILTER_KEY, api, desktop, FOLDER_FILTER_KEY, type Folder, type TagKey, type UpdatesInfo } from '../../api';
 import { useApp } from '../../app-context';
 import { systemLanguage } from '../../i18n/index';
 import { errorMessage } from '../../i18n/errors';
@@ -83,15 +83,15 @@ export function SettingsView() {
   };
 
   // Tag names are translated, so the list is filtered and sorted by the translated label.
-  // The folder filter (FR-18) is listed first, with every song in the library as its count.
-  const folderEntry: TagKey = {
-    key: FOLDER_FILTER_KEY,
-    label: tagLabel(FOLDER_FILTER_KEY),
+  // The filters that aren't tags (FR-18, FR-89) are listed first, with every song in the library as their count.
+  const notTags: TagKey[] = [FOLDER_FILTER_KEY, ALBUM_FILTER_KEY].map((key) => ({
+    key,
+    label: tagLabel(key),
     trackCount: folders.reduce((n, f) => n + f.track_count, 0),
     numeric: false,
-  };
-  const labelled = [folderEntry, ...tagKeys.map((k) => ({ ...k, label: tagLabel(k.key, k.label) }))];
-  const known = new Set([FOLDER_FILTER_KEY, ...tagKeys.map((k) => k.key)]);
+  }));
+  const labelled = [...notTags, ...tagKeys.map((k) => ({ ...k, label: tagLabel(k.key, k.label) }))];
+  const known = new Set([...notTags, ...tagKeys].map((k) => k.key));
   const query = tagQuery.toLocaleLowerCase(i18n.language);
   const visibleKeys = labelled.filter(
     (k) => !query || k.label.toLocaleLowerCase(i18n.language).includes(query) || k.key.toLowerCase().includes(query),

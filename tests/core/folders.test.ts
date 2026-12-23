@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join, sep } from 'node:path';
 import { getSetting, openDatabase, setSetting, type DB } from '../../src/core/db.js';
 import { listPlaylists } from '../../src/core/playlists.js';
-import { automaticProfile, getProfileSetting, listProfiles } from '../../src/core/profiles.js';
+import { automaticProfile, getProfileSetting, listProfiles, setProfileSetting } from '../../src/core/profiles.js';
 import { getUiSettings } from '../../src/core/routes/settings.js';
 import { findFolders, listFolderChildren } from '../../src/core/folders.js';
 import { FolderRemoval } from '../../src/core/folder-removal.js';
@@ -147,6 +147,19 @@ describe('folder filter in search', () => {
     });
   });
 
+  it('leaves out folders, also inside an included one, with or without their subfolders (FR-90)', () => {
+    const loose = ['Canción del Río', 'Loose', 'untagged_track_42.mp3'];
+    expect(titles({ key: '@folder', exclude: [p('Aurora Lane'), p('Compilations')] })).toEqual(loose);
+    expect(titles({ key: '@folder', values: [p('Aurora Lane')], exclude: [p('Aurora Lane', 'Live at the Pier')] })).toEqual(['Demo']);
+    expect(titles({ key: '@folder', exclude: [p('Aurora Lane')], subfolders: false })).not.toContain('Demo');
+    expect(titles({ key: '@folder', exclude: [p('Aurora Lane')], subfolders: false })).toHaveLength(7);
+    // The counts of the tree follow the other filters' exclusions, not the Folder filter's own.
+    const scope = { filters: [{ key: '@folder', exclude: [p('Aurora Lane')] }, { key: 'genre', exclude: ['Synthwave'] }] };
+    expect(listFolderChildren(db, music, songsInScope(db, scope, '@folder')).map((f) => [f.name, f.songs])).toEqual([
+      ['Aurora Lane', 3], ['Compilations', 0], ['Marisol Vega', 1], ['Unsorted', 1],
+    ]);
+  });
+
   it('ignores an empty folder filter', () => {
     expect(titles({ key: '@folder', values: [] })).toHaveLength(8);
   });
@@ -182,7 +195,8 @@ describe('upgrading an existing library', () => {
     old.close();
 
     old = openDatabase(file);
-    expect(getFilterKeys(old)).toEqual(['@folder', 'genre', 'year']);
+    // Version 3 adds the Folder filter to the filters picked before, version 7 the "In an album" filter (BL-32).
+    expect(getFilterKeys(old)).toEqual(['@folder', '@inalbum', 'genre', 'year']);
     expect(listFolderChildren(old, music).map((f) => [f.name, f.songs])).toEqual([['A', 1]]);
     // Version 4: songs already in the library count as added when their folder was added.
     expect(old.prepare('SELECT added_at FROM tracks').get()).toEqual({ added_at: Date.UTC(2026, 0, 2, 3, 4, 5) / 1000 });
@@ -203,6 +217,16 @@ describe('upgrading an existing library', () => {
     expect(getSetting(old, 'ui', null)).toBeNull();
     expect(getSetting(old, 'filterKeys', null)).toBeNull();
     expect(listPlaylists(old, working).map((pl) => pl.name)).toEqual(['Road trip']);
+    // Version 7 adds its filter once: taken out by the user, it stays out. Without the Folder filter it comes first.
+    const reopened = (version: number, keys: string[]) => {
+      setProfileSetting(old, working, 'filterKeys', keys);
+      old.exec(`PRAGMA user_version = ${version}`);
+      old.close();
+      old = openDatabase(file);
+      return getFilterKeys(old);
+    };
+    expect(reopened(7, ['genre'])).toEqual(['genre']);
+    expect(reopened(6, ['genre'])).toEqual(['@inalbum', 'genre']);
     old.close();
   });
 });

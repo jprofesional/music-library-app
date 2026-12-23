@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api, type Track } from '../api';
 import { useApp } from '../app-context';
@@ -46,12 +46,27 @@ export function Popover({
       document.removeEventListener('keydown', onKey);
     };
   }, [open]);
+  // Moved left when it doesn't fit on the right. After every render, as its button can move while it is open (a filter's
+  // text grows as values are picked). The page may have scrolled sideways to show the panel's focused field: undone.
+  const panel = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (!panel.current || align !== 'left') return;
+    const page = panel.current.closest('.main') ?? document.documentElement;
+    page.scrollLeft = 0;
+    panel.current.style.marginLeft = '';
+    const over = panel.current.getBoundingClientRect().right - (page.getBoundingClientRect().left + page.clientWidth - 8);
+    if (over > 0) panel.current.style.marginLeft = `${-Math.ceil(over)}px`;
+  });
   return (
     <div className="popover-anchor" ref={ref}>
       <span onClick={() => setOpen((o) => !o)} title={title}>
         {button}
       </span>
-      {open && <div className={`popover ${align}`}>{children(() => setOpen(false))}</div>}
+      {open && (
+        <div className={`popover ${align}`} ref={panel}>
+          {children(() => setOpen(false))}
+        </div>
+      )}
     </div>
   );
 }

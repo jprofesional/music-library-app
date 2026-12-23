@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { api, FOLDER_FILTER_KEY, type ResultType, type SearchScope, type SortDir, type TagFilter, type TagKey, type ValueSort } from '../../api';
+import { ALBUM_FILTER_KEY, api, FOLDER_FILTER_KEY, type ResultType, type SearchScope, type SortDir, type TagFilter, type TagKey, type ValueSort } from '../../api';
 import { useApp } from '../../app-context';
 import { useNumberFormat } from '../../i18n/format';
 import { tagLabel } from '../../i18n/tagLabel';
 import { Popover, Spinner } from '../common';
+import { FilterRow, toggled, without } from './FilterRow';
 import { folderName, FolderFilterEditor } from './FolderFilter';
+import { InAlbumFilterEditor } from './InAlbumFilter';
 import { CloseIcon, DownIcon } from '../icons';
 
 interface Props {
@@ -28,10 +30,9 @@ interface ShownValues {
 export function FilterBar({ tagKeys, filterKeys, q, filters, onFilters, types, onTypes }: Props) {
   const { t } = useTranslation();
   const lastShown = useRef(new Map<string, ShownValues>());
-  const nf = useNumberFormat();
   const byKey = new Map(tagKeys.map((k) => [k.key, k]));
-  // The folder filter is not a tag, but sits among the tag filters (FR-18).
-  byKey.set(FOLDER_FILTER_KEY, { key: FOLDER_FILTER_KEY, label: tagLabel(FOLDER_FILTER_KEY), trackCount: 0, numeric: false });
+  // These two are not tags, but sit among the tag filters (FR-18, FR-89).
+  for (const key of [FOLDER_FILTER_KEY, ALBUM_FILTER_KEY]) byKey.set(key, { key, label: tagLabel(key), trackCount: 0, numeric: false });
   const shown = filterKeys.map((k) => byKey.get(k)).filter((k): k is TagKey => !!k);
   const setFilter = (key: string, f: TagFilter | null) => onFilters([...filters.filter((x) => x.key !== key), ...(f ? [f] : [])]);
   const toggleType = (type: ResultType) => {
@@ -39,20 +40,33 @@ export function FilterBar({ tagKeys, filterKeys, q, filters, onFilters, types, o
     if (next.length) onTypes(next);
   };
 
-  /** Short text for an active filter: "Rock, Pop +2", "1990–1999", "≥ 120". */
+  // Without thousands separators: most ranges are years.
+  const rangeText = (f: TagFilter): string | null => {
+    if (f.min == null && f.max == null) return null;
+    if (f.min != null && f.max != null) return f.min === f.max ? `${f.min}` : `${f.min}–${f.max}`;
+    return f.min != null ? `≥ ${f.min}` : `≤ ${f.max}`;
+  };
+
+  /**
+   * Short text for an active filter: "Rock, Pop +2", "1990–1999", "≥ 120", "Rock, not Christmas". With both included
+   * and excluded values, the first of each shows.
+   */
   const summary = (f: TagFilter | undefined): string | null => {
     if (!f) return null;
-    const names = f.key === FOLDER_FILTER_KEY ? (f.values ?? []).map(folderName) : (f.values ?? []);
-    const picked = [...(f.blank ? [t('filters.blank')] : []), ...names];
-    if (picked.length) {
-      const first = picked.slice(0, 2).join(', ');
-      return picked.length > 2 ? `${first} ${t('filters.moreCount', { count: picked.length - 2 })}` : first;
-    }
-    if (f.min != null || f.max != null) {
-      if (f.min != null && f.max != null) return f.min === f.max ? nf(f.min) : `${nf(f.min)}–${nf(f.max)}`;
-      return f.min != null ? `≥ ${nf(f.min)}` : `≤ ${nf(f.max!)}`;
-    }
-    return null;
+    if (f.key === ALBUM_FILTER_KEY) return t(f.values?.[0] === 'out' ? 'filters.inAlbum.out' : 'filters.inAlbum.in');
+    const names = (values: string[] = []) => (f.key === FOLDER_FILTER_KEY ? values.map(folderName) : values);
+    const range = rangeText(f);
+    const picked = [...(range && !f.excludeRange ? [range] : []), ...(f.blank ? [t('filters.blank')] : []), ...names(f.values)];
+    const leftOut = [
+      ...(range && f.excludeRange ? [range] : []),
+      ...(f.excludeBlank ? [t('filters.blank')] : []),
+      ...names(f.exclude),
+    ].map((value) => t('filters.notValue', { value }));
+    const all = [...picked, ...leftOut];
+    if (!all.length) return null;
+    const first = picked.length && leftOut.length ? [picked[0], leftOut[0]] : all.slice(0, 2);
+    const more = all.length - first.length;
+    return first.join(', ') + (more ? ` ${t('filters.moreCount', { count: more })}` : '');
   };
 
   return (
@@ -74,7 +88,7 @@ export function FilterBar({ tagKeys, filterKeys, q, filters, onFilters, types, o
               key={k.key}
               button={
                 <button className={`chip ${text ? 'active' : ''}`}>
-                  {text ? `${label}:` : label}
+                  {!text ? label : k.key === ALBUM_FILTER_KEY ? null : `${label}:`}
                   {text ? <b>{text}</b> : null}
                   {text ? (
                     <span
@@ -97,6 +111,14 @@ export function FilterBar({ tagKeys, filterKeys, q, filters, onFilters, types, o
               {(close) =>
                 k.key === FOLDER_FILTER_KEY ? (
                   <FolderFilterEditor
+                    label={label}
+                    value={active}
+                    scope={{ q, filters }}
+                    onChange={(f) => setFilter(k.key, f)}
+                    close={close}
+                  />
+                ) : k.key === ALBUM_FILTER_KEY ? (
+                  <InAlbumFilterEditor
                     label={label}
                     value={active}
                     scope={{ q, filters }}
@@ -166,7 +188,9 @@ function FilterEditor({
   const [min, setMin] = useState(value?.min?.toString() ?? '');
   const [max, setMax] = useState(value?.max?.toString() ?? '');
   const selected = new Set(value?.values ?? []);
+  const excluded = new Set(value?.exclude ?? []);
   const blankOn = !!value?.blank;
+  const blankExcluded = !!value?.excludeBlank;
 
   // Counted again whenever the filter is opened or the search changes, in two requests: the values first, then the
   // songs without this tag (Blank), which takes longer on large libraries.
@@ -208,20 +232,33 @@ function FilterEditor({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tag.key, scopeKey]);
 
-  const update = (vals: Set<string>, blank: boolean) =>
-    onChange(vals.size || blank ? { key: tag.key, ...(vals.size ? { values: [...vals] } : {}), ...(blank ? { blank } : {}) } : null);
-  const toggle = (v: string) => {
-    const next = new Set(selected);
-    if (next.has(v)) next.delete(v);
-    else next.add(v);
-    update(next, blankOn);
+  // Included values and an included range replace each other; what is excluded stays, on top of either.
+  const update = (f: Omit<TagFilter, 'key'>) => {
+    const next: TagFilter = { key: tag.key };
+    if (f.values?.length) next.values = f.values;
+    if (f.blank) next.blank = true;
+    if (f.exclude?.length) next.exclude = f.exclude;
+    if (f.excludeBlank) next.excludeBlank = true;
+    if (f.min != null || f.max != null) Object.assign(next, { min: f.min, max: f.max }, f.excludeRange ? { excludeRange: true } : {});
+    onChange(Object.keys(next).length > 1 ? next : null);
+  };
+  const noIncludedRange = value?.excludeRange ? {} : { min: undefined, max: undefined };
+  const include = (v: string) =>
+    update({ ...value, ...noIncludedRange, values: [...toggled(selected, v)], exclude: [...without(excluded, v)] });
+  const exclude = (v: string) => update({ ...value, values: [...without(selected, v)], exclude: [...toggled(excluded, v)] });
+  const applyRange = (excludeRange: boolean) => {
+    const range = { min: min === '' ? undefined : Number(min), max: max === '' ? undefined : Number(max), excludeRange };
+    const empty = range.min == null && range.max == null;
+    update({ ...value, ...(excludeRange || empty ? {} : { values: [], blank: false }), ...range });
+    close();
   };
   // "Blank" is always first. It hides while searching (search matches real values) unless it is selected, and when
   // no song lacks the tag.
-  const showBlank = (blankOn || (blankCount ?? 0) > 0) && (!prefix || blankOn);
-  // Selected values that no song of the current search has still show (with 0), so they can be unticked.
+  const showBlank = (blankOn || blankExcluded || (blankCount ?? 0) > 0) && (!prefix || blankOn || blankExcluded);
+  // Included and excluded values that no song of the current search has still show (with 0), so they can be undone.
   const listed = new Set(values.map((v) => v.value));
-  const shownValues = counting || prefix ? values : [...values, ...[...selected].filter((v) => !listed.has(v)).map((v) => ({ value: v, count: 0 }))];
+  const unlisted = [...selected, ...excluded].filter((v) => !listed.has(v));
+  const shownValues = counting || prefix ? values : [...values, ...unlisted.map((v) => ({ value: v, count: 0 }))];
 
   return (
     <div className="filter-editor">
@@ -231,10 +268,7 @@ function FilterEditor({
           className="range-row"
           onSubmit={(e) => {
             e.preventDefault();
-            const lo = min === '' ? undefined : Number(min);
-            const hi = max === '' ? undefined : Number(max);
-            onChange(lo == null && hi == null ? null : { key: tag.key, min: lo, max: hi });
-            close();
+            applyRange(false);
           }}
         >
           <input
@@ -254,6 +288,9 @@ function FilterEditor({
           />
           <button className="btn small" type="submit">
             {t('filters.applyRange')}
+          </button>
+          <button className="btn small" type="button" disabled={min === '' && max === ''} onClick={() => applyRange(true)}>
+            {t('filters.excludeRange')}
           </button>
         </form>
       )}
@@ -282,22 +319,29 @@ function FilterEditor({
       />
       <div className="value-list">
         {showBlank && (
-          <label className="value-item blank-item">
-            <input type="checkbox" checked={blankOn} onChange={() => update(selected, !blankOn)} />
-            <span className="ellipsis">
-              <i>{t('filters.blank')}</i>
-            </span>
-            <span className="muted small">{countingBlank || blankCount == null ? <Spinner /> : nf(blankCount)}</span>
-          </label>
+          <FilterRow
+            className="blank-item"
+            name={t('filters.blank')}
+            count={<span className="muted small">{countingBlank || blankCount == null ? <Spinner /> : nf(blankCount)}</span>}
+            included={blankOn}
+            excluded={blankExcluded}
+            onInclude={() => update({ ...value, ...noIncludedRange, blank: !blankOn, excludeBlank: false })}
+            onExclude={() => update({ ...value, blank: false, excludeBlank: !blankExcluded })}
+          >
+            <i>{t('filters.blank')}</i>
+          </FilterRow>
         )}
         {shownValues.map((v) => (
-          <label key={v.value} className="value-item">
-            <input type="checkbox" checked={selected.has(v.value)} onChange={() => toggle(v.value)} />
-            <span className="ellipsis" title={v.value}>
-              {v.value}
-            </span>
-            <span className="muted small">{counting ? <Spinner /> : nf(v.count)}</span>
-          </label>
+          <FilterRow
+            key={v.value}
+            name={v.value}
+            title={v.value}
+            count={<span className="muted small">{counting ? <Spinner /> : nf(v.count)}</span>}
+            included={selected.has(v.value)}
+            excluded={excluded.has(v.value)}
+            onInclude={() => include(v.value)}
+            onExclude={() => exclude(v.value)}
+          />
         ))}
         {!shownValues.length && !showBlank && (
           <div className="muted small pad">{counting ? <Spinner /> : t('filters.noValues')}</div>
