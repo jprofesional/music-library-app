@@ -19,7 +19,7 @@ Features to discuss and possibly add. An item here is an idea, not a commitment.
 | [BL-7](#bl-7-keep-moved-or-renamed-files-in-playlists) | Keep moved or renamed files in playlists | idea (low priority) | – |
 | [BL-8](#bl-8-color-scheme-setting) | Color scheme setting | accepted (FR-60 to FR-64) | – |
 | [BL-9](#bl-9-settings-sections-in-the-sidebar) | Settings sections in the sidebar | accepted (FR-70 to FR-72) | – |
-| [BL-10](#bl-10-lock-music-against-accidental-edits) | Lock music against accidental edits | discussing | – |
+| [BL-10](#bl-10-lock-music-against-accidental-edits) | Lock music against accidental edits | accepted, not built yet (FR-91 to FR-96, ADR-17) | – |
 | [BL-11](#bl-11-show-whether-music-is-local-or-in-an-online-drive) | Show whether music is local or in an online drive | idea | – |
 | [BL-12](#bl-12-download-files) | Download files | idea | BL-11 (maybe) |
 | [BL-13](#bl-13-show-new-songs) | Show new songs (banner or recommendations) | idea | – |
@@ -38,11 +38,12 @@ Features to discuss and possibly add. An item here is an idea, not a commitment.
 | [BL-26](#bl-26-accessibility-options) | Accessibility options | idea | – |
 | [BL-27](#bl-27-advanced-player-mode) | Advanced player mode | idea | – |
 | [BL-28](#bl-28-connections-with-radio-station-software) | Connections with radio station software (investigate) | idea | – |
-| [BL-29](#bl-29-manage-custom-tags-create-rename-delete) | Manage custom tags (create, rename, delete) | idea | BL-10 (maybe) |
+| [BL-29](#bl-29-manage-custom-tags-create-rename-delete) | Manage custom tags (create, rename, delete) | idea | BL-10 |
 | [BL-30](#bl-30-test-coverage-and-ui-acceptance-tests) | Test coverage and UI acceptance tests | accepted, done (NFR-14, ADR-14) | – |
 | [BL-31](#bl-31-remove-library-folders-without-stopping-the-app) | Remove library folders without stopping the app | accepted (FR-6, ADR-12) | – |
 | [BL-32](#bl-32-more-ways-to-filter-songs-in-an-album-or-not-and-excluding-values) | More ways to filter: songs in an album or not, and excluding values | accepted, done (FR-89, FR-90, ADR-16) | – |
 | [BL-33](#bl-33-pictures-as-profile-avatars) | Pictures as profile avatars | idea | BL-18 |
+| [BL-34](#bl-34-switch-to-turn-off-all-editing) | Switch to turn off all editing | idea | – |
 
 ---
 
@@ -360,52 +361,55 @@ shown while Settings is open (the playlists below keep their own scrolling).
 
 ## BL-10: Lock music against accidental edits
 
-**Status:** discussing · **Added:** 2026-12-16
+**Status:** accepted, not built yet (FR-91 to FR-96, ADR-17) · **Added:** 2026-12-16
 
-> **To be reopened (2026-12-18):** the direction has changed. A lock becomes a mark that a file is finished, and it is
-> the same for every profile (BL-18). It can come from this install (seen by all its profiles) or from the files
-> themselves (seen by every install that has access to them), which reverses the rejection of a tag in the files
-> below. While a file is locked, the only change the app allows is unlocking it, and only if the profile can write to
-> the file. As always, it only affects what the app does: nothing changes for other programs. How to lock and unlock,
-> and how locked files look, are still to be decided here.
+**Decided** (2026-12-23):
+- **Where the lock is kept:** in a tag inside the music file, and nowhere else. It moves with the file, and everyone
+  who uses the same files (a shared or online drive) sees the same lock, whatever their profile or computer. It
+  doesn't say who locked the song.
+- **What it protects against:** mistakes made in this app. Other programs ignore it, and so do versions of the app
+  released before it. Other computers see a lock after the drive syncs and their app scans; the app also checks the
+  file itself right before changing it.
+- **Write access:** locking and unlocking need write access to the file, like any edit.
+- **What can be locked:** songs, albums and folders (with their subfolders). Locking an album or a folder locks the
+  songs in it at that moment; songs added later start unlocked.
+- **Upload cost:** locking changes the files, so a cloud drive may upload them again. Before a large lock the app shows
+  the number of songs and their total size, and explains this in simple terms. **Save and lock** saves an edit and its
+  lock together, in one upload. Locking must never leave duplicates of the songs.
+- **Changes that include locked songs** (edit, rename or undo): the app asks first: leave the locked songs out, unlock
+  them and change them too, or cancel. When unlocking, a "Lock them again afterwards" checkbox, ticked by default,
+  keeps them locked, still in one save.
+- **Unlocking:** click the padlock and confirm. No password.
+- **Where locks show:** a padlock in song lists and song details; on albums, a padlock when every song is locked and
+  "8 of 12 locked" when only some are; a padlock on folders whose songs are all locked, in the Folder filter; and a
+  "Locked" filter.
+- **Locked songs changed by another program:** the library shows the new tags as usual, without a warning.
+- **"Allow editing" switch in Settings:** an item of its own, BL-34.
 
 Protect music that is already tidied up from **your own mistakes**: a bulk edit in the table editor, a find and
-replace, lookup suggestions or a rename pattern that reaches songs it shouldn't. Protection against other people
-or other programs is not the goal (decided 2026-12-16), so nothing needs to be written to the files themselves.
+replace, lookup suggestions or a rename pattern that reaches songs it shouldn't. A lock marks a song as finished.
 
-**What exists today:** editing can be turned off for a whole installation with `MLA_READ_ONLY=1` (FR-48), but not
-from the desktop app's Settings; files the operating system marks as read-only are refused one by one when saving;
-and the edit history undoes any save or rename. An accident found weeks later is hard to spot in the history, though,
-and undoing it can also undo later changes that were wanted.
+**What exists today:** editing can be turned off for a whole installation with `MLA_READ_ONLY=1` (FR-48); files the
+operating system marks as read-only are neither edited nor renamed (FR-47, since 2026-12-23); and the edit history
+undoes any save or rename. An accident found weeks later is hard to spot in the history, though, and undoing it can
+also undo later changes that were wanted.
 
-**Proposal:**
-- **Locks kept by the app**, in its database (never written to the files): lock an album or a library folder (single
-  songs possibly too) from the album page, the folder filter or a song's ⋯ menu. A padlock shows on locked albums,
-  folders and songs.
-- **Every way of changing a file respects the lock:** tag editor, table editor, find and replace, lookup suggestions,
-  cover art, renaming, and undo in the edit history. Locked songs are read-only in the editors; a save leaves them
-  out and says so ("12 songs are locked and were left unchanged") instead of failing as a whole.
-- **Unlocking:** one click on the padlock, with a confirmation. No password: the aim is to catch mistakes, not to
-  stop a determined person.
-- **"Allow editing" switch in Settings**, on by default: turns all editing off in one go when the app is only used to
-  browse and play (the desktop version of `MLA_READ_ONLY`).
-- **Separate small fix (built 2026-12-23):** a file the operating system marks as read-only is never renamed, and
-  editing one says it is read-only (FR-47).
+**Checked** (2026-12-23): a custom tag written by the app was kept and read back in MP3, WAV, AIFF, FLAC and M4A.
 
-**Rejected options:** setting the operating system's lock on the files (Finder Locked, Windows read-only, Linux
-permissions): it would protect against other programs, which is not needed, but behaves differently on each system,
-is handled inconsistently by sync apps such as Google Drive and OneDrive, and changes files the app otherwise only
-changes when you edit them. Writing a "locked" tag into the files: other programs ignore it and it changes the files.
+**To settle while building:**
+- Ogg, Opus and WMA are still to be tested.
+- An edit takes at most 5,000 songs today; locking a large folder needs more than that, with progress and a way to stop.
+- What counts as a large lock (number of songs or total size).
+- How locking and unlocking appear in the edit history.
+- Counting locked songs per folder and album must stay fast with a million songs (NFR-4): measure it first.
 
-**Questions to discuss:**
-- **What can be locked:** albums and library folders only, or single songs too? Does a locked folder also lock its
-  subfolders?
-- **Mixed selections:** when a bulk edit includes locked songs, skip them and say so, or stop and ask first?
-- **Undo:** refuse undoing a history entry that touches locked songs, or undo only the unlocked ones?
-- **Files changed outside the app:** scans still re-read a locked song if another program changes it; the lock only
-  stops this app from writing to it. Should the app point out that a locked song changed?
-- **Moved files:** a file moved or renamed outside the app would lose its lock (same open problem as BL-7).
-- **Where locks show:** padlock on album cards, in the song list, in the folder filter; a "Locked" filter to find them?
+**Rejected options:**
+- **The operating system's lock on the files** (Finder Locked, Windows read-only, Linux permissions): it would protect
+  against other programs, which is not needed, but behaves differently on each system and is handled inconsistently by
+  sync apps such as Google Drive and OneDrive.
+- **Locks kept only in the app's database** (the first proposal, 2026-12-16): other computers using the same files
+  wouldn't see them, and a file moved outside the app would lose its lock (as in BL-7).
+- **Both kinds of lock,** with the database one for files that can't be written: the app can't change those anyway.
 
 ## BL-11: Show whether music is local or in an online drive
 
@@ -925,7 +929,16 @@ is a study first; anything to build gets its own item.
 
 ## BL-29: Manage custom tags (create, rename, delete)
 
-**Status:** idea · **Added:** 2026-12-20 · **Depends on:** BL-10 (maybe)
+**Status:** idea · **Added:** 2026-12-20 · **Depends on:** BL-10
+
+> **How it fits with BL-10** (2026-12-23): the two stay separate items, with BL-10 built first. The lock is a tag in the
+> file that only the lock feature changes: it isn't listed as a custom tag here, and can't be renamed, deleted or edited
+> as one. Renaming or deleting a tag treats locked songs like any other edit. BL-10's way of changing many files at
+> once can be reused.
+>
+> **Found while testing:** the scanner lists the same custom tag under a different name in each format: `TXXX:NAME` in
+> MP3, WAV and AIFF, `NAME` in FLAC, `----:com.apple.iTunes:NAME` in M4A. A filter on one finds only some of the songs,
+> so this item has to treat them as one tag first.
 
 Today every tag in the files is read and searchable (FR-3, FR-13), and any field of a song can be edited, custom ones
 included (FR-42). What is missing is a place to manage custom tags as a whole: see which ones exist in the library and
@@ -1058,3 +1071,14 @@ Profiles pick their avatar from a built-in set of icons and colors (BL-18). Let 
 - **Privacy:** pictures of people are personal data; profiles were meant to hold none (BL-18 ground rules). It stays on
   the computer, isn't encrypted, and is deleted with the profile and by "Delete my data".
 
+## BL-34: Switch to turn off all editing
+
+**Status:** idea · **Added:** 2026-12-23 (from BL-10)
+
+An **Allow editing** switch in Settings, on by default, that turns off everything that changes music files, for an app
+that is only used to browse and play: the desktop version of `MLA_READ_ONLY` (FR-48). It doesn't depend on locks.
+
+**Questions to discuss:**
+- **Whose setting it is:** each profile's own, or one for the whole installation, set by the admin profile?
+- **What it covers:** also locking and unlocking (BL-10), which change the files too?
+- **How it looks:** edit buttons hidden, or shown but turned off with the reason?

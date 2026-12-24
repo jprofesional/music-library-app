@@ -130,6 +130,22 @@ music library (mostly MP3).
   user to review. MusicBrainz is the first (FR-55 to FR-59); others (e.g. Discogs) can be added without changing the
   table.
 
+### 2.5.1 Locked songs (from backlog BL-10, ADR-17; not built yet)
+
+- **FR-91** Songs, albums and folders (with their subfolders) can be locked to prevent accidental changes. The lock is
+  kept in the music file, so everyone who uses the same files sees it. Locking an album or a folder locks the songs in
+  it at that moment. Locking and unlocking need write access to the files.
+- **FR-92** While a song is locked, the app doesn't edit, rename or move it, undo included. The app checks the file
+  itself right before changing it, not only what the library knows. Other programs are not affected.
+- **FR-93** When a change includes locked songs, the app asks: leave them out, unlock them and change them too, or
+  cancel. When unlocking, a checkbox, ticked by default, locks them again in the same save.
+- **FR-94** Unlocking takes a click on the padlock and a confirmation, without a password.
+- **FR-95** Before a large lock, the app shows the number of songs and their total size, and explains in simple terms
+  that a cloud drive may upload them again. **Save and lock** does an edit and its lock in one save. Locking replaces
+  each file under the same name and never leaves a second copy.
+- **FR-96** Locks show as a padlock in song lists, song details, albums (or "8 of 12 locked") and the Folder filter, and
+  a **Locked** filter keeps the locked or the unlocked songs.
+
 ### 2.6 Table editor (from backlog BL-4)
 - **FR-50** "Edit in table" opens songs as rows and tags as columns: from a selection, an album, or all search
   results (up to 5,000 songs). The columns start as the tag editor's first-tab tags (FR-40a) and can be changed;
