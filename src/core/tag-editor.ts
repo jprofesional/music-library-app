@@ -9,6 +9,7 @@ import { copyFile, open, rename, unlink } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { checkWritable } from './files.js';
+import { isLockField, LOCK_FIELD, LOCK_VALUE } from './lock.js';
 import { TagLib, getAllProperties, type Picture } from 'taglib-wasm';
 
 /** Field name → values. Several values mean a multi-value field (e.g. two artists). */
@@ -24,6 +25,8 @@ export interface FileTags {
   fields: FieldMap;
   /** The front cover (or the first picture if none is marked as front cover). */
   cover: CoverInfo | null;
+  /** Locked against changes (BL-10). The lock's own tag is not among the fields. */
+  locked: boolean;
 }
 
 export type CoverChange = { action: 'replace'; mime: string; data: Uint8Array } | { action: 'remove' };
@@ -51,7 +54,7 @@ export interface StoredPicture {
 
 export class TagEditError extends Error {
   constructor(
-    readonly code: 'UNSUPPORTED_FORMAT' | 'READ_ONLY_FILE' | 'FILE_MISSING' | 'FILE_UNAVAILABLE' | 'WRITE_FAILED' | 'INVALID_FIELD',
+    readonly code: 'UNSUPPORTED_FORMAT' | 'READ_ONLY_FILE' | 'FILE_MISSING' | 'FILE_UNAVAILABLE' | 'WRITE_FAILED' | 'INVALID_FIELD' | 'LOCKED',
     message: string,
   ) {
     super(message);
@@ -90,10 +93,22 @@ function canonicalFields(props: Record<string, string[] | undefined>): FieldMap 
   const out: FieldMap = {};
   for (const [name, values] of Object.entries(props)) {
     const key = CANONICAL[name] ?? normalizeFieldName(name);
+    if (key === LOCK_FIELD) continue;
     const clean = (values ?? []).filter((v) => v !== '');
     if (clean.length) out[key] = [...(out[key] ?? []), ...clean];
   }
   return out;
+}
+
+/** The lock's tag as the file names it, or undefined if the file isn't locked. */
+function lockName(file: AudioFile): string | undefined {
+  const props = file.properties() as Record<string, string[] | undefined>;
+  return Object.keys(props).find((name) => isLockField(name) && props[name]?.some(Boolean));
+}
+
+/** Refuses to change a locked file. Called on what is about to be written, not on what the library knows. */
+function checkUnlocked(file: AudioFile) {
+  if (lockName(file) !== undefined) throw new TagEditError('LOCKED', 'The song is locked');
 }
 
 let taglibPromise: Promise<TagLib> | null = null;
@@ -131,6 +146,7 @@ function readFrom(file: AudioFile): FileTags {
     format: String(file.getFormat()),
     fields: canonicalFields(file.properties() as Record<string, string[]>),
     cover: cover ? { mime: cover.mimeType, size: cover.data.length } : null,
+    locked: lockName(file) !== undefined,
   };
 }
 
@@ -234,7 +250,7 @@ async function safeEdit<T>(path: string, edit: (file: AudioFile) => T): Promise<
 
 function validateChanges(changes: TagChanges) {
   for (const name of [...Object.keys(changes.set ?? {}), ...(changes.remove ?? [])]) {
-    if (!isValidFieldName(name)) throw new TagEditError('INVALID_FIELD', `Invalid field name: ${name}`);
+    if (!isValidFieldName(name) || isLockField(name)) throw new TagEditError('INVALID_FIELD', `Invalid field name: ${name}`);
   }
 }
 
@@ -242,6 +258,7 @@ function validateChanges(changes: TagChanges) {
 export async function applyChanges(path: string, changes: TagChanges): Promise<{ before: TagSnapshot; after: TagSnapshot }> {
   validateChanges(changes);
   const before = await safeEdit(path, (file) => {
+    checkUnlocked(file);
     const fields = canonicalFields(file.properties() as Record<string, string[]>);
     const before: TagSnapshot = { fields: structuredClone(fields) };
     const next: FieldMap = { ...fields };
@@ -273,9 +290,37 @@ export async function applyChanges(path: string, changes: TagChanges): Promise<{
 /** Writes a snapshot back: all fields, and all pictures if the snapshot has them. */
 export async function restoreSnapshot(path: string, snapshot: TagSnapshot): Promise<void> {
   await safeEdit(path, (file) => {
+    checkUnlocked(file);
     writeFields(file, snapshot.fields);
     if (snapshot.pictures) file.setPictures(snapshot.pictures.map(fromStored));
   });
+}
+
+/** Locks or unlocks a file. One that already is as asked is not written again; returns whether it was. */
+export async function setLocked(path: string, locked: boolean): Promise<boolean> {
+  if ((await isLocked(path)) === locked) return false;
+  await safeEdit(path, (file) => {
+    const name = lockName(file);
+    if (locked) file.setProperties({ [LOCK_FIELD]: [LOCK_VALUE] });
+    else if (name !== undefined) file.removeProperty(name);
+  });
+  // Checked in the file itself: a lock that wasn't kept would give false confidence.
+  if ((await readTags(path)).locked !== locked) throw new TagEditError('WRITE_FAILED', 'The lock could not be saved in this file');
+  return true;
+}
+
+/**
+ * Whether the file is locked, read from the file. Damaged files and those of a type TagLib doesn't know have no lock; one
+ * that can't be read now (missing, cloud storage not answering, no permission) fails instead of passing as unlocked.
+ */
+export async function isLocked(path: string): Promise<boolean> {
+  await prefetchTags(path); // TagLib reports a file it can't open as damaged, so that is found out here
+  try {
+    return (await readTags(path)).locked;
+  } catch (err) {
+    if (err instanceof TagEditError && err.code === 'UNSUPPORTED_FORMAT') return false;
+    throw err;
+  }
 }
 
 /** True when the file's fields still match the snapshot (so an undo will not overwrite a later change). */

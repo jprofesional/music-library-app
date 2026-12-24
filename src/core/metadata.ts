@@ -1,5 +1,6 @@
 import { parseFile, type IAudioMetadata } from 'music-metadata';
 import { basename, extname } from 'node:path';
+import { isLockField } from './lock.js';
 
 export interface TagValue {
   key: string;
@@ -19,6 +20,8 @@ export interface ExtractedMetadata {
   discNo: number | null;
   year: number | null;
   genre: string | null;
+  /** Locked with the app's own tag (BL-10), which is not among the tags. */
+  locked: boolean;
   tags: TagValue[];
 }
 
@@ -56,29 +59,28 @@ const STANDARD_NAMES = new Set(
 );
 const STANDARD_PREFIX = /^(acoustid|discogs|mp3gain|musicbrainz|musicip|musicmagic|replaygain)/;
 
+/** The name of a native tag in the formats where any name can be used, without what the format puts before it. */
+function freeName(format: string, id: string): string | null {
+  if (format.startsWith('ID3v2') || format === 'AIFF') return /^TXXX?:(.+)$/s.exec(id)?.[1] ?? null;
+  if (format === 'iTunes') return id.startsWith('----:') ? id.split(':').slice(2).join(':') : null; // ----:com.apple.iTunes:NAME
+  if (format === 'vorbis' || format === 'APEv2' || format === 'asf') return id.startsWith('WM/') ? null : id;
+  return null; // formats with a fixed set of names
+}
+
 /**
  * Whether a native tag was named by the user or another program (MYRATING, TXXX:SOURCE...), so it means something of
  * its own even when its value happens to equal a common field's. RATING counts too: its common field holds another
  * number (a fraction).
  */
 export function isCustomTag(format: string, id: string): boolean {
-  let name: string;
-  if (format.startsWith('ID3v2') || format === 'AIFF') {
-    const match = /^TXXX?:(.+)$/s.exec(id);
-    if (!match) return false;
-    name = match[1];
-  } else if (format === 'iTunes') {
-    if (!id.startsWith('----:')) return false;
-    name = id.split(':').slice(2).join(':'); // ----:com.apple.iTunes:NAME
-  } else if (format === 'vorbis' || format === 'APEv2' || format === 'asf') {
-    if (id.startsWith('WM/')) return false;
-    name = id;
-  } else {
-    return false; // formats with a fixed set of names
-  }
+  const name = freeName(format, id);
+  if (name === null) return false;
   const plain = name.toLowerCase().replace(/[\s_./:()-]/g, '');
   return !STANDARD_NAMES.has(plain) && !STANDARD_PREFIX.test(plain);
 }
+
+/** Whether a native tag is the app's lock. */
+const isLockTag = (format: string, id: string) => isLockField(freeName(format, id) ?? '');
 
 /** Flattens a tag value of any shape into strings. Binary data is ignored. */
 export function toStrings(v: unknown): string[] {
@@ -131,6 +133,7 @@ export function flattenTags(meta: IAudioMetadata): TagValue[] {
     if (format === 'ID3v1') continue; // fully covered by common fields
     for (const frame of frames) {
       if (frame.id === 'APIC' || frame.id === 'PIC' || frame.id.startsWith('APIC')) continue;
+      if (isLockTag(format, frame.id)) continue;
       const custom = isCustomTag(format, frame.id);
       for (const value of toStrings(frame.value)) {
         // Other names of a common field are left out: they repeat its value. Custom tags are always kept.
@@ -157,6 +160,8 @@ export async function readMetadata(path: string): Promise<ExtractedMetadata> {
     discNo: c.discNumber ?? null,
     year: c.year ?? null,
     genre: c.genres?.[0] ?? null,
+    locked: Object.entries(meta.native).some(([format, frames]) =>
+      frames.some((f) => isLockTag(format, f.id) && toStrings(f.value).length > 0)),
     tags: flattenTags(meta),
   };
 }

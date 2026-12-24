@@ -268,15 +268,18 @@ From backlog BL-32 (decided 2026-12-23; requirements FR-89 and FR-90).
   1.1 s. First pages take 0.2–1.4 s and counts 0.2–1.3 s; the slowest is excluding Blank for a tag every song has.
 
 ## ADR-17 (2026-12-23): Locks kept in the music files
-From backlog BL-10 (decided 2026-12-23, not built yet; requirements FR-91 to FR-96).
+From backlog BL-10 (decided 2026-12-23, being built; requirements FR-91 to FR-96).
 - **A tag in the file, the only place a lock is kept.** The lock moves with the file and is the same for every profile
   and computer using it. The library database only holds a copy, read by the scan like any other tag, for the padlocks
   and the filter. It names no person, since files can be shared.
 - **The file decides:** right before each change the app reads the lock from the file, because the library can be out of
   date (another computer locked the song and this one hasn't scanned yet). Tag edits already read the file first;
-  renames need one extra read.
+  renames need one extra read. A file that can't be read at that moment is not renamed, since it might be locked.
 - **Its own tag, not a normal custom tag:** the editors and custom tag management (BL-29) don't show or change it. The
-  scan recognises it under the name each format gives it (`TXXX:...`, `----:com.apple.iTunes:...`).
+  scan recognises it under the name each format gives it (`TXXX:...`, `----:com.apple.iTunes:...`). The tag is
+  `MUSICLIBRARY_LOCKED` with the value `1`; any value counts as locked. After locking or unlocking, the file is read
+  again to be sure it was kept. Database version 9 adds `tracks.locked` for the library's copy.
+- **Not in the edit history:** unlocking is how a lock is undone, and an undo never changes a locked song.
 - **Files are replaced as in any edit** (ADR-5): a temporary copy takes the original's name, so no second copy stays.
   Two computers changing the same song before their drive syncs can still make the drive's own program keep a
   "conflicted copy", as with any edit today.

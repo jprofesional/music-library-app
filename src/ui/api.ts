@@ -20,6 +20,8 @@ export interface Track {
   bitrate: number | null;
   /** Unix time (seconds) the song was added to the library. */
   added_at?: number | null;
+  /** 1 when the song is locked. */
+  locked?: number;
 }
 
 export interface Album {
@@ -236,7 +238,7 @@ export interface TagEditRequest {
   cover?: { action: 'replace'; mime: string; data: string } | { action: 'remove' };
 }
 
-export type EditKind = 'tags' | 'rename' | 'undo';
+export type EditKind = 'tags' | 'rename' | 'undo' | 'lock' | 'unlock';
 
 export interface EditStatus {
   state: 'idle' | 'running';

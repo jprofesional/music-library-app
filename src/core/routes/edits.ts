@@ -124,6 +124,22 @@ export function editRoutes(app: FastifyInstance, { db, edits, lookup, profileOf 
     },
   );
 
+  // Locks and unlocks songs, in their files (BL-10).
+  app.post<{ Body: { trackIds: number[]; locked: boolean } }>(
+    '/api/edit/lock',
+    {
+      schema: {
+        body: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['trackIds', 'locked'],
+          properties: { trackIds: trackIdsSchema, locked: { type: 'boolean' } },
+        },
+      },
+    },
+    async (req) => edits.startLock(req.body.trackIds, req.body.locked),
+  );
+
   const renameSchema = {
     body: {
       type: 'object',

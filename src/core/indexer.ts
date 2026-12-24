@@ -39,15 +39,15 @@ export class TrackIndexer {
   constructor(db: DB, private readonly changes?: AggregateChanges) {
     this.insertTrack = db.prepare(`
       INSERT INTO tracks(folder_id, path, rel_path, filename, size, mtime, format, duration, bitrate, title, artist,
-        album, album_artist, album_id, track_no, disc_no, year, genre, scan_id, error, added_at)
+        album, album_artist, album_id, track_no, disc_no, year, genre, locked, scan_id, error, added_at)
       VALUES ($folder_id, $path, $rel_path, $filename, $size, $mtime, $format, $duration, $bitrate, $title, $artist,
-        $album, $album_artist, $album_id, $track_no, $disc_no, $year, $genre, $scan_id, $error, unixepoch())
+        $album, $album_artist, $album_id, $track_no, $disc_no, $year, $genre, $locked, $scan_id, $error, unixepoch())
       RETURNING id`);
     this.updateTrack = db.prepare(`
       UPDATE tracks SET folder_id=$folder_id, path=$path, rel_path=$rel_path, filename=$filename, size=$size,
         mtime=$mtime, format=$format, duration=$duration, bitrate=$bitrate, title=$title, artist=$artist, album=$album,
         album_artist=$album_artist, album_id=$album_id, track_no=$track_no, disc_no=$disc_no, year=$year,
-        genre=$genre, scan_id=$scan_id, error=$error
+        genre=$genre, locked=$locked, scan_id=$scan_id, error=$error
       WHERE id = $id`);
     this.deleteTags = db.prepare('DELETE FROM tags WHERE track_id = ?');
     this.insertTag = db.prepare('INSERT INTO tags(track_id, key, value, num) VALUES (?, ?, ?, ?)');
@@ -101,7 +101,8 @@ export class TrackIndexer {
       mtime: p.mtime, format: m?.format ?? null, duration: m?.duration ?? null, bitrate: m?.bitrate ?? null,
       title: m?.title ?? null, artist: m?.artist ?? null, album: m?.album ?? null,
       album_artist: m?.albumArtist ?? null, album_id: m ? this.albumIdFor(m) : null, track_no: m?.trackNo ?? null,
-      disc_no: m?.discNo ?? null, year: m?.year ?? null, genre: m?.genre ?? null, scan_id: scanId,
+      disc_no: m?.discNo ?? null, year: m?.year ?? null, genre: m?.genre ?? null, locked: m?.locked ? 1 : 0,
+      scan_id: scanId,
       error: p.error,
     };
     const tags = m?.tags ?? [];

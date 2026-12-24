@@ -9,7 +9,7 @@ export const FOLDER_FILTER_KEY = '@folder';
 /** Key of the "In an album" filter (FR-89) in the filter list. Not a tag either. */
 export const ALBUM_FILTER_KEY = '@inalbum';
 
-const SCHEMA_VERSION = 8;
+const SCHEMA_VERSION = 9;
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS folders (
@@ -232,6 +232,11 @@ function offerAlbumFilter(db: DB): void {
   }
 }
 
+// Version 9 (BL-10, ADR-17): whether each song is locked. A copy of what its file says, read by the scan.
+const SCHEMA_V9 = `
+ALTER TABLE tracks ADD COLUMN locked INTEGER NOT NULL DEFAULT 0;
+`;
+
 export function openDatabase(path: string): DB {
   if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true });
   const db = new DatabaseSync(path);
@@ -258,6 +263,7 @@ export function openDatabase(path: string): DB {
     // Earlier versions left out custom tags whose value equalled another tag's. The next scan of each song's folder
     // reads it again, as it does with a file whose date changed.
     if (user_version < 8) db.exec('UPDATE tracks SET mtime = -1');
+    if (user_version < 9) db.exec(SCHEMA_V9);
     db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
   }
   // Databases from earlier versions have no statistics: small ones get them now, large ones get estimates until their

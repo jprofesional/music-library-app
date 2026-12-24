@@ -17,7 +17,7 @@ function song(n: number, album: string, tags: TagValue[], year: number | null = 
     path: `/music/${relPath}`, relPath, folderId, size: 1000 + n, mtime: 1, existingId: null, error: null,
     meta: {
       format: 'MP3', duration: 100, bitrate: 128, title: `Song ${n}`, artist: 'Artist', album, albumArtist: 'Artist',
-      trackNo: n, discNo: 1, year, genre: null,
+      trackNo: n, discNo: 1, year, genre: null, locked: false,
       tags: [tag('TITLE', `Song ${n}`), tag('ALBUM', album), tag('ARTIST', 'Artist'), ...tags],
     },
   };
