@@ -61,7 +61,8 @@ export function getPlaylist(
   const items = db
     .prepare(
       `SELECT i.id AS item_id, t.id, t.path, t.rel_path, t.filename, t.title, t.artist, t.album, t.album_artist,
-         t.album_id, t.track_no, t.disc_no, t.year, t.genre, t.duration, t.format, t.bitrate
+         t.album_id, t.track_no, t.disc_no, t.year, t.genre, t.duration, t.format, t.bitrate,
+         t.locked
        FROM playlist_items i JOIN tracks t ON t.id = i.track_id
        WHERE i.playlist_id = ? ${visible(db, profileId)} ORDER BY i.position`,
     )

@@ -19,7 +19,7 @@ Features to discuss and possibly add. An item here is an idea, not a commitment.
 | [BL-7](#bl-7-keep-moved-or-renamed-files-in-playlists) | Keep moved or renamed files in playlists | idea (low priority) | – |
 | [BL-8](#bl-8-color-scheme-setting) | Color scheme setting | accepted (FR-60 to FR-64) | – |
 | [BL-9](#bl-9-settings-sections-in-the-sidebar) | Settings sections in the sidebar | accepted (FR-70 to FR-72) | – |
-| [BL-10](#bl-10-lock-music-against-accidental-edits) | Lock music against accidental edits | accepted, not built yet (FR-91 to FR-96, ADR-17) | – |
+| [BL-10](#bl-10-lock-music-against-accidental-edits) | Lock music against accidental edits | accepted, being built (FR-91 to FR-96, ADR-17) | – |
 | [BL-11](#bl-11-show-whether-music-is-local-or-in-an-online-drive) | Show whether music is local or in an online drive | idea | – |
 | [BL-12](#bl-12-download-files) | Download files | idea | BL-11 (maybe) |
 | [BL-13](#bl-13-show-new-songs) | Show new songs (banner or recommendations) | idea | – |
@@ -361,7 +361,14 @@ shown while Settings is open (the playlists below keep their own scrolling).
 
 ## BL-10: Lock music against accidental edits
 
-**Status:** accepted, not built yet (FR-91 to FR-96, ADR-17) · **Added:** 2026-12-16
+**Status:** accepted, being built (FR-91 to FR-96, ADR-17) · **Added:** 2026-12-16
+
+**Steps:**
+1. **The lock itself** (built 2026-12-24): written to and read from the files, respected by every change, and picked up
+   by scans. Nothing in the app shows it yet.
+2. **Locking in the app:** lock and unlock songs, albums and folders, the warning before a large lock, the padlocks, and
+   the question when a change includes locked songs. Released together with step 1.
+3. **Finding and saving:** the "Locked" filter, padlocks in the Folder filter, and "Save and lock".
 
 **Decided** (2026-12-23):
 - **Where the lock is kept:** in a tag inside the music file, and nowhere else. It moves with the file, and everyone
@@ -394,13 +401,12 @@ operating system marks as read-only are neither edited nor renamed (FR-47, since
 undoes any save or rename. An accident found weeks later is hard to spot in the history, though, and undoing it can
 also undo later changes that were wanted.
 
-**Checked** (2026-12-23): a custom tag written by the app was kept and read back in MP3, WAV, AIFF, FLAC and M4A.
+**Checked** (2026-12-24): the lock is kept and read back in MP3, FLAC, WAV, AIFF, M4A, Ogg Vorbis, Opus and WMA, and
+the other tags and the cover stay the same.
 
 **To settle while building:**
-- Ogg, Opus and WMA are still to be tested.
 - An edit takes at most 5,000 songs today; locking a large folder needs more than that, with progress and a way to stop.
 - What counts as a large lock (number of songs or total size).
-- How locking and unlocking appear in the edit history.
 - Counting locked songs per folder and album must stay fast with a million songs (NFR-4): measure it first.
 
 **Rejected options:**

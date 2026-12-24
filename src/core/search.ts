@@ -95,6 +95,8 @@ export interface TrackRow {
   bitrate: number | null;
   /** Unix time (seconds) the song was added to the library. */
   added_at: number | null;
+  /** 1 when the song is locked (BL-10), as of the last scan of its file. */
+  locked: number;
 }
 
 export interface AlbumRow {
@@ -114,7 +116,7 @@ export interface SearchResponse {
 }
 
 const TRACK_COLUMNS = `t.id, t.path, t.rel_path, t.filename, t.title, t.artist, t.album, t.album_artist, t.album_id,
-  t.track_no, t.disc_no, t.year, t.genre, t.duration, t.format, t.bitrate, t.added_at`;
+  t.track_no, t.disc_no, t.year, t.genre, t.duration, t.format, t.bitrate, t.added_at, t.locked`;
 
 /**
  * Turns user text into an FTS5 query: every word must match, as a prefix, anywhere in the file name,

@@ -4,6 +4,12 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
 /** ~2.6 s of silence: MPEG-1 Layer III, 128 kbps, 44.1 kHz, mono. Each frame is 417 bytes. */
+function u32be(n: number): Buffer {
+  const b = Buffer.alloc(4);
+  b.writeUInt32BE(n);
+  return b;
+}
+
 export function silentMp3(frames = 100): Buffer {
   const frame = Buffer.alloc(417);
   frame.set([0xff, 0xfb, 0x90, 0xc4]);
@@ -109,6 +115,102 @@ export function silentWav(): Buffer {
   h.write('data', 36);
   h.writeUInt32LE(data.length, 40);
   return Buffer.concat([h, data]);
+}
+
+/** A tiny AIFF file: 0.1 s of silence, mono, 16-bit, 8 kHz. */
+export function silentAiff(): Buffer {
+  const chunk = (id: string, data: Buffer) => Buffer.concat([Buffer.from(id), u32be(data.length), data]);
+  const rate = Buffer.from('400bfa00000000000000', 'hex'); // 8000 as an 80-bit float
+  const comm = Buffer.concat([Buffer.from([0, 1]), u32be(800), Buffer.from([0, 16]), rate]);
+  const body = Buffer.concat([Buffer.from('AIFF'), chunk('COMM', comm), chunk('SSND', Buffer.alloc(8 + 1600))]);
+  return chunk('FORM', body);
+}
+
+/** A minimal M4A file: a header without tracks, and no audio. */
+export function emptyM4a(): Buffer {
+  const atom = (id: string, ...data: Buffer[]) => {
+    const body = Buffer.concat(data);
+    return Buffer.concat([u32be(8 + body.length), Buffer.from(id), body]);
+  };
+  const mvhd = Buffer.alloc(100);
+  mvhd.writeUInt32BE(1000, 12); // units per second
+  return Buffer.concat([atom('ftyp', Buffer.from('M4A \0\0\0\0M4A mp42isom')), atom('moov', atom('mvhd', mvhd)), atom('mdat', Buffer.alloc(8))]);
+}
+
+/** One Ogg page holding whole packets shorter than 255 bytes. */
+function oggPage(flags: number, sequence: number, packets: Buffer[]): Buffer {
+  const head = Buffer.alloc(27);
+  head.write('OggS', 0);
+  head[5] = flags; // 2 = first page, 4 = last page
+  head.writeUInt32LE(1, 14); // stream serial number
+  head.writeUInt32LE(sequence, 18);
+  head[26] = packets.length;
+  const page = Buffer.concat([head, Buffer.from(packets.map((p) => p.length)), ...packets]);
+  let crc = 0;
+  for (const byte of page) {
+    crc ^= byte << 24;
+    for (let i = 0; i < 8; i++) crc = crc & 0x80000000 ? (crc << 1) ^ 0x04c11db7 : crc << 1;
+  }
+  page.writeUInt32LE(crc >>> 0, 22);
+  return page;
+}
+
+const NO_COMMENTS = Buffer.from([4, 0, 0, 0, 0x74, 0x65, 0x73, 0x74, 0, 0, 0, 0]); // vendor "test", no comments
+
+/** A minimal Ogg Opus file with one silent frame. */
+export function silentOpus(): Buffer {
+  const head = Buffer.from([...Buffer.from('OpusHead'), 1, 1, 0, 0, 0x80, 0xbb, 0, 0, 0, 0, 0]);
+  return Buffer.concat([
+    oggPage(2, 0, [head]),
+    oggPage(0, 1, [Buffer.concat([Buffer.from('OpusTags'), NO_COMMENTS])]),
+    oggPage(4, 2, [Buffer.from([0xf8, 0xff, 0xfe])]),
+  ]);
+}
+
+/** An Ogg Vorbis file with the three header packets (the setup one is not real) and no sound. */
+export function emptyVorbis(): Buffer {
+  const packet = (type: number, data: Buffer) => Buffer.concat([Buffer.from([type]), Buffer.from('vorbis'), data]);
+  const ident = Buffer.alloc(23);
+  ident[4] = 1; // mono
+  ident.writeUInt32LE(44100, 5);
+  ident[21] = 0xb8;
+  ident[22] = 1;
+  return Buffer.concat([
+    oggPage(2, 0, [packet(1, ident)]),
+    oggPage(0, 1, [packet(3, Buffer.concat([NO_COMMENTS, Buffer.from([1])])), packet(5, Buffer.alloc(20))]),
+    oggPage(4, 2, [Buffer.alloc(4)]),
+  ]);
+}
+
+/** A minimal WMA (ASF) file: its header objects and an empty data object. */
+export function emptyWma(): Buffer {
+  const object = (guid: string, ...data: Buffer[]) => {
+    const body = Buffer.concat(data);
+    const size = Buffer.alloc(8);
+    size.writeUInt32LE(24 + body.length, 0);
+    return Buffer.concat([Buffer.from(guid, 'hex'), size, body]);
+  };
+  const format = Buffer.alloc(18);
+  format.writeUInt16LE(0x161, 0); // Windows Media Audio
+  format.writeUInt16LE(1, 2);
+  format.writeUInt32LE(44100, 4);
+  format.writeUInt32LE(8000, 8);
+  format.writeUInt16LE(1, 12);
+  format.writeUInt16LE(16, 14);
+  const lengths = Buffer.alloc(22); // time offset, sizes of the two parts below, stream number, reserved
+  lengths.writeUInt32LE(format.length, 8);
+  lengths.writeUInt16LE(1, 16);
+  const audio = Buffer.from('409e69f84d5bcf11a8fd00805f5c442b', 'hex');
+  const noCorrection = Buffer.from('0057fb20555bcf11a8fd00805f5c442b', 'hex');
+  const objects = [
+    object('a1dcab8c47a9cf118ee400c00c205365', Buffer.alloc(80)), // file properties
+    object('9107dcb7b7a9cf118ee600c00c205365', audio, noCorrection, lengths, format), // stream
+    object('b503bf5f2ea9cf118ee300c00c205365', Buffer.from('11d2d3abbaa9cf118ee600c00c205365060000000000', 'hex')), // extension
+  ];
+  return Buffer.concat([
+    object('3026b2758e66cf11a6d900aa0062ce6c', Buffer.from([objects.length, 0, 0, 0, 1, 2]), ...objects),
+    object('3626b2758e66cf11a6d900aa0062ce6c', Buffer.alloc(26)),
+  ]);
 }
 
 /** A 1×1 PNG, for cover art tests. */

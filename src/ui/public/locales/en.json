@@ -498,6 +498,7 @@
       "FILE_UNAVAILABLE": "The file could not be read. If it is in cloud storage (Google Drive, iCloud, OneDrive…), make it available offline or check the connection.",
       "WRITE_FAILED": "The file could not be saved ({{message}}).",
       "INVALID_FIELD": "Invalid field name.",
+      "LOCKED": "The song is locked.",
       "CHANGED_SINCE": "It was changed again after this edit, so it was left as it is.",
       "TARGET_EXISTS": "A file with the new name already exists.",
       "NOT_FOUND": "The song is no longer in the library.",

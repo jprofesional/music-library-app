@@ -7,11 +7,11 @@ import { reindexTracks } from './indexer.js';
 import { PatternError, resolvePattern, targetPath, validatePattern, type TokenValues } from './rename.js';
 import type { Scanner } from './scanner.js';
 import {
-  applyChanges, prefetchTags, readTags, restoreSnapshot, sameFields, TagEditError, type CoverInfo, type FieldMap, type TagChanges,
-  type TagSnapshot,
+  applyChanges, isLocked, prefetchTags, readTags, restoreSnapshot, sameFields, setLocked, TagEditError, type CoverInfo,
+  type FieldMap, type TagChanges, type TagSnapshot,
 } from './tag-editor.js';
 
-export type EditKind = 'tags' | 'rename' | 'undo';
+export type EditKind = 'tags' | 'rename' | 'undo' | 'lock' | 'unlock';
 
 export type EditErrorCode =
   | TagEditError['code']
@@ -66,6 +66,7 @@ export interface EditableFile {
   format: string | null;
   fields: FieldMap;
   cover: CoverInfo | null;
+  locked: boolean;
   error?: { code: EditErrorCode; message: string };
 }
 
@@ -121,6 +122,12 @@ function toEditError(trackId: number | null, path: string, err: unknown): EditEr
     return { trackId, path, code: 'READ_ONLY_FILE', message: 'The file or its folder cannot be written' };
   }
   return { trackId, path, code: 'EDIT_FAILED', message: err instanceof Error ? err.message : String(err) };
+}
+
+/** Moves a file unless it is locked, which the file itself says (the library may not know yet). */
+async function moveUnlocked(from: string, to: string): Promise<void> {
+  if (await isLocked(from)) throw new TagEditError('LOCKED', 'The song is locked');
+  await moveFile(from, to);
 }
 
 export class EditService {
@@ -183,10 +190,10 @@ export class EditService {
         const prefetchError = await ready[i];
         if (prefetchError) throw prefetchError;
         const tags = await readTags(row.path);
-        out.push({ ...base, fields: tags.fields, cover: tags.cover });
+        out.push({ ...base, fields: tags.fields, cover: tags.cover, locked: tags.locked });
       } catch (err) {
         const e = toEditError(row.id, row.path, err);
-        out.push({ ...base, fields: {}, cover: null, error: { code: e.code, message: e.message } });
+        out.push({ ...base, fields: {}, cover: null, locked: false, error: { code: e.code, message: e.message } });
       }
     }
     return out;
@@ -275,6 +282,30 @@ export class EditService {
     });
   }
 
+  // --- Locks (BL-10) ---------------------------------------------------------------------------
+
+  /**
+   * Locks or unlocks the songs, in their files (ADR-17). Not in the edit history: unlocking is how a lock is undone.
+   * Songs already as asked are left as they are.
+   */
+  startLock(trackIds: number[], locked: boolean): EditStatus {
+    const rows = this.tracks(trackIds);
+    if (!rows.length) throw new EditRequestError('NOT_FOUND', 'No songs to lock');
+    return this.startJob(locked ? 'lock' : 'unlock', rows.length, async (s) => {
+      const done: number[] = [];
+      for (const row of rows) {
+        try {
+          await setLocked(row.path, locked);
+          done.push(row.id); // also when it already was: the library may not know
+        } catch (err) {
+          this.addError(s, toEditError(row.id, row.path, err));
+        }
+        s.done++;
+      }
+      await reindexTracks(this.db, done);
+    });
+  }
+
   // --- Rename ----------------------------------------------------------------------------------
 
   private tokenValues(row: TrackRow): TokenValues {
@@ -348,7 +379,7 @@ export class EditService {
         const row = rows.get(item.trackId)!;
         const to = targetPath(row.root, item.to!);
         try {
-          await moveFile(row.path, to);
+          await moveUnlocked(row.path, to);
           this.setTrackPath(row.id, to, row.root);
           insert.run(batchId, row.id, row.path, to);
           moved.push(row.id);
@@ -415,7 +446,7 @@ export class EditService {
               continue;
             }
             const root = this.rootOf(item.track_id);
-            await moveFile(item.path_after, item.path_before);
+            await moveUnlocked(item.path_after, item.path_before);
             if (item.track_id != null && root) this.setTrackPath(item.track_id, item.path_before, root);
             if (root) await removeEmptyFolders(dirname(item.path_after), root);
           }

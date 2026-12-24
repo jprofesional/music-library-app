@@ -57,7 +57,7 @@ function syntheticSong(i: number, folderId: number, title = `Song ${i} word${i %
     error: null,
     meta: {
       format: 'MP3', duration: 200, bitrate: 320, title, artist: `Artist ${artist}`, album: `Album ${album}`,
-      albumArtist: `Artist ${artist}`, trackNo, discNo: 1, year, genre: GENRES[artist % GENRES.length], tags,
+      albumArtist: `Artist ${artist}`, trackNo, discNo: 1, year, genre: GENRES[artist % GENRES.length], locked: false, tags,
     },
   };
 }

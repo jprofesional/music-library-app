@@ -179,6 +179,7 @@ describe('upgrading an existing library', () => {
     old.exec(`
       DROP TRIGGER dirs_track_insert; DROP TRIGGER dirs_track_delete; DROP TRIGGER dirs_track_move;
       DROP TABLE dirs; DROP INDEX tracks_dir; ALTER TABLE tracks DROP COLUMN dir; ALTER TABLE tracks DROP COLUMN added_at;
+      ALTER TABLE tracks DROP COLUMN locked;
       ALTER TABLE folders DROP COLUMN removed_at;
       UPDATE folders SET added_at = '2026-01-02 03:04:05';
       PRAGMA foreign_keys = OFF; PRAGMA legacy_alter_table = ON;
@@ -220,6 +221,7 @@ describe('upgrading an existing library', () => {
     // Version 7 adds its filter once: taken out by the user, it stays out. Without the Folder filter it comes first.
     const reopened = (version: number, keys: string[]) => {
       setProfileSetting(old, working, 'filterKeys', keys);
+      if (version < 9) old.exec('ALTER TABLE tracks DROP COLUMN locked');
       old.exec(`PRAGMA user_version = ${version}`);
       old.close();
       old = openDatabase(file);
@@ -232,7 +234,8 @@ describe('upgrading an existing library', () => {
     reopened(8, ['genre']);
     expect(old.prepare('SELECT mtime FROM tracks').get()).toEqual({ mtime: 5 });
     reopened(7, ['genre']);
-    expect(old.prepare('SELECT mtime FROM tracks').get()).toEqual({ mtime: -1 });
+    // Version 9: no song is locked until a scan finds a lock in its file (BL-10).
+    expect(old.prepare('SELECT mtime, locked FROM tracks').get()).toEqual({ mtime: -1, locked: 0 });
     old.close();
   });
 });

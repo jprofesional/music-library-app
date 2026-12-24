@@ -520,6 +520,7 @@
       "FILE_UNAVAILABLE": "No se pudo leer el archivo. Si está en la nube (Google Drive, iCloud, OneDrive…), haz que esté disponible sin conexión o revisa la conexión.",
       "WRITE_FAILED": "No se pudo guardar el archivo ({{message}}).",
       "INVALID_FIELD": "Nombre de campo no válido.",
+      "LOCKED": "La canción está bloqueada.",
       "CHANGED_SINCE": "Se volvió a cambiar después de esta edición, así que se ha dejado como está.",
       "TARGET_EXISTS": "Ya existe un archivo con el nombre nuevo.",
       "NOT_FOUND": "La canción ya no está en la biblioteca.",

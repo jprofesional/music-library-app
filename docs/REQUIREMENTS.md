@@ -130,7 +130,7 @@ music library (mostly MP3).
   user to review. MusicBrainz is the first (FR-55 to FR-59); others (e.g. Discogs) can be added without changing the
   table.
 
-### 2.5.1 Locked songs (from backlog BL-10, ADR-17; not built yet)
+### 2.5.1 Locked songs (from backlog BL-10, ADR-17; FR-92 built, the rest in progress)
 
 - **FR-91** Songs, albums and folders (with their subfolders) can be locked to prevent accidental changes. The lock is
   kept in the music file, so everyone who uses the same files sees it. Locking an album or a folder locks the songs in
